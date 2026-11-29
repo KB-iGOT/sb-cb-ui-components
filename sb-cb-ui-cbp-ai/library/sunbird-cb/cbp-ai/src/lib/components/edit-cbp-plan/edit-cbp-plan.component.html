@@ -222,6 +222,34 @@
                         </div>
                     </div>
 
+                    <div class="competency-step-row" *ngIf="selectedTheme || (selectedCompetencyType === 'Domain')">
+                        <div class="competency-step">
+                            <label class="step-label">4. Proficiency Level</label>
+                            <div class="competency-dropdown-container">
+                                <mat-form-field appearance="outline" class="competency-dropdown">
+                                    <mat-select formControlName="proficiency_level" placeholder="Select Proficiency Level">
+                                        <mat-option *ngFor="let level of proficiencyLevelOptions" [value]="level">
+                                            {{ level }}
+                                        </mat-option>
+                                    </mat-select>
+                                </mat-form-field>
+                            </div>
+                        </div>
+
+                        <div class="competency-step">
+                            <label class="step-label">5. Delivery Mode</label>
+                            <div class="competency-dropdown-container">
+                                <mat-form-field appearance="outline" class="competency-dropdown">
+                                    <mat-select formControlName="delivery_mode" placeholder="Select Delivery Mode">
+                                        <mat-option *ngFor="let mode of deliveryModeOptions" [value]="mode">
+                                            {{ mode }}
+                                        </mat-option>
+                                    </mat-select>
+                                </mat-form-field>
+                            </div>
+                        </div>
+                    </div>
+
                     <!-- Add Button -->
                     <div class="add-button-section" *ngIf="selectedCompetencyType ">
                         <button type="button" *ngIf="!editDomainCompetencyFlag" class="add-competency-btn"
@@ -229,8 +257,9 @@
                             [ngClass]="canAddCompetency() ? 'btn-active' : 'btn-disable'" (click)="addCompetency()">
                             Add Competency
                         </button>
-                        <button type="button" *ngIf="editDomainCompetencyFlag" class="add-competency-btn btn-active"
-                            (click)="updateCompetency()">
+                        <button type="button" *ngIf="editDomainCompetencyFlag" class="add-competency-btn"
+                            [disabled]="!canAddCompetency()"
+                            [ngClass]="canAddCompetency() ? 'btn-active' : 'btn-disable'" (click)="updateCompetency()">
                             Update Competency
                         </button>
                         <button type="button" *ngIf="editDomainCompetencyFlag" class="add-competency-btn btn-active"
@@ -246,9 +275,23 @@
                     <div class="competency-grid mt-2">
                         <div class="competency-item behavioural-pill"
                             *ngFor="let comp of getCompetenciesByType('Behavioral')">
-                            <span class="competency-text-behavioral">
-                                {{ comp.theme }} - {{ comp.sub_theme }}
-                            </span>
+                            <div class="flex-col-theme">
+                                <span class="competency-text-behavioral">
+                                    {{ comp.theme }} - {{ comp.sub_theme }}
+                                </span>
+                                <div class="competency-tags">
+                                    <span *ngIf="comp.proficiency_level" class="proficiency-tag"
+                                        [ngClass]="comp.proficiency_level?.toLowerCase()"
+                                        [matTooltip]="comp?.proficiency_rationale">
+                                        {{ comp.proficiency_level }}
+                                    </span>
+                                    <span *ngIf="comp.delivery_mode" class="delivery-mode-tag"
+                                        [ngClass]="comp.delivery_mode?.toLowerCase()"
+                                        [matTooltip]="comp?.delivery_mode_rationale">
+                                        {{ comp.delivery_mode }}
+                                    </span>
+                                </div>
+                            </div>
                             <span class="cursor-pointer close" (click)="deleteCompetency(comp)">
                                 <mat-icon>close</mat-icon>
                             </span>
@@ -261,9 +304,23 @@
                     <div class="competency-grid mt-2">
                         <div class="competency-item functional-pill"
                             *ngFor="let comp of getCompetenciesByType('Functional')">
-                            <span class="competency-text-functional">
-                                {{ comp.theme }} - {{ comp.sub_theme }}
-                            </span>
+                            <div class="flex-col-theme">
+                                <span class="competency-text-functional">
+                                    {{ comp.theme }} - {{ comp.sub_theme }}
+                                </span>
+                                <div class="competency-tags">
+                                    <span *ngIf="comp.proficiency_level" class="proficiency-tag"
+                                        [ngClass]="comp.proficiency_level?.toLowerCase()"
+                                        [matTooltip]="comp?.proficiency_rationale">
+                                        {{ comp.proficiency_level }}
+                                    </span>
+                                    <span *ngIf="comp.delivery_mode" class="delivery-mode-tag"
+                                        [ngClass]="comp.delivery_mode?.toLowerCase()"
+                                        [matTooltip]="comp?.delivery_mode_rationale">
+                                        {{ comp.delivery_mode }}
+                                    </span>
+                                </div>
+                            </div>
                             <span class="cursor-pointer close" (click)="deleteCompetency(comp)">
                                 <mat-icon>close</mat-icon>
                             </span>
@@ -274,9 +331,23 @@
                     <div class="competency-sub-heading mt-2">Domain Competencies</div>
                     <div class="competency-grid mt-2">
                         <div class="competency-item domain-pill" *ngFor="let comp of getCompetenciesByType('Domain')">
-                            <span class="competency-text-domain">
-                                {{ comp.theme }} - {{ comp.sub_theme }}
-                            </span>
+                            <div class="flex-col-theme">
+                                <span class="competency-text-domain">
+                                    {{ comp.theme }} - {{ comp.sub_theme }}
+                                </span>
+                                <div class="competency-tags">
+                                    <span *ngIf="comp.proficiency_level" class="proficiency-tag"
+                                        [ngClass]="comp.proficiency_level?.toLowerCase()"
+                                        [matTooltip]="comp?.proficiency_rationale">
+                                        {{ comp.proficiency_level }}
+                                    </span>
+                                    <span *ngIf="comp.delivery_mode" class="delivery-mode-tag"
+                                        [ngClass]="comp.delivery_mode?.toLowerCase()"
+                                        [matTooltip]="comp?.delivery_mode_rationale">
+                                        {{ comp.delivery_mode }}
+                                    </span>
+                                </div>
+                            </div>
                             <span class="cursor-pointer edit" (click)="editCompetency(comp)">
                                 <mat-icon>edit</mat-icon>
                             </span>
