@@ -1734,7 +1734,8 @@ export class AppTocHomeV2Component implements OnInit, OnDestroy, AfterViewChecke
       }, {},
       {
         module: 'Landing Page',
-      })
+      },
+      this.getSearchJourneyCdata())
 
     if (shouldPreventNavigation) {
       // Prepare navigation details
@@ -1800,7 +1801,7 @@ export class AppTocHomeV2Component implements OnInit, OnDestroy, AfterViewChecke
         })
         this.tocSvc.checkModuleWiseData(this.content)
         this.enrolledCourseData = enrolledCourse
-        this.assessmentResult = this.isAssessmentCompleted
+        this.assessmentResult = this.isComprehensiveAssessment
           ? this.comprehensiveAssessmentSvc.getResultFromEnrolment(this.content, enrolledCourse)
           : null
         this.isCourseCompletedOnThisMonth()
@@ -3309,6 +3310,7 @@ export class AppTocHomeV2Component implements OnInit, OnDestroy, AfterViewChecke
           relativeTo: this.route,
           queryParams: queryParams,
           queryParamsHandling: 'merge',
+          info: { skipImpression: true },
         }
       )
     }
