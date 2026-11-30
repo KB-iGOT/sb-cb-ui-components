@@ -229,9 +229,9 @@ export namespace NSOrgHierarchy {
     columnCode: string
     /** Org whose children are shown. Empty for a column that is not server-paged (child-org root card). */
     parentId: string
-    /** Offset of the last successful page */
+    /** Page index (0 based) of the last successful page */
     offset: number
-    /** Offset to request for the next page */
+    /** Page index to request for the next page (offset + 1) */
     nextOffset: number
     limit: number
     query: string

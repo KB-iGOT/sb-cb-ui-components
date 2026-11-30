@@ -121,7 +121,7 @@ describe('FrameworkService org hierarchy (v2)', () => {
       });
       const state = service.getHierarchyColumnState('level2')!;
       expect([state.parentId, state.offset, state.nextOffset, state.total, state.hasMore, state.query])
-        .toEqual(['root', 0, 20, 25, true, '']);
+        .toEqual(['root', 0, 1, 25, true, '']);
     });
 
     it('should fetch user counts for the loaded page and map them to the cards', () => {
@@ -150,6 +150,22 @@ describe('FrameworkService org hierarchy (v2)', () => {
         id: 'root', level: 1, childCount: 3, associations: [assoc('a'), assoc('b'), assoc('c')], levels: LEVELS, limit: 20, hasMore: false,
       }));
       expect(service.list.get('level2')!.children.length).toBe(3);
+    });
+
+    it('should use a preloaded first page for the same root org instead of requesting it', () => {
+      const preloaded = {
+        id: 'root', name: 'Root', level: 1, childCount: 2, associations: [assoc('a'), assoc('b')],
+        levels: LEVELS, limit: 20, hasMore: false,
+      } as NSOrgHierarchy.IReadResult;
+      service.loadOrgHierarchy({ identifier: 'root', id: 'root' }, undefined, preloaded).subscribe();
+      expect(hierarchyRequests().length).toBe(0);
+      expect(service.list.get('level2')!.children.map((t: any) => t.identifier)).toEqual(['a', 'b']);
+    });
+
+    it('should ignore a preloaded page of another org and read the root org', () => {
+      service.loadOrgHierarchy({ identifier: 'root', id: 'root' }, undefined, { id: 'other' } as NSOrgHierarchy.IReadResult).subscribe();
+      httpMock.expectOne(HIERARCHY_URL + 'root').flush(ok({ id: 'root', level: 1, associations: [assoc('a')], levels: LEVELS, hasMore: false }));
+      expect(service.list.get('level2')!.children.length).toBe(1);
     });
 
     it('should clear the tree and error when the root request fails', () => {
@@ -254,17 +270,17 @@ describe('FrameworkService org hierarchy (v2)', () => {
   });
 
   describe('pagination', () => {
-    it('should request offset 20, 40 ... and append the pages', () => {
+    it('should request offset 1, 2 ... (page index) and append the pages', () => {
       loadRoot(ids(20, 'r'), true, 45);
       expect(service.loadNextHierarchyPage('level2')).toBeTrue();
       let req = httpMock.expectOne(HIERARCHY_URL + 'root');
-      expect(req.request.body).toEqual({ request: { query: '', limit: 20, offset: 20, countDescendants: false, levelRequired: true } });
+      expect(req.request.body).toEqual({ request: { query: '', limit: 20, offset: 1, countDescendants: false, levelRequired: true } });
       req.flush(ok({ id: 'root', childCount: 45, associations: ids(20, 'r', 20).map(id => assoc(id)), limit: 20, hasMore: true }));
       expect(service.list.get('level2')!.children.length).toBe(40);
 
       service.loadNextHierarchyPage('level2');
       req = httpMock.expectOne(HIERARCHY_URL + 'root');
-      expect(req.request.body.request.offset).toBe(40);
+      expect(req.request.body.request.offset).toBe(2);
       req.flush(ok({ id: 'root', associations: ids(5, 'r', 40).map(id => assoc(id)), limit: 20, hasMore: false }));
       expect(service.list.get('level2')!.children.length).toBe(45);
       expect(service.getHierarchyColumnState('level2')!.total).toBe(45);
@@ -294,12 +310,12 @@ describe('FrameworkService org hierarchy (v2)', () => {
       service.loadNextHierarchyPage('level2');
       httpMock.expectOne(HIERARCHY_URL + 'root').flush('fail', { status: 500, statusText: 'Server Error' });
       const state = service.getHierarchyColumnState('level2')!;
-      expect(state.nextOffset).toBe(20);
+      expect(state.nextOffset).toBe(1);
       expect(state.hasMore).toBeTrue();
       expect(state.records.length).toBe(20);
       service.loadNextHierarchyPage('level2');
       const retry = httpMock.expectOne(HIERARCHY_URL + 'root');
-      expect(retry.request.body.request.offset).toBe(20);
+      expect(retry.request.body.request.offset).toBe(1);
       retry.flush(ok({ id: 'root', associations: [], limit: 20, hasMore: false }));
     });
 
@@ -310,20 +326,34 @@ describe('FrameworkService org hierarchy (v2)', () => {
 
       service.loadNextHierarchyPage('level3');
       const childPage = httpMock.expectOne(HIERARCHY_URL + 'r0');
-      expect(childPage.request.body.request.offset).toBe(20);
+      expect(childPage.request.body.request.offset).toBe(1);
       childPage.flush(ok({ id: 'r0', associations: [assoc('k20', 3)], limit: 20, hasMore: false }));
 
-      expect(service.getHierarchyColumnState('level2')!.nextOffset).toBe(20);
+      expect(service.getHierarchyColumnState('level2')!.nextOffset).toBe(1);
       expect(service.list.get('level2')!.children.length).toBe(20);
       expect(service.list.get('level3')!.children.length).toBe(21);
     });
 
-    it('should use the page size returned by the API to compute the next offset', () => {
+    it('should advance the offset by one page per request', () => {
       loadRoot(['a'], true);
       service.loadNextHierarchyPage('level2');
       const req = httpMock.expectOne(HIERARCHY_URL + 'root');
       req.flush(ok({ id: 'root', associations: [assoc('b')], limit: 50, hasMore: true }));
-      expect(service.getHierarchyColumnState('level2')!.nextOffset).toBe(20 + 50);
+      expect(service.getHierarchyColumnState('level2')!.nextOffset).toBe(2);
+    });
+
+    it('should compute hasMore from childCount > (offset + 1) * limit when the API sends no hasMore', () => {
+      service.loadOrgHierarchy({ identifier: 'root', id: 'root' }).subscribe();
+      httpMock.expectOne(HIERARCHY_URL + 'root').flush(ok({
+        id: 'root', level: 1, childCount: 45, associations: ids(20, 'r').map(id => assoc(id)), levels: LEVELS, limit: 20,
+      }));
+      expect(service.getHierarchyColumnState('level2')!.hasMore).toBeTrue(); // 45 > 1 * 20
+      service.loadNextHierarchyPage('level2');
+      httpMock.expectOne(HIERARCHY_URL + 'root').flush(ok({ id: 'root', childCount: 45, associations: ids(20, 'r', 20).map(id => assoc(id)), limit: 20 }));
+      expect(service.getHierarchyColumnState('level2')!.hasMore).toBeTrue(); // 45 > 2 * 20
+      service.loadNextHierarchyPage('level2');
+      httpMock.expectOne(HIERARCHY_URL + 'root').flush(ok({ id: 'root', childCount: 45, associations: ids(5, 'r', 40).map(id => assoc(id)), limit: 20 }));
+      expect(service.getHierarchyColumnState('level2')!.hasMore).toBeFalse(); // 45 > 3 * 20 is false
     });
   });
 
@@ -345,7 +375,7 @@ describe('FrameworkService org hierarchy (v2)', () => {
 
       service.loadNextHierarchyPage('level2'); // filtered results paginate too
       const next = httpMock.expectOne(HIERARCHY_URL + 'root');
-      expect(next.request.body).toEqual({ request: { query: 'Dep', limit: 20, offset: 20, countDescendants: false, levelRequired: true } });
+      expect(next.request.body).toEqual({ request: { query: 'Dep', limit: 20, offset: 1, countDescendants: false, levelRequired: true } });
       next.flush(ok({ id: 'root', associations: [assoc('d3')], limit: 20, hasMore: false }));
       expect(state.records.length).toBe(2);
       expect(service.getHierarchyColumnState('level2')!.records.length).toBe(3);

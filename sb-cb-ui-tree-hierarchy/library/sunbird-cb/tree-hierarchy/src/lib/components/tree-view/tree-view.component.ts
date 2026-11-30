@@ -41,6 +41,11 @@ export class TreeViewComponent implements OnInit, OnDestroy {
   @Input() orgSelectedData: any
   @Input() childOrgData: any
   @Input() userRolesData: any
+  /**
+   * Optional first page of POST /org/v2/hierarchy/read/{orgId} (offset 0, no query, levelRequired) already read by
+   * the host app. Used for the first load only; later reloads (after link/unlink/move) read the API again.
+   */
+  @Input() orgHierarchyData: NSOrgHierarchy.IReadResult | null = null
   @Output() sentForApprove = new EventEmitter<any>()
   @Output() loaderEnable = new EventEmitter<any>()
   @Output() manageOrg = new EventEmitter<any>()
@@ -71,6 +76,8 @@ export class TreeViewComponent implements OnInit, OnDestroy {
   private pendingSelectionPath: string[] = []
   /** Cancels a running selection restore */
   private restoreSelection$ = new Subject<void>()
+  /** true once orgHierarchyData was used, so later reloads fetch fresh data */
+  private preloadedHierarchyUsed = false
   constructor(private frameworkService: FrameworkService,
     private localSvc: LocalConnectionService,
     public dialog: MatDialog,
@@ -111,7 +118,9 @@ export class TreeViewComponent implements OnInit, OnDestroy {
       return
     }
     // Org hierarchy trees load progressively from /org/v2/hierarchy/read; other trees keep the framework read
-    const source$ = this.frameworkService.loadOrgHierarchy(this.orgSelectedData, this.childOrgData)
+    const preloaded = this.preloadedHierarchyUsed ? null : this.orgHierarchyData
+    this.preloadedHierarchyUsed = true
+    const source$ = this.frameworkService.loadOrgHierarchy(this.orgSelectedData, this.childOrgData, preloaded)
     const selectionPath = this.pendingSelectionPath
     this.pendingSelectionPath = []
     this.restoreSelection$.next()

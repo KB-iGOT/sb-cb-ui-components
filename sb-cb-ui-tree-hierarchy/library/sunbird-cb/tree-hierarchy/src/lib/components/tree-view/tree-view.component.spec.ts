@@ -75,7 +75,7 @@ describe('TreeViewComponent', () => {
     component.orgSelectedData = { id: 'org1' };
     component.childOrgData = { rootOrgId: 'org1' };
     fixture.detectChanges();
-    expect(loadOrgHierarchySpy).toHaveBeenCalledWith({ id: 'org1' }, { rootOrgId: 'org1' });
+    expect(loadOrgHierarchySpy).toHaveBeenCalledWith({ id: 'org1' }, { rootOrgId: 'org1' }, null);
   });
 
   it('should push the environment and taxonomy config to the framework service', () => {
@@ -228,7 +228,16 @@ describe('TreeViewComponent', () => {
 
     it('should load the hierarchy through the v2 API', () => {
       fixture.detectChanges();
-      expect(loadOrgHierarchySpy).toHaveBeenCalledWith(orgData, { id: 'root' });
+      expect(loadOrgHierarchySpy).toHaveBeenCalledWith(orgData, { id: 'root' }, null);
+    });
+
+    it('should pass orgHierarchyData for the first load only', () => {
+      const preloaded = { id: 'root', associations: [] } as any;
+      component.orgHierarchyData = preloaded;
+      fixture.detectChanges();
+      expect(loadOrgHierarchySpy).toHaveBeenCalledWith(orgData, { id: 'root' }, preloaded);
+      component.init();
+      expect(loadOrgHierarchySpy.calls.mostRecent().args[2]).toBeNull();
     });
 
     it('should load the hierarchy even when the org has no orgHierarchyFrameworkId', () => {

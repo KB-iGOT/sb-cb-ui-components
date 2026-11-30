@@ -592,14 +592,19 @@ export class FrameworkService {
   /**
    * Initial load of the org hierarchy tree. Builds the columns from `levels` and fills the first column.
    * For a child org admin the tree starts at the child org (same as the old getOrgFromChildOnwards behaviour).
+   * `preloaded` is a first page (offset 0, no query, levelRequired) the host app already read for the same
+   * root org; when given, it is used instead of requesting that page again.
    */
-  loadOrgHierarchy(orgData: any, childOrgData?: any): Observable<NSOrgHierarchy.IReadResult> {
+  loadOrgHierarchy(orgData: any, childOrgData?: any, preloaded?: NSOrgHierarchy.IReadResult | null): Observable<NSOrgHierarchy.IReadResult> {
     localStorage.removeItem('terms')
     // cancel what the current tree is loading; the tree itself stays visible until the new data arrives
     this.cancelHierarchyRequests()
     const childOrgId = this.getChildOrgId(orgData, childOrgData)
     const rootId: string = childOrgId || orgData?.identifier || orgData?.id || ''
-    return this.readOrgHierarchy(rootId, { offset: 0, limit: HIERARCHY_PAGE_LIMIT }, true).pipe(
+    const firstPage$ = preloaded && rootId && String(preloaded.id) === rootId
+      ? of(preloaded)
+      : this.readOrgHierarchy(rootId, { offset: 0, limit: HIERARCHY_PAGE_LIMIT }, true)
+    return firstPage$.pipe(
       tap((result: NSOrgHierarchy.IReadResult) => {
         this.resetAll()
         this.resetHierarchyState()
@@ -960,14 +965,17 @@ export class FrameworkService {
     const records = req.mode === 'append' ? [...state.records, ...incoming] : incoming
     const pageSize = Number(result.limit) > 0 ? Number(result.limit) : req.limit
     const total = req.query ? req.total : (Number(result.childCount) || req.total || 0)
+    // `offset` is a 0 based page index: pages 0..offset are loaded, so more exist while total > (offset + 1) * limit.
+    // The API's hasMore wins when it is sent (it also covers search results, whose total is unknown).
+    const hasMore = typeof result.hasMore === 'boolean' ? result.hasMore : total > (req.offset + 1) * pageSize
     this.setHierarchyState(req.columnCode, {
       ...state,
       parentId: req.parentId,
       query: req.query,
       offset: req.offset,
-      nextOffset: req.offset + pageSize,
+      nextOffset: req.offset + 1,
       limit: req.limit,
-      hasMore: !!result.hasMore,
+      hasMore,
       isLoading: false,
       error: undefined,
       localOnly: false,
