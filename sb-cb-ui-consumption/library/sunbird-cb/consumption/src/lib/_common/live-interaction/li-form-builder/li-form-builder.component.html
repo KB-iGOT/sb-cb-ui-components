@@ -1,0 +1,44 @@
+<div class="li-form-builder">
+  <div class="li-banner li-banner-error" role="alert" *ngIf="loadError">{{ loadError }}</div>
+
+  <label class="li-label" for="li-form-title">Resource Title <span class="li-required">*</span></label>
+  <input class="li-input" id="li-form-title" type="text" placeholder="Type Here" [attr.maxlength]="titleMaxLength"
+    [value]="title" [disabled]="formDisabled" [class.invalid]="titleTouched && !titleValid"
+    (input)="title = $any($event.target).value" (blur)="titleTouched = true">
+  <div class="li-title-meta">
+    <span class="li-error" *ngIf="titleTouched && !titleValid">Enter a resource title</span>
+    <span class="li-counter">{{ title.length }} / {{ titleMaxLength }}</span>
+  </div>
+
+  <div class="li-question-list">
+    <sb-uic-li-question-editor *ngFor="let question of questions; let i = index; trackBy: trackByKey"
+      [question]="question" [index]="i" [canDelete]="questions.length > 1" [disabled]="formDisabled"
+      (changed)="onQuestionChanged()" (remove)="removeQuestion(i)">
+    </sb-uic-li-question-editor>
+  </div>
+
+  <div class="li-add-question" *ngIf="!disabled">
+    <button *ngIf="questions.length < maxQuestions; else maxReached" type="button" class="li-btn li-btn-primary"
+      [disabled]="!canAddQuestion" (click)="addQuestion()">
+      <mat-icon>add</mat-icon> Add Questions
+    </button>
+    <ng-template #maxReached>
+      <p class="li-help">A form can have at most {{ maxQuestions }} questions</p>
+    </ng-template>
+  </div>
+
+  <div class="li-banner li-banner-warn" role="alert" *ngIf="locked">
+    <span>This interaction already has responses and can't be edited. Use it as a template to make a changed
+      copy.</span>
+    <button type="button" class="li-btn" (click)="useAsTemplate()">Use as Template</button>
+  </div>
+  <div class="li-banner li-banner-error" role="alert" *ngIf="saveError">{{ saveError }}</div>
+
+  <div class="li-actions" *ngIf="!disabled">
+    <button type="button" class="li-btn" [disabled]="saving" (click)="discard()">Delete</button>
+    <button type="button" class="li-btn li-btn-primary" [disabled]="!canSubmit" (click)="submit()">
+      <mat-spinner *ngIf="saving" diameter="12" class="li-btn-spinner"></mat-spinner>
+      {{ isEdit ? 'Update' : 'Add' }}
+    </button>
+  </div>
+</div>

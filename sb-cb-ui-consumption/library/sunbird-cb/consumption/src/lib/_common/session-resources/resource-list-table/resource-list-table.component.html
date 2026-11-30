@@ -1,0 +1,40 @@
+<div class="sr-table-wrap">
+  <table class="sr-table">
+    <thead>
+      <tr>
+        <th scope="col" class="sr-col-no">Sr. No.</th>
+        <th scope="col">Full name</th>
+        <th scope="col" class="sr-col-type">Type</th>
+        <th scope="col" class="sr-col-actions">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let row of rows; let i = index; trackBy: trackById"
+        [class.active]="row.resource.identifier === activeIdentifier">
+        <td class="sr-col-no">{{ i + 1 }}</td>
+        <td class="sr-col-name">
+          <a *ngIf="row.resource.artifactUrl; else plainName" [href]="row.resource.artifactUrl" target="_blank"
+            rel="noopener">{{ row.resource.name }}</a>
+          <ng-template #plainName>{{ row.resource.name }}</ng-template>
+        </td>
+        <td class="sr-col-type">{{ row.typeLabel }}</td>
+        <td class="sr-col-actions">
+          <span [matTooltip]="row.canEdit ? 'Edit' : row.editHint">
+            <button type="button" class="li-icon-btn" [disabled]="!row.canEdit"
+              [attr.aria-label]="'Edit ' + row.resource.name" (click)="edit.emit(row.resource)">
+              <mat-icon>edit</mat-icon>
+            </button>
+          </span>
+          <button type="button" class="li-icon-btn" [disabled]="!row.canDelete" matTooltip="Delete"
+            [attr.aria-label]="'Delete ' + row.resource.name" (click)="remove.emit(row.resource)">
+            <mat-icon>delete</mat-icon>
+          </button>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="sr-empty" *ngIf="!rows.length">
+    <mat-icon>inventory_2</mat-icon>
+    <span>No Resource added</span>
+  </div>
+</div>

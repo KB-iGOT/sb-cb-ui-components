@@ -1,0 +1,129 @@
+// Live Interaction models mirror the RTS question group API, so they are sent and read as they are.
+// See SESSION_TEMPLATE_RESOURCES_SPEC.md §6 and §8.
+
+/** SINGLE = Single Choice, MULTI = Multiple Choice, TEXT = Open Ended, WORD_CLOUD = Word Cloud */
+export type LiQuestionType = 'SINGLE' | 'MULTI' | 'TEXT' | 'WORD_CLOUD'
+
+/** GRADED has correct option(s); POLL has none. Choice questions only. */
+export type LiQuestionMode = 'GRADED' | 'POLL'
+
+export interface LiOption {
+  /** made by the client ('o1', 'o2', …), unique within its question */
+  id: string
+  text: string
+}
+
+export interface LiQuestion {
+  type: LiQuestionType
+  /** SINGLE and MULTI only */
+  mode?: LiQuestionMode
+  text: string
+  /** SINGLE and MULTI only, 2 to 8 */
+  options?: LiOption[]
+  /** GRADED only: exactly 1 for SINGLE, at least 1 for MULTI */
+  correctOptionIds?: string[]
+  /** TEXT and WORD_CLOUD only */
+  maxChars?: number
+}
+
+/** The body of create */
+export interface LiQuestionGroup {
+  programId: string
+  sessionId: string
+  /** null from the creator flow; the batch id from the Program Coordinator flow */
+  batchId?: string | null
+  title: string
+  description?: string
+  /** 1 to 10 */
+  questions: LiQuestion[]
+}
+
+/** The body of update. The questions replace the whole list on the group. */
+export interface LiQuestionGroupUpdate {
+  title: string
+  description?: string
+  /** the updatedOn from the last create, update or read of this group */
+  updatedOn?: string
+  questions: LiQuestion[]
+}
+
+export interface LiCreateResult {
+  groupId: string
+  programId: string
+  questionCount: number
+  updatedOn: string
+  link?: { batchId: string, rtsCode: string | null }
+}
+
+export interface LiUpdateResult {
+  groupId: string
+  questionCount: number
+  updatedOn: string
+}
+
+/** MY_ORG = My Organisation. The value for Created By Me is still to be shared by the backend. */
+export type LiSearchFilter = 'MY_ORG' | string
+
+export interface LiSearchRequest {
+  filter: LiSearchFilter
+  /** title search text */
+  query?: string
+  /** 0-based */
+  page?: number
+  limit?: number
+}
+
+/** One row of search, and what the builder and picker hand back to the host */
+export interface LiveInteractionFormSummary {
+  groupId: string
+  programId: string
+  sessionId: string
+  title: string
+  createdBy: string
+  createdByName: string
+  /** ISO date-time */
+  createdOn: string
+  questionCount: number
+  responseCount: number
+  /** true: an update is refused with 409 RTS_GROUP_LOCKED */
+  locked: boolean
+}
+
+export interface LiSearchResult {
+  totalCount: number
+  items: LiveInteractionFormSummary[]
+}
+
+/**
+ * What the form builder is prefilled with: a form to edit (with the builder's groupId set), or a copy to
+ * save as a new form (Use as Template, groupId not set).
+ */
+export interface LiFormValue {
+  title: string
+  description?: string
+  /** edit only: the updatedOn from the last create, update or read of the group */
+  updatedOn?: string
+  questions: LiQuestion[]
+}
+
+/** What the form builder emits once a form is saved, for the host to add or refresh its resource row */
+export interface LiFormSaved {
+  action: 'created' | 'updated'
+  groupId: string
+  programId: string
+  sessionId: string
+  batchId: string | null
+  title: string
+  questionCount: number
+  updatedOn: string
+}
+
+/** The envelope every RTS response comes in */
+export interface RtsResponse<T> {
+  id: string
+  ver: string
+  ts: string
+  params: { msgid: string, status: 'SUCCESSFUL' | 'FAILED' | string, err: string | null, errmsg: string | null }
+  responseCode: string
+  result: T
+}

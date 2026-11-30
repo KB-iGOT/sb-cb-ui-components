@@ -1,0 +1,97 @@
+<div class="li-picker">
+  <div class="li-picker-header">
+    <h2 class="li-picker-title" mat-dialog-title>Audience Connect Forms</h2>
+    <div class="li-picker-tools">
+      <button type="button" class="li-select li-picker-filter" [matMenuTriggerFor]="filterMenu"
+        [attr.aria-label]="'Show forms: ' + filterLabel">
+        <span>{{ filterLabel }}</span>
+        <mat-icon>arrow_drop_down</mat-icon>
+      </button>
+      <mat-menu #filterMenu="matMenu" class="li-menu">
+        <button mat-menu-item type="button" *ngFor="let option of filters"
+          [class.li-menu-selected]="option.value === filter" (click)="onFilter(option.value)">{{ option.label }}</button>
+      </mat-menu>
+      <button type="button" class="li-btn" (click)="createNew()">Create New</button>
+    </div>
+  </div>
+
+  <mat-dialog-content class="li-picker-body">
+    <table class="li-picker-table">
+      <thead>
+        <tr>
+          <th scope="col" class="li-col-check"><span class="li-sr-only">Select</span></th>
+          <th scope="col" class="li-col-no">Sr. No.</th>
+          <th scope="col">Full name</th>
+          <th scope="col">Created Date</th>
+          <th scope="col">Response</th>
+          <th scope="col" class="li-col-expand"><span class="li-sr-only">Details</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <ng-container *ngFor="let form of items; let i = index; trackBy: trackByGroup">
+          <tr [class.selected]="isSelected(form)">
+            <td class="li-col-check">
+              <label class="li-choice" [matTooltip]="isAttached(form) ? 'Already added to this session' : ''">
+                <input type="checkbox" [checked]="isSelected(form) || isAttached(form)" [disabled]="!canSelect(form)"
+                  [attr.aria-label]="'Select ' + form.title" (change)="toggle(form, $any($event.target).checked)">
+              </label>
+            </td>
+            <td class="li-col-no">{{ page * pageSize + i + 1 }}</td>
+            <td>{{ form.title }}</td>
+            <td>{{ form.createdOn | date: 'MMM dd, yyyy' }}</td>
+            <td>{{ form.responseCount }}</td>
+            <td class="li-col-expand">
+              <button type="button" class="li-icon-btn" [attr.aria-expanded]="expandedGroupId === form.groupId"
+                [attr.aria-label]="'Details of ' + form.title" (click)="toggleExpanded(form)">
+                <mat-icon>{{ expandedGroupId === form.groupId ? 'expand_less' : 'expand_more' }}</mat-icon>
+              </button>
+            </td>
+          </tr>
+          <tr *ngIf="expandedGroupId === form.groupId" class="li-picker-details">
+            <td colspan="6">
+              <span class="li-total">Total: {{ form.questionCount }} {{ form.questionCount === 1 ? 'question' : 'questions' }}</span>
+              <span *ngIf="form.createdByName">Created by {{ form.createdByName }}</span>
+              <span *ngIf="form.locked" class="li-locked">Has responses</span>
+            </td>
+          </tr>
+        </ng-container>
+      </tbody>
+    </table>
+
+    <div class="li-picker-state" *ngIf="loading">
+      <mat-spinner diameter="28"></mat-spinner>
+    </div>
+    <div class="li-picker-state" *ngIf="!loading && loadError" role="alert">
+      <span>{{ loadError }}</span>
+      <button type="button" class="li-btn" (click)="search()">Retry</button>
+    </div>
+    <div class="li-picker-state" *ngIf="!loading && !loadError && !items.length">No forms found</div>
+
+    <nav class="li-pager" *ngIf="pageCount > 1" aria-label="Pages">
+      <button type="button" class="li-icon-btn" aria-label="Previous page" [disabled]="page === 0" (click)="goTo(page - 1)">
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+      <ng-container *ngFor="let p of pages">
+        <span *ngIf="p === null" class="li-pager-gap">…</span>
+        <button *ngIf="p !== null" type="button" class="li-pager-page" [class.current]="p === page"
+          [attr.aria-current]="p === page ? 'page' : null" (click)="goTo(p)">{{ p + 1 }}</button>
+      </ng-container>
+      <button type="button" class="li-icon-btn" aria-label="Next page" [disabled]="page >= pageCount - 1"
+        (click)="goTo(page + 1)">
+        <mat-icon>chevron_right</mat-icon>
+      </button>
+    </nav>
+  </mat-dialog-content>
+
+  <div class="li-picker-footer">
+    <span class="li-hint">
+      {{ selected.size }} selected · up to {{ remainingSlots }} can be added
+    </span>
+    <div class="li-picker-actions">
+      <button type="button" class="li-btn" (click)="close()">Close</button>
+      <button type="button" class="li-btn li-btn-primary" [disabled]="!selected.size" (click)="done()">
+        Done
+      </button>
+    </div>
+  </div>
+</div>

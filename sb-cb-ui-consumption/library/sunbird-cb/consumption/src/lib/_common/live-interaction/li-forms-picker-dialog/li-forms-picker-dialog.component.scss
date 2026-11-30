@@ -1,0 +1,157 @@
+@use '../li-controls' as *;
+
+.li-picker {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+}
+
+.li-picker-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.li-picker-title {
+  margin: 0;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1f1f1f;
+
+  &::before {
+    display: none;
+  }
+}
+
+.li-picker-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.li-picker-filter {
+  min-width: 150px;
+}
+
+.li-picker-body {
+  margin-top: 12px;
+  padding: 0 !important;
+  max-height: 60vh;
+}
+
+.li-picker-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+
+  th {
+    padding: 8px;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 400;
+    color: rgba(0, 0, 0, 0.6);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  }
+
+  td {
+    padding: 2px 8px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  }
+
+  tr.selected td {
+    background: #f1f5fc;
+  }
+}
+
+.li-col-check {
+  width: 48px;
+}
+
+.li-col-no {
+  width: 64px;
+}
+
+.li-col-expand {
+  width: 48px;
+  text-align: right;
+}
+
+.li-picker-details td {
+  padding: 10px 16px;
+  background: #f7f7f7;
+  font-size: 13px;
+  color: rgba(0, 0, 0, 0.7);
+
+  span + span::before {
+    content: '·';
+    margin: 0 8px;
+  }
+}
+
+.li-total {
+  font-weight: 700;
+  color: #1f1f1f;
+}
+
+.li-locked {
+  color: #8a5300;
+}
+
+.li-picker-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.li-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.li-pager-page {
+  min-width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  font-size: 14px;
+  cursor: pointer;
+
+  &.current {
+    background: #1b4ca1;
+    color: #ffffff;
+  }
+}
+
+.li-pager-gap {
+  padding: 0 4px;
+}
+
+.li-picker-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.li-picker-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.li-hint {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.6);
+}

@@ -1,0 +1,66 @@
+<div class="li-options" role="list">
+  <div class="li-option" role="listitem"
+    *ngFor="let option of question.options; let i = index; let last = last; trackBy: trackById">
+    <div class="li-option-row" [class.rich]="richText">
+      <label class="li-choice li-option-correct" *ngIf="graded" matTooltip="Correct answer">
+        <input *ngIf="single; else correctCheckbox" type="radio" [name]="radioName" [checked]="isCorrect(option)"
+          [disabled]="disabled" [attr.aria-label]="'Option ' + (i + 1) + ' is the correct answer'"
+          (change)="toggleCorrect(option, true)">
+        <ng-template #correctCheckbox>
+          <input type="checkbox" [checked]="isCorrect(option)" [disabled]="disabled"
+            [attr.aria-label]="'Option ' + (i + 1) + ' is correct'" (change)="toggleCorrect(option, $any($event.target).checked)">
+        </ng-template>
+      </label>
+
+      <div class="li-option-field">
+        <ng-container *ngIf="richText; else plainOption">
+          <sb-uic-li-rich-text *ngIf="!disabled; else readonlyOption" size="option" placeholder="Add Option"
+            [value]="option.text" [invalid]="showErrors && isEmpty(option)" (valueChange)="onRichText(option, $event)">
+          </sb-uic-li-rich-text>
+          <ng-template #readonlyOption>
+            <div class="li-rich-readonly" [innerHTML]="option.text"></div>
+          </ng-template>
+        </ng-container>
+        <ng-template #plainOption>
+          <input class="li-input" type="text" placeholder="Add Option" [attr.aria-label]="'Option ' + (i + 1)"
+            [value]="textOf(option)" [disabled]="disabled" [class.invalid]="showErrors && isEmpty(option)"
+            (input)="onText(option, $any($event.target).value)">
+        </ng-template>
+      </div>
+
+      <ng-container *ngIf="!richText">
+        <input #imageInput type="file" class="li-sr-only" tabindex="-1" [accept]="imageAccept"
+          (change)="onImagePicked(option, imageInput)">
+        <button type="button" class="li-icon-btn" [disabled]="disabled || uploading.has(option.id)"
+          [attr.aria-label]="'Upload image for option ' + (i + 1)" matTooltip="Upload image" (click)="imageInput.click()">
+          <mat-icon>upload</mat-icon>
+        </button>
+      </ng-container>
+      <button type="button" class="li-icon-btn" [disabled]="!canRemove" [attr.aria-label]="'Delete option ' + (i + 1)"
+        matTooltip="Delete option" (click)="removeOption(i)">
+        <mat-icon>delete</mat-icon>
+      </button>
+      <button *ngIf="last && canAdd; else plusSpace" type="button" class="li-icon-btn" aria-label="Add option"
+        matTooltip="Add option" (click)="addOption()">
+        <mat-icon>add</mat-icon>
+      </button>
+      <ng-template #plusSpace><span class="li-icon-space"></span></ng-template>
+    </div>
+
+    <div class="li-option-image" *ngIf="!richText && (imageOf(option) || uploading.has(option.id))"
+      [class.graded]="graded">
+      <mat-spinner *ngIf="uploading.has(option.id)" diameter="16"></mat-spinner>
+      <ng-container *ngIf="!uploading.has(option.id)">
+        <img [src]="imageOf(option)" [alt]="'Image for option ' + (i + 1)">
+        <button type="button" class="li-icon-btn li-image-remove" *ngIf="!disabled"
+          [attr.aria-label]="'Remove image from option ' + (i + 1)" matTooltip="Remove image" (click)="removeImage(option)">
+          <mat-icon>close</mat-icon>
+        </button>
+      </ng-container>
+    </div>
+    <p class="li-error" *ngIf="uploadErrors.get(option.id) as uploadError" [class.graded]="graded">{{ uploadError }}</p>
+  </div>
+</div>
+<p class="li-help li-options-max" *ngIf="!disabled && question.options.length >= maxOptions">
+  A question can have at most {{ maxOptions }} options
+</p>

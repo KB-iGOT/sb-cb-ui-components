@@ -1,0 +1,45 @@
+// Session Resources models (spec §6). A session holds up to 3 resources, any mix of the enabled types.
+
+export type SessionResourceTypeKey = 'html' | 'liveInteraction' | 'pdf' | 'mp3' | 'mp4'
+
+/** One resource on a session, as it is stored on the session (`sessionResources`) */
+export interface SessionResource {
+  /** content do_ id for file types; the question group id for Live Interaction */
+  identifier: string
+  /** Resource Title */
+  name: string
+  type: SessionResourceTypeKey
+  /** file types: e.g. application/vnd.ekstep.html */
+  mimeType?: string
+  /** file types */
+  artifactUrl?: string
+  /** Live Interaction: the question group id */
+  groupId?: string
+  /** 1..3, the table's Sr. No. */
+  order: number
+  /** shown and opened, but not edited or deleted, e.g. the legacy single `sessionContent` file */
+  readonly?: boolean
+}
+
+/** One entry of the Resource Type dropdown */
+export interface SessionResourceTypeConfig {
+  key: SessionResourceTypeKey
+  /** dropdown and table Type column */
+  label: string
+  editor: 'file' | 'liveInteraction'
+  /** file types: accepted extensions, lower case with the dot */
+  extensions?: string[]
+  /** file types: the mimeType of the content created for the file */
+  mimeType?: string
+  /** file types */
+  maxFileSizeBytes?: number
+}
+
+/** What the file editor hands the host to create or change a file resource */
+export interface FileResourceInput {
+  sessionId: string
+  type: SessionResourceTypeConfig
+  title: string
+  /** null when only the title changed */
+  file: File | null
+}

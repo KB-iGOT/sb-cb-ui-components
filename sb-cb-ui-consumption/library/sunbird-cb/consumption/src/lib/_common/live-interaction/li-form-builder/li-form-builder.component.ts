@@ -1,0 +1,242 @@
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges } from '@angular/core'
+import { Observable, Subscription } from 'rxjs'
+import { map } from 'rxjs/operators'
+import { LI_MAX_QUESTIONS, LI_TITLE_MAX_LENGTH } from '../constants/live-interaction.constants'
+import { LiFormSaved, LiFormValue } from '../models/live-interaction.model'
+import { LiveInteractionApiError, LiveInteractionService } from '../services/live-interaction.service'
+import {
+  LiQuestionDraft,
+  fromQuestionDraft,
+  newQuestionDraft,
+  questionIssues,
+  toQuestionDraft,
+} from './li-form-draft'
+
+const COPY_SUFFIX = ' (copy)'
+
+/**
+ * Builds a Live Interaction form: Resource Title, 1 to 10 question cards, + Add Questions, and Delete / Add.
+ * Add saves the whole form in one call (create); with groupId set it reads Update and replaces the form's
+ * questions (update). Spec §3.5.
+ *
+ * - New form: leave groupId and form unset.
+ * - Use as Template: pass the copy as form, without groupId. Add makes a new form.
+ * - Edit: pass groupId and the form to edit (with its updatedOn). Until the read API is available the host
+ *   has to supply the form; with groupId and no form the builder stays disabled rather than overwrite the
+ *   form with an empty one.
+ *
+ * After a save it emits saved and resets to an empty new form. Delete discards the draft and emits cancelled.
+ */
+@Component({
+  selector: 'sb-uic-li-form-builder',
+  templateUrl: './li-form-builder.component.html',
+  styleUrls: ['./li-form-builder.component.scss'],
+  standalone: false,
+})
+export class LiFormBuilderComponent implements OnChanges, OnDestroy {
+  /** required: the Blended Program the session belongs to */
+  @Input() programId = ''
+  /** required for a new form: the Offline Session it is made in */
+  @Input() sessionId = ''
+  /** null from the creator flow; the batch id from the Program Coordinator flow */
+  @Input() batchId: string | null = null
+  /** set to edit that form */
+  @Input() groupId: string | null = null
+  /** prefills the builder: the form to edit, or a copy to save as new */
+  @Input() form: LiFormValue | null = null
+  /** read-only, for example while the course is in review */
+  @Input() disabled = false
+
+  @Output() saved = new EventEmitter<LiFormSaved>()
+  @Output() cancelled = new EventEmitter<void>()
+  /** every failed save, for the host to log; the builder already shows it */
+  @Output() error = new EventEmitter<LiveInteractionApiError>()
+
+  readonly titleMaxLength = LI_TITLE_MAX_LENGTH
+  readonly maxQuestions = LI_MAX_QUESTIONS
+
+  title = ''
+  /** shows the title's error once the field has been left */
+  titleTouched = false
+  questions: LiQuestionDraft[] = [newQuestionDraft()]
+  /** the form being edited; null for a new form */
+  editingGroupId: string | null = null
+  saving = false
+  /** the update was refused because the form has what locks it; only Use as Template is left */
+  locked = false
+  saveError = ''
+  loadError = ''
+
+  private description = ''
+  private updatedOn: string | undefined
+  private saveSub: Subscription | null = null
+
+  constructor(private liveInteractionService: LiveInteractionService) { }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['form'] || changes['groupId']) {
+      this.load(this.groupId, this.form)
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.cancelSave()
+  }
+
+  get isEdit(): boolean {
+    return !!this.editingGroupId
+  }
+
+  get formDisabled(): boolean {
+    return this.disabled || this.saving || !!this.loadError
+  }
+
+  get titleValid(): boolean {
+    const title = this.title.trim()
+    return title.length > 0 && title.length <= LI_TITLE_MAX_LENGTH
+  }
+
+  get canAddQuestion(): boolean {
+    return !this.formDisabled && this.questions.length < LI_MAX_QUESTIONS
+  }
+
+  get canSubmit(): boolean {
+    return !this.formDisabled
+      && !this.locked
+      && !!this.programId
+      && (this.isEdit || !!this.sessionId)
+      && this.titleValid
+      && this.questions.length >= 1
+      && this.questions.length <= LI_MAX_QUESTIONS
+      && this.questions.every(question => questionIssues(question).length === 0)
+  }
+
+  addQuestion(): void {
+    if (this.canAddQuestion) {
+      this.questions.push(newQuestionDraft())
+    }
+  }
+
+  removeQuestion(index: number): void {
+    if (!this.formDisabled && this.questions.length > 1) {
+      this.questions.splice(index, 1)
+    }
+  }
+
+  onQuestionChanged(): void {
+    this.saveError = ''
+  }
+
+  submit(): void {
+    if (!this.canSubmit) {
+      return
+    }
+    this.saving = true
+    this.saveError = ''
+    this.saveSub = this.save().subscribe({
+      next: result => {
+        this.saving = false
+        this.saveSub = null
+        this.load(null, null)
+        this.saved.emit(result)
+      },
+      error: (err: LiveInteractionApiError) => {
+        this.saving = false
+        this.saveSub = null
+        if (err && err.isGroupLocked) {
+          this.locked = true
+        } else {
+          this.saveError = 'Couldn\'t save the interaction. Please try again.'
+        }
+        this.error.emit(err)
+      },
+    })
+  }
+
+  /** Turns the locked form into a new one with the same questions, so Add saves a changed copy */
+  useAsTemplate(): void {
+    this.editingGroupId = null
+    this.updatedOn = undefined
+    this.locked = false
+    this.saveError = ''
+    this.title = withCopySuffix(this.title)
+  }
+
+  /** Delete: drops the draft and tells the host */
+  discard(): void {
+    this.cancelSave()
+    this.load(null, null)
+    this.cancelled.emit()
+  }
+
+  trackByKey(_index: number, question: LiQuestionDraft): number {
+    return question.key
+  }
+
+  private save(): Observable<LiFormSaved> {
+    const title = this.title.trim()
+    const questions = this.questions.map(fromQuestionDraft)
+    const programId = this.programId
+    const sessionId = this.sessionId
+    const batchId = this.batchId
+    if (this.editingGroupId) {
+      const groupId = this.editingGroupId
+      return this.liveInteractionService
+        .updateGroup(programId, groupId, { title, description: this.description, updatedOn: this.updatedOn, questions })
+        .pipe(map(result => ({
+          action: 'updated' as const,
+          groupId: result.groupId || groupId,
+          programId,
+          sessionId,
+          batchId,
+          title,
+          questionCount: result.questionCount,
+          updatedOn: result.updatedOn,
+        })))
+    }
+    return this.liveInteractionService
+      .createGroup({ programId, sessionId, batchId, title, description: this.description, questions })
+      .pipe(map(result => ({
+        action: 'created' as const,
+        groupId: result.groupId,
+        programId: result.programId || programId,
+        sessionId,
+        batchId,
+        title,
+        questionCount: result.questionCount,
+        updatedOn: result.updatedOn,
+      })))
+  }
+
+  private load(groupId: string | null, form: LiFormValue | null): void {
+    this.cancelSave()
+    this.locked = false
+    this.saveError = ''
+    this.loadError = groupId && !form ? 'This interaction couldn\'t be loaded for editing.' : ''
+    this.editingGroupId = groupId || null
+    this.title = (form && form.title) || ''
+    this.titleTouched = false
+    this.description = (form && form.description) || ''
+    this.updatedOn = groupId && form ? form.updatedOn : undefined
+    this.questions = form && form.questions && form.questions.length
+      ? form.questions.map(toQuestionDraft)
+      : [newQuestionDraft()]
+  }
+
+  private cancelSave(): void {
+    if (this.saveSub) {
+      this.saveSub.unsubscribe()
+      this.saveSub = null
+    }
+    this.saving = false
+  }
+}
+
+/** The title with " (copy)" on the end, shortened so it stays within the title limit */
+export function withCopySuffix(title: string): string {
+  const base = title.trim()
+  if (base.endsWith(COPY_SUFFIX.trim())) {
+    return base.slice(0, LI_TITLE_MAX_LENGTH)
+  }
+  return base.slice(0, LI_TITLE_MAX_LENGTH - COPY_SUFFIX.length).replace(/\s+$/, '') + COPY_SUFFIX
+}

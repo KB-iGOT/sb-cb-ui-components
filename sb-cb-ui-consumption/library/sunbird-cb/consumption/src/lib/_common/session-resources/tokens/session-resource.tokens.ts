@@ -1,0 +1,28 @@
+import { InjectionToken } from '@angular/core'
+import { FileResourceInput, SessionResource, SessionResourceTypeKey } from '../models/session-resource.model'
+
+/** Optional. Defaults: 3 resources, HTML and Live Interaction. */
+export interface SessionResourceConfig {
+  maxResources?: number
+  enabledTypes?: SessionResourceTypeKey[]
+}
+
+export const SESSION_RESOURCE_CONFIG = new InjectionToken<SessionResourceConfig>('SESSION_RESOURCE_CONFIG')
+
+/**
+ * What a host does for the Resources section, so the library never imports portal services (spec §5.3).
+ * The creator stores resources on the Offline Session content; the Program Coordinator on the batch session.
+ */
+export abstract class SessionResourceDataSource {
+  /**
+   * Creates the content for a new file resource and uploads its file, or for an existing one changes its title
+   * and, when input.file is set, replaces its file. Resolves to the resource; rejects when any step fails.
+   */
+  abstract saveFileResource(input: FileResourceInput, existing: SessionResource | null): Promise<SessionResource>
+
+  /** Stores the session's whole resource list, after every add, change or delete. Rejects when it fails. */
+  abstract saveResources(sessionId: string, resources: SessionResource[]): Promise<void>
+}
+
+/** The host's data source; <sb-uic-session-resources [dataSource]> takes precedence when both are given */
+export const SESSION_RESOURCE_DATA_SOURCE = new InjectionToken<SessionResourceDataSource>('SESSION_RESOURCE_DATA_SOURCE')

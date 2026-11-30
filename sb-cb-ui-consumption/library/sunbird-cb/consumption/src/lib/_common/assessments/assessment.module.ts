@@ -23,7 +23,7 @@ import { MatSnackBarModule } from '@angular/material/snack-bar'
 import { AssessmentSessionsComponent } from './components/assessment-sessions/assessment-sessions.component'
 import { SelectQuestionModalComponent } from './components/select-question-modal/select-question-modal.component'
 import { AssessmentQuestionListComponent } from './components/assessment-question-list/assessment-question-list.component'
-import { AssessmentRichTextComponent } from './components/assessment-rich-text/assessment-rich-text.component'
+import { RichTextEditorModule } from '../rich-text-editor/rich-text-editor.module'
 import { CKEditorModule } from '@ckeditor/ckeditor5-angular'
 import { MultipleChoiceQuestionComponent } from './components/multiple-choice-question/multiple-choice-question.component'
 import { MatchTheFollowingComponent } from './components/match-the-following/match-the-following.component'
@@ -42,7 +42,6 @@ import { AiQuestionsProgressComponent } from './components/ai-questions-progress
     AssessmentSessionsComponent,
     SelectQuestionModalComponent,
     AssessmentQuestionListComponent,
-    AssessmentRichTextComponent,
     MultipleChoiceQuestionComponent,
     MatchTheFollowingComponent,
     FillUpTheBlanksComponent,
@@ -72,6 +71,7 @@ import { AiQuestionsProgressComponent } from './components/ai-questions-progress
     MatChipsModule,
     MatCardModule,
     CKEditorModule,
+    RichTextEditorModule,
     DialogComponentsModule
   ],
   exports: [
