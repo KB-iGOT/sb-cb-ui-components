@@ -100,7 +100,7 @@ const MAX_DOCUMENT_SIZE = 25 * 1024 * 1024
 /** Where the split starts when the assessment type sets no number of questions to reach. */
 const UNCAPPED_DEFAULT_TOTAL = 10
 /** The most questions one AI request generates. */
-const MAX_QUESTIONS_PER_RUN = 200
+const MAX_QUESTIONS_PER_RUN = 125
 /** The key the AI service expects in question_type_counts for each question type. */
 const AI_QUESTION_TYPE_KEYS: Record<string, string> = {
   'MCQ-SCA': 'mcq',
@@ -210,7 +210,7 @@ export class AiQuestionsModalComponent {
   get typesHint(): string {
     return this.isCappedPerRun
       ? `Choose how many of each type to generate, up to ${this.maxQuestions} in total, the most AI can generate `
-        + 'at a time.'
+      + 'at a time.'
       : `Choose how many of each type to generate, up to ${this.maxQuestions} in total, the number still needed.`
   }
 
@@ -235,7 +235,7 @@ export class AiQuestionsModalComponent {
       return this.isCappedPerRun
         ? `Question types add up to ${this.typesTotal}. AI can generate at most ${MAX_QUESTIONS_PER_RUN} at a time.`
         : `Question types add up to ${this.typesTotal}. Only ${needed} more are needed to reach `
-          + `${this.data.plannedCount}.`
+        + `${this.data.plannedCount}.`
     }
     if (this.bloomOn && this.bloomTotal !== 100) {
       return `Bloom's distribution adds up to ${this.bloomTotal}%. Make it 100%.`
