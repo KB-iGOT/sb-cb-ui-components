@@ -8,8 +8,6 @@ export namespace NsAccessControlConfig {
     userConfig: { [key: string]: any; userRoles: any; org?: any };
     content: any;
     application: string;
-    /** MDO only: services (IPS, IFoS, CHS) whose user group, with no organisation condition, reaches every organisation */
-    crossOrgReachServices?: string[];
     mdoContent: any;
     context: {
       type: string;
@@ -130,6 +128,7 @@ export namespace NsAccessControlConfig {
   }
 
   export const SPV_SAVE_ACTION = "spv-save";
+  export const SPV_EDIT_PROVIDER_SETTINGS_ACTION = "spv-edit-provider-settings";
 
   export interface ISpvProvider {
     name: string;
