@@ -1,0 +1,142 @@
+$primary: #1b4ca1;
+$primary-soft: #e7eefa;
+$page-bg: #eef2f8;
+$surface: #fff;
+$border: #d6dde8;
+$text: #1d2433;
+$muted: #5b6478;
+
+/* The dialog lays out its own header, scrolling list and footer edge to edge, so the
+   surface only frames it, the same way the Generate AI Questions dialog does. */
+::ng-deep .ai-duplicate-questions-panel .mat-mdc-dialog-container .mdc-dialog__surface {
+  padding: 0 !important;
+  border-radius: 16px !important;
+  overflow: hidden;
+}
+
+.ai-duplicate-questions-modal {
+  display: flex;
+  flex-direction: column;
+  max-height: 80vh;
+  background: $page-bg;
+  color: $text;
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+}
+
+.modal-head {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px 22px;
+  background: $surface;
+  border-bottom: 1px solid $border;
+
+  .modal-title {
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: $text;
+
+    // MDC reserves a 40px baseline strut above dialog titles
+    &::before {
+      display: none;
+    }
+
+    .title-icon {
+      color: $primary;
+    }
+  }
+
+  .modal-subtitle {
+    margin: 4px 0 0;
+    font-size: 13.5px;
+    color: $muted;
+  }
+}
+
+.modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 22px;
+}
+
+.question-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: question;
+}
+
+.question-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  background: $surface;
+  border: 1px solid $border;
+  border-radius: 12px;
+  counter-increment: question;
+
+  &::before {
+    content: counter(question) '.';
+    flex-shrink: 0;
+    min-width: 20px;
+    font-weight: 600;
+    color: $muted;
+  }
+}
+
+.question-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.type-tag {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  color: $primary;
+  background: $primary-soft;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.modal-foot {
+  gap: 14px;
+  padding: 14px 22px;
+  background: $surface;
+  border-top: 1px solid $border;
+
+  .foot-msg {
+    flex: 1;
+    font-size: 13.5px;
+    color: $muted;
+  }
+}
+
+@media (max-width: 600px) {
+  .question-row {
+    flex-wrap: wrap;
+  }
+
+  .type-tag {
+    margin-left: 32px;
+  }
+}

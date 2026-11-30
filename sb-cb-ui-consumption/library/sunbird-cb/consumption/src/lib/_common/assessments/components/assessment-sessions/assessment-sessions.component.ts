@@ -7,6 +7,13 @@ import { MatSnackBar } from '@angular/material/snack-bar'
 import { MatDialog } from '@angular/material/dialog'
 import { SelectQuestionModalComponent } from '../select-question-modal/select-question-modal.component'
 import { BulkUploadAllTypeQuestionComponent } from '../bulk-upload-all-type-question/bulk-upload-all-type-question.component'
+import {
+  AiQuestionsModalComponent, IAiQuestionsGenConfig, IAiQuestionsModalData, IAiQuestionsResult
+} from '../ai-questions-modal/ai-questions-modal.component'
+import { buildAiQuestionNodes, questionPlainText, questionTextKey } from '../../service/ai-question-nodes'
+import {
+  AiDuplicateQuestionsModalComponent, IAiDuplicateQuestion, IAiDuplicateQuestionsModalData
+} from '../ai-duplicate-questions-modal/ai-duplicate-questions-modal.component'
 
 /** The most questions one section can be authored with. */
 const MAX_TOTAL_QUESTIONS = 500
@@ -18,6 +25,12 @@ const MAX_TOTAL_QUESTIONS = 500
     standalone: false
 })
 export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges {
+  /** Offers AI question generation alongside the manual options when the host enables it. */
+  @Input() aiQuestionsGen: IAiQuestionsGenConfig | null = null
+
+  get aiQuestionsEnabled(): boolean {
+    return !!this.aiQuestionsGen?.enable
+  }
   @Output() saved = new EventEmitter<any>()
   @Output() updated = new EventEmitter<any>()
   @Output() updateQuestion = new EventEmitter<any>()
@@ -72,7 +85,9 @@ export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges
     })
 
     this.basicAssessmentForm = this.fb.group({
-      totalQuestions: [0, [Validators.required, Validators.min(1), Validators.max(MAX_TOTAL_QUESTIONS)]],
+      totalQuestions: [0, [
+        Validators.required, Validators.min(1), Validators.max(MAX_TOTAL_QUESTIONS), this.totalCoversAddedValidator(),
+      ]],
       maxQuestions: [0, [Validators.required, Validators.min(1), this.displayedWithinTotalValidator()]],
       minPassPercentage: [50, [Validators.required, Validators.min(50), Validators.max(100)]],
       additionalInstructions: ['', [Validators.maxLength(this.instructionsMaxLength)]]
@@ -202,6 +217,51 @@ export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges
     }
   }
 
+  /**
+   * Lowering the number being added does not take away questions already in the section,
+   * so it may not drop below them.
+   */
+  private totalCoversAddedValidator(): ValidatorFn {
+    return (control: AbstractControl): ValidationErrors | null => {
+      const total = Number(control.value)
+      // An empty or out of range value is reported by required and min instead
+      if (Number.isNaN(total) || total < 1) {
+        return null
+      }
+      const added = this.getAddedQuestionsCount(control.parent)
+      return total < added ? { totalBelowAdded: { added } } : null
+    }
+  }
+
+  /** How many questions the section a basic assessment form group stands for already holds. */
+  private getAddedQuestionsCount(group: AbstractControl | null): number {
+    if (!group) {
+      return 0
+    }
+    // Read directly, as the basicSections getter would add the array to the form
+    const sections = this.basicAssessmentForm?.get('sections') as FormArray | null
+    const shownGroup = this.isBasicAssessmentWithSections()
+      ? sections?.at(this.selectedSectionIndex)
+      : this.basicAssessmentForm
+    // The list on screen also holds questions added but not yet saved
+    if (group === shownGroup) {
+      return this.questionsList?.length || 0
+    }
+    const index = sections ? sections.controls.indexOf(group) : -1
+    return index >= 0 ? this.assessmentData?.children?.[index]?.children?.length || 0 : 0
+  }
+
+  /** The questions in a section change without the field being edited, so it is re-checked when they do. */
+  private revalidateTotalQuestions(): void {
+    if (!this.isBasicAssessment()) {
+      return
+    }
+    const group = this.isBasicAssessmentWithSections()
+      ? (this.basicAssessmentForm?.get('sections') as FormArray | null)?.at(this.selectedSectionIndex)
+      : this.basicAssessmentForm
+    group?.get('totalQuestions')?.updateValueAndValidity({ emitEvent: false })
+  }
+
   /** The pair is only wrong together, so the displayed field is re-checked when either moves. */
   private watchQuestionCounts(group: FormGroup): void {
     const total = group.get('totalQuestions')
@@ -218,7 +278,9 @@ export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges
     const group = this.fb.group({
       name: ['', [Validators.required, Validators.maxLength(this.nameMaxLength)]],
       additionalInstructions: ['', [Validators.maxLength(this.instructionsMaxLength)]],
-      totalQuestions: [0, [Validators.required, Validators.min(1), Validators.max(MAX_TOTAL_QUESTIONS)]],
+      totalQuestions: [0, [
+        Validators.required, Validators.min(1), Validators.max(MAX_TOTAL_QUESTIONS), this.totalCoversAddedValidator(),
+      ]],
       maxQuestions: [0, [Validators.required, Validators.min(1), this.displayedWithinTotalValidator()]],
       minPassPercentage: [50, [Validators.required, Validators.min(50), Validators.max(100)]]
     })
@@ -476,6 +538,7 @@ export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges
         })
       }
     }
+    this.revalidateTotalQuestions()
   }
 
   getDifficultyLevelSummary(): string {
@@ -811,6 +874,7 @@ export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges
 
     // Add to questions list
     this.questionsList.push(questionData)
+    this.revalidateTotalQuestions()
   }
 
   private mapQuestionType(questionType: string): string {
@@ -890,6 +954,7 @@ export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges
     } else {
       // This is a new unsaved question - just remove from local list
       this.questionsList.splice(questionIndex, 1)
+      this.revalidateTotalQuestions()
       this.snackBar.open('Question removed')
     }
   }
@@ -908,35 +973,140 @@ export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges
     return false
   }
 
-  isQuestionLimitReached(): boolean {
-    // For basic assessment (single section)
-    if (this.isBasicAssessment() && !this.isBasicAssessmentWithSections()) {
-      const totalQuestions = this.basicAssessmentForm?.get('totalQuestions')?.value || 0
-      const currentQuestionsCount = this.questionsList?.length || 0
-      return currentQuestionsCount >= totalQuestions
-    }
-
-    // For basic assessment with sections
+  /** Only basic assessments set how many questions a section holds; the others report 0. */
+  getSectionTotalQuestions(): number {
     if (this.isBasicAssessmentWithSections()) {
-      const currentSection = this.currentBasicSectionGroup
-      const totalQuestions = currentSection?.get('totalQuestions')?.value || 0
-      const currentQuestionsCount = this.questionsList?.length || 0
-      return currentQuestionsCount >= totalQuestions
+      // For basic assessment with multiple sections, get totalQuestions from current section
+      return this.currentBasicSectionGroup?.get('totalQuestions')?.value || 0
     }
+    if (this.isBasicAssessment()) {
+      // For basic assessment without sections, get totalQuestions from basicAssessmentForm
+      return this.basicAssessmentForm?.get('totalQuestions')?.value || 0
+    }
+    return 0
+  }
 
-    return false
+  /** How many more questions the current section takes, or null when its type sets no limit. */
+  getRemainingQuestionsCount(): number | null {
+    if (!this.isBasicAssessment()) {
+      return null
+    }
+    return Math.max(this.getSectionTotalQuestions() - (this.questionsList?.length || 0), 0)
+  }
+
+  isQuestionLimitReached(): boolean {
+    return this.getRemainingQuestionsCount() === 0
+  }
+
+  onGenerateAIQuestions(): void {
+    // For basic assessment with sections OR advanced assessment, use selected section
+    // For basic assessment without sections (single section), always use index 0
+    const sectionIndex = this.isBasicAssessmentWithSections() || !this.isBasicAssessment() ? this.selectedSectionIndex : 0
+    const sectionIdentifier = this.assessmentData?.children?.[sectionIndex]?.identifier
+    // Checked first, so a generation job is never run for questions that would have nowhere to go
+    if (!sectionIdentifier) {
+      this.snackBar.open('Save the section before generating questions.')
+      return
+    }
+    const data: IAiQuestionsModalData = {
+      plannedCount: this.isBasicAssessment() ? this.getSectionTotalQuestions() : null,
+      existingCount: this.questionsList?.length || 0,
+      courses: this.aiQuestionsGen?.refContent || [],
+      expectedDuration: this.assessmentData?.expectedDuration,
+      isBasicAssessment: this.isBasicAssessment(),
+      isOptionWeightage: this.isAdvanceAssessmentOptionWeightage() || this.isAdvanceAssessmentQuestionOptionWeightage()
+    }
+    const dialogRef = this.dialog.open(AiQuestionsModalComponent, {
+      width: '1000px',
+      maxWidth: '95vw',
+      maxHeight: '90vh',
+      panelClass: 'ai-questions-modal-panel',
+      data,
+      autoFocus: false
+    })
+
+    dialogRef.afterClosed().subscribe((result: IAiQuestionsResult) => {
+      if (result) {
+        this.saveAiQuestions(result.response, sectionIdentifier)
+      }
+    })
+  }
+
+  /** Adds the generated questions to the section, saved through the same hierarchy update as questions written by hand. */
+  private saveAiQuestions(response: any, sectionIdentifier: string): void {
+    const { nodes, skipped } = buildAiQuestionNodes(response, {
+      compatibilityLevel: this.assessmentData?.compatibilityLevel,
+      sectionLevelDefinition: this.getCurrentSectionLevelDefinition(),
+    }, () => this.assessmentService.generateUUID())
+    // A question the assessment already has, or one generated twice, is listed instead of added again.
+    // They are taken out first so they do not use up room the section has for new questions.
+    const knownKeys = this.getAddedQuestionKeys()
+    const duplicates: IAiDuplicateQuestion[] = []
+    const fresh = Object.keys(nodes).filter(identifier => {
+      const { body, qType } = nodes[identifier].metadata
+      const key = questionTextKey(body)
+      if (key && knownKeys.has(key)) {
+        duplicates.push({ text: questionPlainText(body), qType })
+        return false
+      }
+      knownKeys.add(key)
+      return true
+    })
+    // Never past the number of questions the section is set to hold
+    const remaining = this.getRemainingQuestionsCount()
+    const identifiers = fresh.slice(0, remaining === null ? undefined : remaining)
+    const leftOut = skipped.length + fresh.length - identifiers.length
+
+    if (duplicates.length) {
+      this.dialog.open(AiDuplicateQuestionsModalComponent, {
+        width: '720px',
+        maxWidth: '95vw',
+        panelClass: 'ai-duplicate-questions-panel',
+        data: { questions: duplicates, addedCount: identifiers.length } as IAiDuplicateQuestionsModalData,
+        autoFocus: false
+      })
+    }
+    if (!identifiers.length) {
+      // The dialog already says why when every question was a repeat
+      if (!duplicates.length) {
+        this.snackBar.open('None of the generated questions could be added. Try generating them again.')
+      }
+      return
+    }
+    const changedData: Record<string, any> = {}
+    identifiers.forEach(identifier => changedData[identifier] = nodes[identifier])
+    const saved = `${identifiers.length} ${identifiers.length === 1 ? 'question' : 'questions'} saved successfully`
+    this.updateQuestion.emit({
+      changedData,
+      sectionIdentifier,
+      savedMessage: leftOut ? `${saved}. ${leftOut} could not be added.` : saved,
+    })
+  }
+
+  /**
+   * The text keys of every question already in the assessment, across all its sections, as the
+   * same question twice is a repeat whichever section holds it. Questions added but not yet
+   * saved count too, once they have text.
+   */
+  private getAddedQuestionKeys(): Set<string> {
+    const sections: any[] = this.assessmentData?.children || []
+    const questions: any[] = sections.reduce(
+      (all: any[], section: any) => all.concat(Array.isArray(section?.children) ? section.children : []),
+      [...(this.questionsList || [])]
+    )
+    const keys = new Set<string>()
+    questions.forEach(question => {
+      // The hierarchy lists each question with its name, which holds the same HTML as its body
+      const key = question && typeof question === 'object' ? questionTextKey(question.body || question.name) : ''
+      if (key) {
+        keys.add(key)
+      }
+    })
+    return keys
   }
 
   openBulkUploadDialog() {
-    // Get totalQuestions based on assessment type
-    let totalQuestions = null
-    if (this.isBasicAssessmentWithSections()) {
-      // For basic assessment with multiple sections, get totalQuestions from current section
-      totalQuestions = this.currentBasicSectionGroup?.get('totalQuestions')?.value || null
-    } else if (this.isBasicAssessment()) {
-      // For basic assessment without sections, get totalQuestions from basicAssessmentForm
-      totalQuestions = this.basicAssessmentForm?.get('totalQuestions')?.value || null
-    }
+    const totalQuestions = this.getSectionTotalQuestions() || null
 
     const dialogRef = this.dialog.open(BulkUploadAllTypeQuestionComponent, {
       width: '90vw',

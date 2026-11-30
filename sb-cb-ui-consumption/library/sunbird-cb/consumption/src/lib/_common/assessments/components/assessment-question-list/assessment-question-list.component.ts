@@ -222,6 +222,12 @@ export class AssessmentQuestionListComponent implements OnInit, OnChanges {
     return this.questionData.identifier && this.questionData.identifier.startsWith('do_')
   }
 
+  /** Set on questions saved from Generate AI Questions; the hierarchy listing carries it, so it shows before the details load. */
+  get isAiGenerated(): boolean {
+    const flag = this.questionData?.isAiGenerated
+    return flag === true || flag === 'true'
+  }
+
   onOptionsUpdated(options: any[]): void {
     this.questionOptions = options
   }
