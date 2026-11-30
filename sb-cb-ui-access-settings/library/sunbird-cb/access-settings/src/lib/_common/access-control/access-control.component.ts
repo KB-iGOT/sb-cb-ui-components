@@ -220,11 +220,11 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
       }
 
       this.processConditionsForContentType();
-    } else if(this.config.application === NsAccessControlConfig.Application.MDO){ 
+    } else if(this.config.application === NsAccessControlConfig.Application.MDO){
       // Condition for MDO
       this.accessType = NsAccessControlConfig.IAccessTypes.Custom;
-    } 
-    // For curated content of marketplace with external id 
+    }
+    // For curated content of marketplace with external id
     else if(this.content && this.content?.externalId) {
       this.accessType = NsAccessControlConfig.IAccessTypes.Custom;
     }
@@ -233,7 +233,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     this.shouldShowVisibilityToggle = this.config?.accessControlCriteriaSelection?.shouldShowVisibilityToggle ?? true;
     this.accessTypeDup = this.accessType;
 
-    // Add config to signal 
+    // Add config to signal
     this.accessControlService.accessControlConfig.set(this.config);
     if (this.config.accessControlCriteriaSelection.allowCustomsField && !this.isCCA) {
       await this.getCustomsField();
@@ -245,16 +245,16 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     } else {
       // Check if 'create-plan' is in the URL and auto-create organization filter
       // const isCreatePlanUrl = this.router?.url?.includes('create-plan');
-      
+
       // Auto-create organization filter for 'create-plan' URL if no user groups exist - IGNORE for now as per discussion, we will revisit this once we have clarity on the flow after plan creation
-      
+
       // if (isCreatePlanUrl && this.userGroup?.length === 0) {
       //   // Create Organization condition
       //   const orgCondition = this.createConditionGroup(uuidv4(), 0);
       //   orgCondition.get("entity")?.setValue(NsAccessControlConfig.SelectionType.Organizations);
       //   orgCondition.get("selections").setrouterValue([this.config?.userConfig?.rootOrgId]);
 
-       
+
       //   const group = this.fb.group({
       //     id: [uuidv4()],
       //     name: ["User Group 1"],
@@ -263,7 +263,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
       //   });
       //   this.userGroup.push(group);
       // }
-      
+
       // Don't create a default user group yet - wait for API data to load
       // If no data is loaded, the component using this will call addUserGroup
       setTimeout(() => {
@@ -335,7 +335,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     this.destroy$.complete();
     this.spvOverAllLimitToast?.dismiss();
   }
-  
+
   async fetchCadreConfigData(): Promise<void> {
     this.isLoading = true;
 
@@ -353,7 +353,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
       this.cadreMappingService.setCadreConfigData(this.cadreConfigData);
 
         this.isLoading = false;
-    
+
     }
   }
 
@@ -414,7 +414,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     });
 
     this.userGroup.push(ruleGroup);
-    
+
     // Update Central Deputation availability based on current AIS status
     const hasAIS = this.hasAllIndiaServicesInAnyGroup();
     if (!hasAIS) {
@@ -466,7 +466,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     }
 
     conditions.push(this.createConditionGroup(uuidv4(), userGroupIndex));
-    
+
     // Update Central Deputation availability based on current AIS status
     const hasAIS = this.hasAllIndiaServicesInAnyGroup();
     if (!hasAIS) {
@@ -519,20 +519,20 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
              lower.includes("indian forest service") ||
              lower.includes("(ifs)");
     };
-    
+
     for (let i = 0; i < this.userGroup.length; i++) {
       const conditions = this.ruleConditions(i);
       for (let j = 0; j < conditions.length; j++) {
         const condition = conditions.at(j);
         const entity = condition?.get("entity")?.value;
         const selections = condition?.get("selections")?.value || [];
-        
+
         if (entity === NsAccessControlConfig.SelectionType.Service && selections.length > 0) {
           // Check raw selections
           if (selections.some((s: string) => isAllIndiaService(s))) {
             return true;
           }
-          
+
           // Also check through service mapping
           const serviceNames = this.cadreMappingService.getServicesByNames(selections);
           if (serviceNames.some((service) => isAllIndiaService(service.name))) {
@@ -551,7 +551,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     if (userGroupIndex < 0 || userGroupIndex >= this.userGroup.length) {
       return false;
     }
-    
+
     const isAllIndiaService = (serviceName: string): boolean => {
       if (!serviceName) return false;
       const lower = serviceName.toLowerCase();
@@ -563,19 +563,19 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
              lower.includes("indian forest service") ||
              lower.includes("(ifs)");
     };
-    
+
     const conditions = this.ruleConditions(userGroupIndex);
     for (let j = 0; j < conditions.length; j++) {
       const condition = conditions.at(j);
       const entity = condition?.get("entity")?.value;
       const selections = condition?.get("selections")?.value || [];
-      
+
       if (entity === NsAccessControlConfig.SelectionType.Service && selections.length > 0) {
         // Check raw selections
         if (selections.some((s: string) => isAllIndiaService(s))) {
           return true;
         }
-        
+
         // Also check through service mapping
         const serviceNames = this.cadreMappingService.getServicesByNames(selections);
         if (serviceNames.some((service) => isAllIndiaService(service.name))) {
@@ -619,7 +619,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     if (!(this.content?.status === "Live" || this.content?.prevStatus === "Live" || this.content?.status === "Review") || this.config.application === this.MDO_APPLICATION || this.content?.contentId) {
       const conditions = this.ruleConditions(userGroupIndex);
       const condition = conditions.at(conditionIndex);
-      
+
       if (this.content?.accessSetting === NsAccessControlConfig.IAccessSetting.ALL_USERS) {
         // Use the same logic as checkForResetFilter to determine if we should show confirmation
         const conditionValue = condition?.getRawValue();
@@ -668,7 +668,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
           conditions.removeAt(i);
         }
       }
-      
+
       // Check if any other user group still has AIS
       const hasAIS = this.hasAllIndiaServicesInAnyGroup();
       if (!hasAIS) {
@@ -685,7 +685,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
   private shouldResetSubsequentConditions(userGroupIndex: number, conditionIndex: number): boolean {
     const accessControlFormData = this.accessControlForm.getRawValue();
     const activeManageSelection = accessControlFormData && accessControlFormData?.userGroup?.[userGroupIndex];
-    
+
     if (activeManageSelection && activeManageSelection?.conditions && activeManageSelection?.conditions?.length > 1) {
       // Check if there are subsequent conditions with selections that need to be reset
       for (let i = conditionIndex + 1; i < activeManageSelection.conditions.length; i++) {
@@ -820,7 +820,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
             this.resetUserGroup(i);
           }
           this.reindexUserCount();
-          
+
           // Check if any remaining user group has AIS
           const hasAIS = this.hasAllIndiaServicesInAnyGroup();
           if (!hasAIS) {
@@ -854,7 +854,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
       } else {
         group.get("name")?.setValue(`User Group ${index + 1}`);
       }
-    } 
+    }
   }
 
   resetUserGroupWithSelections(userGroupIndex: number) {
@@ -937,7 +937,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     }
     if (condition) {
       const wasServiceCondition = condition.get("entity")?.value === NsAccessControlConfig.SelectionType.Service;
-      
+
       this.checkServicesAndResetReleated(userGroupIndex, conditionIndex);
 
       const id = condition.get("id")?.value || uuidv4();
@@ -993,7 +993,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
           }
         }
       }
-      
+
       if (resetFilterFlag) {
         const dialogRef = this.dialog.open(ConfirmDialogComponent, {
           width: "470px",
@@ -1072,7 +1072,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
             // Enable Deputation if Service is selected 'All India Services'
             if (condition.entity === NsAccessControlConfig.SelectionType.Service) {
               this.checkServicesAndResetReleated(ruleIndex, conditionIndex);
-              
+
               const isAllIndiaService = (serviceName: string): boolean => {
                 if (!serviceName) return false;
                 const lower = serviceName.toLowerCase();
@@ -1084,7 +1084,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
                        lower.includes("indian forest service") ||
                        lower.includes("(ifs)");
               };
-              
+
               const hasAIS = result.selected.some((s: string) => isAllIndiaService(s));
               if (hasAIS) {
                 this.accessControlService.enableDeputation(true);
@@ -1330,7 +1330,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
               this.updateContentAccessSetting();
             }
 
-            // Remove initialstate for saved content for Marketplace external content on live status 
+            // Remove initialstate for saved content for Marketplace external content on live status
             if(this.content?.status === 'live' && this.isCuratedContentWithExternalId) {
               localStorage.removeItem(`${NsAccessControlConfig.Application.Creation_Portal}_access_control_${this.contentId}`)
             }
@@ -1608,7 +1608,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
           const orgCondition = this.createConditionGroup(uuidv4(), 0);
           orgCondition.get("entity")?.setValue(NsAccessControlConfig.SelectionType.Organizations);
           orgCondition.get("selections")?.setValue([this.config?.userConfig?.rootOrgId]);
-          
+
           // For Comprehensive Assessment Program, disable the organization field
       if (isComprehensiveCategory) {
             orgCondition.get("entity")?.disable();
@@ -1642,14 +1642,14 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
           this.applyAccessControlValue(false, false);
           this.updateContentAccessSetting();
         }
-        
+
 //  if (this.content && this.content?.courseCategory === "Comprehensive Assessment Program") {
 //           this.addUserGroup();
-//         }   
+//         }
 
         // For a content not having any user group disable the access control type change
         if (
-        (this.content?.status === "Live" || this.content?.prevStatus === "Live") && 
+        (this.content?.status === "Live" || this.content?.prevStatus === "Live") &&
         // this.content?.accessSetting !== NsAccessControlConfig.IAccessSetting.MDO_SPECIFIC &&
         (!this.isCuratedContentWithExternalId)
         ) {
@@ -1716,7 +1716,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
              lower.includes("indian forest service") ||
              lower.includes("(ifs)");
     };
-    
+
     let hasAISInAnyGroup = false;
     accessControl.userGroups.forEach((group: any) => {
       const isContainsService = group.userGroupCriteriaList.find((criteria: any) => criteria.criteriaKey === NsAccessControlConfig.SelectionType.Service);
@@ -1728,7 +1728,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
         }
       }
     });
-    
+
     // Enable/disable deputation based on whether ANY group has AIS
     if (hasAISInAnyGroup) {
       this.accessControlService.enableDeputation(true);
@@ -1793,9 +1793,9 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
       // Calculate count for each user group
       this.calculateUserCountForUserGroup(index);
       if (
-        (this.content?.status === "Live" || this.content?.prevStatus === "Live") && 
+        (this.content?.status === "Live" || this.content?.prevStatus === "Live") &&
         this.content?.courseCategory !== "Comprehensive Assessment Program" &&
-        // this.content?.accessSetting !== NsAccessControlConfig.IAccessSetting.MDO_SPECIFIC && 
+        // this.content?.accessSetting !== NsAccessControlConfig.IAccessSetting.MDO_SPECIFIC &&
         (!this.isCuratedContentWithExternalId)
       ) {
         // publisher (cannot edit already added)
@@ -1821,7 +1821,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
         for (let i = 0; i < this.userGroup?.length; i++) {
           const group = this.userGroup.at(i);
           const conditions = group.get("conditions") as FormArray;
-          
+
           for (let j = 0; j < conditions.length; j++) {
             const condition = conditions.at(j);
             // If this is an Organizations condition, disable it
@@ -1830,7 +1830,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
               condition.get("selections")?.disable();
             }
           }
-          
+
           // Disable user group editing controls
           group.get("id")?.disable();
           group.get("name")?.disable();
@@ -2059,7 +2059,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
         else {
           request[key] = selections;
         }
-      } 
+      }
       // A condition with no entity picked yet, or nothing selected, is not a custom field filter
       else if (entity && Array.isArray(selections) && selections.length) {
         if (!request.orgCustomFields) {
@@ -2076,7 +2076,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
         delete request[key];
       }
     });
-    
+
     if (this.accessControlService.accessControlConfig()?.application === NsAccessControlConfig.Application.MDO) {
       if (!this.isCCA && Object.keys(request)?.length > 0) {
         // A L0 MDO can scope the count to the organisations picked from its hierarchy,
@@ -2158,7 +2158,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
             checkLastIndexHaveSelections = index;
           }
         });
-        
+
         if (activeManageSelection?.conditions[checkLastIndexHaveSelections]?.entity === condition?.entity && condition?.selections?.length > 0) {
           flag = false;
         }
@@ -2203,7 +2203,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     const userGroup = userGroupArray.at(userGroupIndex) as FormGroup;
     const conditionsArray = userGroup.get("conditions") as FormArray;
     const conditionsLength = conditionsArray.length;
-    
+
     // Reset all conditions after the current condition index
     for (let i = conditionIndex + 1; i < conditionsLength; i++) {
       const conditionGroup = conditionsArray.at(i) as FormGroup;
@@ -2308,7 +2308,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
           ...prev,
           accessControlCriteriaSelection: this.accessControlCriteriaSelection
         }));
-        
+
       }
     } catch (error) {} finally {
       this.isLoading = false;
@@ -2322,7 +2322,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
   }
 
   private saveInitialState(userGroups: any[]): void {
-    if ((this.config?.application === this.MDO_APPLICATION && this.config?.mdoContent?.status === "Live") || 
+    if ((this.config?.application === this.MDO_APPLICATION && this.config?.mdoContent?.status === "Live") ||
     (this.content?.status === "live" && this.isCuratedContentWithExternalId)) {
       const state = {
         initialUserGroups: userGroups,
@@ -2373,7 +2373,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
              lower.includes("indian forest service") ||
              lower.includes("(ifs)");
     };
-    
+
     let hasAISInAnyGroup = false;
     if (this.config?.application === NsAccessControlConfig.Application.MDO) {
       tempAccessControl.userGroups.forEach((group: any) => {
@@ -2386,7 +2386,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
           }
         }
       });
-      
+
       // Enable/disable deputation based on whether ANY group has AIS
       if (hasAISInAnyGroup) {
         this.accessControlService.enableDeputation(true);
@@ -2440,10 +2440,10 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
 
           if (criteriaKey === NsAccessControlConfig.SelectionType.Batch) {
             selections = Array.isArray(criteriaValue) ? criteriaValue.map((b: any) => Number(b)) : [];
-          } 
+          }
           else if (criteriaKey === NsAccessControlConfig.SelectionType.CentralDeputation) {
             selections = Array.isArray(criteriaValue) ? criteriaValue : [criteriaValue];
-          } 
+          }
           else {
             const configOptions = this.accessControlCriteriaSelection.optionsEntity;
             const isPresent = configOptions.some((field: any) => field.value === criteriaKey);
@@ -2451,7 +2451,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
             if (!isPresent && this.config.accessControlCriteriaSelection.allowCustomsField) {
               isCustomFieldCrieteriaKeyPresent = !isPresent;
               selections = criteriaValue;
-              
+
               const dynamicFieldEntry: Record<string, Array<{ value: string; label: string }>> = {
                 [criteriaKey]: [
                   { value: "all", label: `All ${criteriaKey}` },
@@ -2481,7 +2481,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
               condition.patchValue(
                 { entity: criteriaKey, selections: selections, disabledMessage: "This condition is disabled because it is either disabled or removed from the custom field" }
               );
-            } else if(this.isCCA && this.mdoContent?.status?.toLowerCase() === "draft") return 
+            } else if(this.isCCA && this.mdoContent?.status?.toLowerCase() === "draft") return
           } else {
             condition.patchValue({ entity: criteriaKey, selections });
           }
@@ -2509,15 +2509,15 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
       // ) {
       //   // Get initial state from localStorage
       //   const initialUserGroups = this.getInitialState();
-        
+
       //   if (initialUserGroups) {
       //     // Only disable user groups that were in the initial state
       //     const initialGroupIds = initialUserGroups.map(group => group.userGroupName);
-          
+
       //     for (let i = 0; i < this.userGroup.length; i++) {
       //       const group = this.userGroup.at(i);
       //       const groupId = group.get("name")?.value;
-            
+
       //       // If this group was in the initial state, disable it
       //       if (initialGroupIds.includes(groupId)) {
       //         group.get("id")?.disable();
@@ -2528,17 +2528,17 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
       //       }
       //     }
       //   }
-        
+
       //   this.isSaveFltrBtnDisabled = true;
       // }
-      
+
         // Check if add condition should be disabled for this user group
         this.processDisableAddConditionOnClose(index);
 
         // Calculate count for each user group
         this.calculateUserCountForUserGroup(index);
 
-        // For NON-CCA to CCA send event so it can be updated correctly on update api 
+        // For NON-CCA to CCA send event so it can be updated correctly on update api
         this.applyAccessControlValue(true, false);
     });
 
@@ -2574,7 +2574,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
       // }
 
       // // Get current non-disabled user groups
-      // const activeUserGroups = this.userGroup.controls.filter(group => 
+      // const activeUserGroups = this.userGroup.controls.filter(group =>
       //   !group.get('isUserGroupDisabled')?.value
       // );
 
@@ -2593,7 +2593,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     return false;
   }
 
-  get isCuratedContentWithExternalId(): boolean {    
+  get isCuratedContentWithExternalId(): boolean {
     return !!(this.content && this.content.externalId);
   }
 
@@ -2665,7 +2665,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
         width: "470px",
         data: { type: "confirm-update-reusable-group" }
       });
-  
+
       confirmDialogRef.afterClosed().subscribe(result => {
         if (result?.action === NsAccessControlConfig.IActions.Confirm) {
           this.openSaveUserGroupDialog(rawGroup, userGroupIndex, savedUserGroupId);
@@ -3304,6 +3304,14 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
           discard();
         }
       });
+  }
+
+  spvEditProviderSettings(): void {
+    this.accessControlData.emit({
+      userGroup: null,
+      accessType: this.accessType,
+      action: NsAccessControlConfig.SPV_EDIT_PROVIDER_SETTINGS_ACTION,
+    });
   }
 
   // The user groups as the provider access settings upsert takes them, in priority order. A saved group keeps its

@@ -996,6 +996,21 @@ describe('AccessControlComponent', () => {
       expect(component.spvHasUnsavedChanges).toBe(false);
     });
 
+    it('should ask the host to open Provider Settings from Edit in Provider Settings, without a discard confirm', () => {
+      const emitted: any[] = [];
+      component.accessControlData.subscribe(event => emitted.push(event));
+      component.spvDiscardConfirm = {} as any;
+      component.userGroup.at(1).get('licences')!.setValue(300);
+
+      component.spvEditProviderSettings();
+
+      expect(dialog.open).not.toHaveBeenCalled();
+      expect(emitted).toEqual([
+        expect.objectContaining({ userGroup: null, action: NsAccessControlConfig.SPV_EDIT_PROVIDER_SETTINGS_ACTION })
+      ]);
+      expect(component.spvLicencesOf(component.userGroup.at(1))).toBe(300);
+    });
+
     it('should apply the settings the host passes in after a save, a new group locked by its new id', () => {
       const settings = savedSettings();
       settings.accessControl.userGroups.push({
