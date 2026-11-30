@@ -1,7 +1,12 @@
 import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges } from '@angular/core'
 import { Observable, Subscription } from 'rxjs'
 import { map } from 'rxjs/operators'
-import { LI_MAX_QUESTIONS, LI_TITLE_MAX_LENGTH, LI_TITLE_MIN_LENGTH } from '../constants/live-interaction.constants'
+import {
+  LI_MAX_QUESTIONS,
+  LI_TITLE_MAX_LENGTH,
+  LI_TITLE_MIN_LENGTH,
+  LI_TITLE_PATTERN_ERROR,
+} from '../constants/live-interaction.constants'
 import { LiFormSaved, LiFormValue } from '../models/live-interaction.model'
 import { LiveInteractionApiError, LiveInteractionService } from '../services/live-interaction.service'
 import {
@@ -51,6 +56,10 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
   /** Resource Title limits; the Program Coordinator's are 10 to 100 */
   @Input() titleMinLength = LI_TITLE_MIN_LENGTH
   @Input() titleMaxLength = LI_TITLE_MAX_LENGTH
+  /** optional rule the trimmed Resource Title must match (the Program Coordinator's: no HTML or JS); none by default */
+  @Input() titlePattern: RegExp | string | null = null
+  /** shown when the title does not match titlePattern */
+  @Input() titlePatternError: string | null = null
 
   @Output() saved = new EventEmitter<LiFormSaved>()
   @Output() cancelled = new EventEmitter<void>()
@@ -98,6 +107,11 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
   get titleValid(): boolean {
     const title = this.title.trim()
     return title.length > 0 && title.length >= this.titleMinLength && title.length <= this.titleMaxLength
+      && this.titleMatchesPattern
+  }
+
+  private get titleMatchesPattern(): boolean {
+    return !this.titlePattern || new RegExp(this.titlePattern).test(this.title.trim())
   }
 
   get titleError(): string {
@@ -107,6 +121,9 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
     }
     if (title.length > this.titleMaxLength) {
       return `Use at most ${this.titleMaxLength} characters`
+    }
+    if (title.length > 0 && !this.titleMatchesPattern) {
+      return this.titlePatternError || LI_TITLE_PATTERN_ERROR
     }
     return 'Enter a resource title'
   }

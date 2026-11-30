@@ -258,6 +258,39 @@ describe('LiFormBuilderComponent', () => {
     expect(button('Delete')).toBeUndefined()
   })
 
+  it('refuses a title that fails the host pattern, with the host message', () => {
+    setInputs({ titlePattern: /^(?![\s\S]*<[^>]*>)[\s\S]*$/, titlePatternError: 'HTML or Js is not allowed' })
+    fillNewForm()
+    component.title = '<b>x</b>'
+    expect(component.titleValid).toBe(false)
+    expect(component.titleError).toBe('HTML or Js is not allowed')
+    expect(component.canSubmit).toBe(false)
+    component.titleTouched = true
+    fixture.detectChanges()
+    expect(fixture.nativeElement.querySelector('.li-error').textContent.trim()).toBe('HTML or Js is not allowed')
+    expect(button('Add').disabled).toBe(true)
+
+    component.title = 'Quiz for day one'
+    expect(component.titleValid).toBe(true)
+    expect(component.canSubmit).toBe(true)
+  })
+
+  it('has a message of its own for a failed pattern, and takes a pattern string', () => {
+    setInputs({ titlePattern: '^[a-z ]+$' })
+    fillNewForm()
+    component.title = 'Quiz 1'
+    expect(component.titleError).toBe('The title has characters that are not allowed')
+    component.title = 'quiz'
+    expect(component.titleValid).toBe(true)
+  })
+
+  it('accepts any title without a pattern, as the creator does', () => {
+    fillNewForm()
+    component.title = '<b>x</b>'
+    expect(component.titleValid).toBe(true)
+    expect(component.canSubmit).toBe(true)
+  })
+
   it('is read-only when disabled', () => {
     setInputs({ disabled: true })
     expect(component.formDisabled).toBe(true)

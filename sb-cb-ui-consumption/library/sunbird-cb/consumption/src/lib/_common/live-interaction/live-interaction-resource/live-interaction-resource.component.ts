@@ -33,6 +33,9 @@ export class LiveInteractionResourceComponent implements OnDestroy {
   /** the builder's Resource Title limits */
   @Input() titleMinLength = LI_TITLE_MIN_LENGTH
   @Input() titleMaxLength = LI_TITLE_MAX_LENGTH
+  /** the builder's optional Resource Title pattern and its message */
+  @Input() titlePattern: RegExp | string | null = null
+  @Input() titlePatternError: string | null = null
 
   /** a form made in the builder; attach it */
   @Output() formSaved = new EventEmitter<LiFormSaved>()

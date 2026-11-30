@@ -30,7 +30,8 @@
       <sb-uic-live-interaction-resource *ngIf="selectedType.editor === 'liveInteraction'" [programId]="programId"
         [sessionId]="sessionId" [batchId]="batchId" [remainingSlots]="remainingSlots"
         [attachedGroupIds]="attachedGroupIds" [discardLabel]="discardLabel" [titleMinLength]="titleMinLength"
-        [titleMaxLength]="titleMaxLength" [disabled]="saving" (formSaved)="onFormSaved($event)"
+        [titleMaxLength]="titleMaxLength" [titlePattern]="liveInteractionTitlePattern"
+        [titlePatternError]="liveInteractionTitlePatternError" [disabled]="saving" (formSaved)="onFormSaved($event)"
         (formsPicked)="onFormsPicked($event)">
       </sb-uic-live-interaction-resource>
     </div>

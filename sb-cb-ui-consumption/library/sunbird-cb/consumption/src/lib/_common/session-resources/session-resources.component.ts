@@ -55,6 +55,12 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   @Input() titlePattern: RegExp | string | null = null
   /** shown when a title does not match titlePattern */
   @Input() titlePatternError: string | null = null
+  /**
+   * the Live Interaction builder's title rule, kept apart from titlePattern so a host's file title rule does not
+   * reach Live Interaction titles (the creator's do not take one); the Program Coordinator passes its own
+   */
+  @Input() liveInteractionTitlePattern: RegExp | string | null = null
+  @Input() liveInteractionTitlePatternError: string | null = null
   @Input() titleMinLength = SESSION_RESOURCE_TITLE_MIN_LENGTH
   @Input() titleMaxLength = SESSION_RESOURCE_TITLE_MAX_LENGTH
   /** overrides the injected SESSION_RESOURCE_DATA_SOURCE */

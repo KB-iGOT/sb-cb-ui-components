@@ -10,6 +10,8 @@ export const LI_DEFAULT_PAGE_SIZE = 10
 /** Resource Title, which is also the form name; same limit as the session's other resource titles */
 export const LI_TITLE_MAX_LENGTH = 70
 export const LI_TITLE_MIN_LENGTH = 1
+/** shown when the title fails the host's titlePattern and the host gives no message of its own */
+export const LI_TITLE_PATTERN_ERROR = 'The title has characters that are not allowed'
 
 /** The Question type dropdown, in menu order; the first is the default for a new question */
 export const LI_QUESTION_TYPES: { value: LiQuestionType, label: string }[] = [

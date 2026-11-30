@@ -74,4 +74,30 @@ describe('SessionResourcesComponent rendered', () => {
     expect([builder.titleMinLength, builder.titleMaxLength, builder.discardLabel]).toEqual([10, 100, 'Clear'])
     expect(buttonLabels()).toContain('Clear')
   })
+
+  it('hands the Live Interaction title pattern and its message through the Live Interaction editor to the form builder', () => {
+    const pattern = /^[^<>]*$/
+    component.liveInteractionTitlePattern = pattern
+    component.liveInteractionTitlePatternError = 'HTML or Js is not allowed'
+    component.onType('liveInteraction')
+    fixture.detectChanges()
+    const resource = child(LiveInteractionResourceComponent)
+    expect([resource.titlePattern, resource.titlePatternError]).toEqual([pattern, 'HTML or Js is not allowed'])
+
+    resource.createNew()
+    fixture.detectChanges()
+    const builder = child(LiFormBuilderComponent)
+    expect([builder.titlePattern, builder.titlePatternError]).toEqual([pattern, 'HTML or Js is not allowed'])
+  })
+
+  it('keeps the file title pattern off the form builder, as on the creator screen', () => {
+    component.titlePattern = /^[a-z ]*$/
+    component.titlePatternError = 'Only letters'
+    component.onType('liveInteraction')
+    fixture.detectChanges()
+    child(LiveInteractionResourceComponent).createNew()
+    fixture.detectChanges()
+    const builder = child(LiFormBuilderComponent)
+    expect([builder.titlePattern, builder.titlePatternError]).toEqual([null, null])
+  })
 })

@@ -10,7 +10,8 @@
 
   <sb-uic-li-form-builder *ngIf="builderOpen" class="li-resource-builder" [programId]="programId"
     [sessionId]="sessionId" [batchId]="batchId" [disabled]="disabled" [discardLabel]="discardLabel"
-    [titleMinLength]="titleMinLength" [titleMaxLength]="titleMaxLength" (saved)="onSaved($event)"
+    [titleMinLength]="titleMinLength" [titleMaxLength]="titleMaxLength" [titlePattern]="titlePattern"
+    [titlePatternError]="titlePatternError" (saved)="onSaved($event)"
     (cancelled)="onCancelled()">
   </sb-uic-li-form-builder>
 </div>
