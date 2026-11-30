@@ -128,6 +128,7 @@ export namespace NsAccessControlConfig {
   }
 
   export const SPV_SAVE_ACTION = "spv-save";
+  export const SPV_EDIT_PROVIDER_SETTINGS_ACTION = "spv-edit-provider-settings";
 
   export interface ISpvProvider {
     name: string;
