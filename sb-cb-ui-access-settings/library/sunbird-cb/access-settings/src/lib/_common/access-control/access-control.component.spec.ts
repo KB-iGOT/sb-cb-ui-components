@@ -1054,6 +1054,24 @@ describe('AccessControlComponent', () => {
       expect(dialog.open.mock.calls.map((call: any[]) => call[1].panelClass)).toEqual(['spv-access-settings-dialog']);
     });
 
+    it('should not offer Central Deputation once an All India Service is selected', () => {
+      component.addUserGroup();
+      const group = component.userGroup.at(2);
+      const condition = component.ruleConditions(2).at(0);
+      condition.get('entity')?.setValue(SelectionType.Service);
+      dialog.open.mockReturnValue(dialogResult({
+        rule: { id: group.get('id')?.value },
+        condition: { id: condition.get('id')?.value },
+        selected: ['Indian Administrative Service (IAS)']
+      }));
+
+      component.openSelectionDialog(group.getRawValue(), condition.getRawValue(), 0, false);
+
+      expect(condition.get('selections')?.value).toEqual(['Indian Administrative Service (IAS)']);
+      expect(accessControlService.enableDeputation).not.toHaveBeenCalledWith(true);
+      expect(component.getAvailableEntities(2, 0).map(option => option.value)).not.toContain(SelectionType.CentralDeputation);
+    });
+
     it('should warn under a group that matches nobody, instead of a toast', async () => {
       accessControlService.validateUser.mockReturnValue(of({ result: { response: { count: 0 } } }));
 

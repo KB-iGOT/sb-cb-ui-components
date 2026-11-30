@@ -1086,7 +1086,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
               };
 
               const hasAIS = result.selected.some((s: string) => isAllIndiaService(s));
-              if (hasAIS) {
+              if (hasAIS && !this.isSpvPortal) {
                 this.accessControlService.enableDeputation(true);
               } else {
                 this.accessControlService.enableDeputation(false);
