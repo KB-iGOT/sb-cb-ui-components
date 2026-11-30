@@ -244,6 +244,20 @@ describe('LiFormBuilderComponent', () => {
     expect(component.questions.length).toBe(1)
   })
 
+  it('takes the host title lengths and discard label', () => {
+    setInputs({ titleMinLength: 10, titleMaxLength: 100, discardLabel: 'Clear' })
+    fillNewForm()
+    expect(component.canSubmit).toBe(false)
+    expect(component.titleError).toBe('Use at least 10 characters')
+    component.title = 'x'.repeat(101)
+    expect(component.titleError).toBe('Use at most 100 characters')
+    component.title = 'Quiz for day one'
+    expect(component.canSubmit).toBe(true)
+    fixture.detectChanges()
+    expect(button('Clear')).toBeTruthy()
+    expect(button('Delete')).toBeUndefined()
+  })
+
   it('is read-only when disabled', () => {
     setInputs({ disabled: true })
     expect(component.formDisabled).toBe(true)

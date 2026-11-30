@@ -1,5 +1,10 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core'
-import { SESSION_RESOURCE_TITLE_MAX_LENGTH, formatFileSize } from '../config/session-resource-types'
+import {
+  SESSION_RESOURCE_TITLE_MAX_LENGTH,
+  SESSION_RESOURCE_TITLE_MIN_LENGTH,
+  formatFileSize,
+  resourceTitleError,
+} from '../config/session-resource-types'
 import { SessionResource, SessionResourceTypeConfig } from '../models/session-resource.model'
 import { SessionResourceDataSource } from '../tokens/session-resource.tokens'
 
@@ -21,11 +26,15 @@ export class FileResourceEditorComponent implements OnChanges {
   @Input() dataSource: SessionResourceDataSource | null = null
   /** the portal's rule for resource names, if any */
   @Input() titlePattern: RegExp | string | null = null
+  /** shown when the title does not match titlePattern; the default lists the characters allowed */
+  @Input() titlePatternError: string | null = null
+  @Input() titleMinLength = SESSION_RESOURCE_TITLE_MIN_LENGTH
+  @Input() titleMaxLength = SESSION_RESOURCE_TITLE_MAX_LENGTH
+  /** the button that drops the draft: 'Delete' (creator, default) or 'Clear' (Program Coordinator) */
+  @Input() discardLabel = 'Delete'
   @Input() disabled = false
   @Output() saved = new EventEmitter<SessionResource>()
   @Output() cancelled = new EventEmitter<void>()
-
-  readonly titleMaxLength = SESSION_RESOURCE_TITLE_MAX_LENGTH
 
   title = ''
   titleTouched = false
@@ -60,17 +69,12 @@ export class FileResourceEditorComponent implements OnChanges {
   }
 
   get titleError(): string {
-    const title = this.title.trim()
-    if (!title) {
-      return 'Resource title is mandatory'
-    }
-    if (title.length > SESSION_RESOURCE_TITLE_MAX_LENGTH) {
-      return `Use at most ${SESSION_RESOURCE_TITLE_MAX_LENGTH} characters`
-    }
-    if (this.titlePattern && !new RegExp(this.titlePattern).test(title)) {
-      return 'Only ( a-z/A-Z , 0-9 . - _ $ / : [ ] \' \' ! ) characters are supported'
-    }
-    return ''
+    return resourceTitleError(this.title, {
+      minLength: this.titleMinLength,
+      maxLength: this.titleMaxLength,
+      pattern: this.titlePattern,
+      patternError: this.titlePatternError,
+    })
   }
 
   get canSubmit(): boolean {
@@ -121,7 +125,7 @@ export class FileResourceEditorComponent implements OnChanges {
     }
   }
 
-  /** Delete: drops the draft */
+  /** Delete (or Clear): drops the draft */
   discard(): void {
     this.reset()
     this.cancelled.emit()

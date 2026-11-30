@@ -1,7 +1,7 @@
 import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges } from '@angular/core'
 import { Observable, Subscription } from 'rxjs'
 import { map } from 'rxjs/operators'
-import { LI_MAX_QUESTIONS, LI_TITLE_MAX_LENGTH } from '../constants/live-interaction.constants'
+import { LI_MAX_QUESTIONS, LI_TITLE_MAX_LENGTH, LI_TITLE_MIN_LENGTH } from '../constants/live-interaction.constants'
 import { LiFormSaved, LiFormValue } from '../models/live-interaction.model'
 import { LiveInteractionApiError, LiveInteractionService } from '../services/live-interaction.service'
 import {
@@ -46,13 +46,17 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
   @Input() form: LiFormValue | null = null
   /** read-only, for example while the course is in review */
   @Input() disabled = false
+  /** the button that drops the draft: 'Delete' (default) or 'Clear' (Program Coordinator) */
+  @Input() discardLabel = 'Delete'
+  /** Resource Title limits; the Program Coordinator's are 10 to 100 */
+  @Input() titleMinLength = LI_TITLE_MIN_LENGTH
+  @Input() titleMaxLength = LI_TITLE_MAX_LENGTH
 
   @Output() saved = new EventEmitter<LiFormSaved>()
   @Output() cancelled = new EventEmitter<void>()
   /** every failed save, for the host to log; the builder already shows it */
   @Output() error = new EventEmitter<LiveInteractionApiError>()
 
-  readonly titleMaxLength = LI_TITLE_MAX_LENGTH
   readonly maxQuestions = LI_MAX_QUESTIONS
 
   title = ''
@@ -93,7 +97,18 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
 
   get titleValid(): boolean {
     const title = this.title.trim()
-    return title.length > 0 && title.length <= LI_TITLE_MAX_LENGTH
+    return title.length > 0 && title.length >= this.titleMinLength && title.length <= this.titleMaxLength
+  }
+
+  get titleError(): string {
+    const title = this.title.trim()
+    if (title.length > 0 && title.length < this.titleMinLength) {
+      return `Use at least ${this.titleMinLength} characters`
+    }
+    if (title.length > this.titleMaxLength) {
+      return `Use at most ${this.titleMaxLength} characters`
+    }
+    return 'Enter a resource title'
   }
 
   get canAddQuestion(): boolean {

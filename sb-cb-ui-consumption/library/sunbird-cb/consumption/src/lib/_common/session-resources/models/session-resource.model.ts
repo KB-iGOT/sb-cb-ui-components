@@ -1,6 +1,7 @@
 // Session Resources models (spec §6). A session holds up to 3 resources, any mix of the enabled types.
 
-export type SessionResourceTypeKey = 'html' | 'liveInteraction' | 'pdf' | 'mp3' | 'mp4'
+/** attachment (pdf, doc) and url are the Program Coordinator's batch types (PC spec §7.1) */
+export type SessionResourceTypeKey = 'html' | 'liveInteraction' | 'pdf' | 'mp3' | 'mp4' | 'attachment' | 'url'
 
 /** One resource on a session, as it is stored on the session (`sessionResources`) */
 export interface SessionResource {
@@ -11,7 +12,7 @@ export interface SessionResource {
   type: SessionResourceTypeKey
   /** file types: e.g. application/vnd.ekstep.html */
   mimeType?: string
-  /** file types */
+  /** file types: the file's URL; url type: the link */
   artifactUrl?: string
   /** Live Interaction: the question group id */
   groupId?: string
@@ -19,6 +20,8 @@ export interface SessionResource {
   order: number
   /** shown and opened, but not edited or deleted, e.g. the legacy single `sessionContent` file */
   readonly?: boolean
+  /** who added it, e.g. 'Content Creator'; the table shows an Added by column when any row has it */
+  addedBy?: string
 }
 
 /** One entry of the Resource Type dropdown */
@@ -26,7 +29,7 @@ export interface SessionResourceTypeConfig {
   key: SessionResourceTypeKey
   /** dropdown and table Type column */
   label: string
-  editor: 'file' | 'liveInteraction'
+  editor: 'file' | 'liveInteraction' | 'link'
   /** file types: accepted extensions, lower case with the dot */
   extensions?: string[]
   /** file types: the mimeType of the content created for the file */
@@ -42,4 +45,10 @@ export interface FileResourceInput {
   title: string
   /** null when only the title changed */
   file: File | null
+}
+
+/** What the link editor hands the container to add or change a url resource */
+export interface LinkResourceInput {
+  title: string
+  url: string
 }

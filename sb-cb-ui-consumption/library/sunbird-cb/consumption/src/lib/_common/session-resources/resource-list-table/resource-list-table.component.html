@@ -5,6 +5,7 @@
         <th scope="col" class="sr-col-no">Sr. No.</th>
         <th scope="col">Full name</th>
         <th scope="col" class="sr-col-type">Type</th>
+        <th scope="col" class="sr-col-added-by" *ngIf="showAddedBy">Added by</th>
         <th scope="col" class="sr-col-actions">Actions</th>
       </tr>
     </thead>
@@ -18,6 +19,7 @@
           <ng-template #plainName>{{ row.resource.name }}</ng-template>
         </td>
         <td class="sr-col-type">{{ row.typeLabel }}</td>
+        <td class="sr-col-added-by" *ngIf="showAddedBy">{{ row.resource.addedBy || '' }}</td>
         <td class="sr-col-actions">
           <span [matTooltip]="row.canEdit ? 'Edit' : row.editHint">
             <button type="button" class="li-icon-btn" [disabled]="!row.canEdit"
@@ -25,10 +27,12 @@
               <mat-icon>edit</mat-icon>
             </button>
           </span>
-          <button type="button" class="li-icon-btn" [disabled]="!row.canDelete" matTooltip="Delete"
-            [attr.aria-label]="'Delete ' + row.resource.name" (click)="remove.emit(row.resource)">
-            <mat-icon>delete</mat-icon>
-          </button>
+          <span [matTooltip]="row.canDelete || !row.deleteHint ? 'Delete' : row.deleteHint">
+            <button type="button" class="li-icon-btn" [disabled]="!row.canDelete"
+              [attr.aria-label]="'Delete ' + row.resource.name" (click)="remove.emit(row.resource)">
+              <mat-icon>delete</mat-icon>
+            </button>
+          </span>
         </td>
       </tr>
     </tbody>

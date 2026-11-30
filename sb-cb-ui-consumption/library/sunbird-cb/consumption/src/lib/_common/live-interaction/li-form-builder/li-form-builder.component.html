@@ -6,7 +6,7 @@
     [value]="title" [disabled]="formDisabled" [class.invalid]="titleTouched && !titleValid"
     (input)="title = $any($event.target).value" (blur)="titleTouched = true">
   <div class="li-title-meta">
-    <span class="li-error" *ngIf="titleTouched && !titleValid">Enter a resource title</span>
+    <span class="li-error" *ngIf="titleTouched && !titleValid">{{ titleError }}</span>
     <span class="li-counter">{{ title.length }} / {{ titleMaxLength }}</span>
   </div>
 
@@ -35,7 +35,7 @@
   <div class="li-banner li-banner-error" role="alert" *ngIf="saveError">{{ saveError }}</div>
 
   <div class="li-actions" *ngIf="!disabled">
-    <button type="button" class="li-btn" [disabled]="saving" (click)="discard()">Delete</button>
+    <button type="button" class="li-btn" [disabled]="saving" (click)="discard()">{{ discardLabel }}</button>
     <button type="button" class="li-btn li-btn-primary" [disabled]="!canSubmit" (click)="submit()">
       <mat-spinner *ngIf="saving" diameter="12" class="li-btn-spinner"></mat-spinner>
       {{ isEdit ? 'Update' : 'Add' }}

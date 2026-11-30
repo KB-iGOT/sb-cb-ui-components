@@ -9,6 +9,7 @@ export const LI_DEFAULT_MAX_CHARS = 180
 export const LI_DEFAULT_PAGE_SIZE = 10
 /** Resource Title, which is also the form name; same limit as the session's other resource titles */
 export const LI_TITLE_MAX_LENGTH = 70
+export const LI_TITLE_MIN_LENGTH = 1
 
 /** The Question type dropdown, in menu order; the first is the default for a new question */
 export const LI_QUESTION_TYPES: { value: LiQuestionType, label: string }[] = [

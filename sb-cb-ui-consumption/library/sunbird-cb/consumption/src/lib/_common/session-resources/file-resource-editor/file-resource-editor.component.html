@@ -32,7 +32,7 @@
   </div>
 
   <div class="sr-actions" *ngIf="!disabled">
-    <button type="button" class="li-btn" [disabled]="saving" (click)="discard()">Delete</button>
+    <button type="button" class="li-btn" [disabled]="saving" (click)="discard()">{{ discardLabel }}</button>
     <button type="button" class="li-btn li-btn-primary" [disabled]="!canSubmit" (click)="submit()">
       {{ isEdit ? 'Update' : 'Add' }}
     </button>

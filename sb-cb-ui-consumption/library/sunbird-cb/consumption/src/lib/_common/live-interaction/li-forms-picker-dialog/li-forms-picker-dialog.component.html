@@ -85,7 +85,7 @@
 
   <div class="li-picker-footer">
     <span class="li-hint">
-      {{ selected.size }} selected · up to {{ remainingSlots }} can be added
+      {{ selected.size }} selected<ng-container *ngIf="hasCap"> · up to {{ remainingSlots }} can be added</ng-container>
     </span>
     <div class="li-picker-actions">
       <button type="button" class="li-btn" (click)="close()">Close</button>

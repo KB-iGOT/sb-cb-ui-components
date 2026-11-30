@@ -83,6 +83,11 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
     return Math.max(0, (this.data && this.data.remainingSlots) || 0)
   }
 
+  /** false when the host sets no limit (Infinity) */
+  get hasCap(): boolean {
+    return isFinite(this.remainingSlots)
+  }
+
   get pageCount(): number {
     return Math.ceil(this.totalCount / this.pageSize)
   }

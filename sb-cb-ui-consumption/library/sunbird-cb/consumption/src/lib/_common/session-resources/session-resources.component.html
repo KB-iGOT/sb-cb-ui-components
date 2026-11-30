@@ -1,5 +1,5 @@
 <section class="sr-section" aria-label="Resources">
-  <div class="sr-editor-box" *ngIf="!disabled">
+  <div class="sr-editor-box" *ngIf="showEditor">
     <span class="li-label" id="sr-type-label">Resource Type <span class="li-required">*</span></span>
     <button type="button" class="li-select li-select-full" [class.li-select-placeholder]="!selectedType"
       [matMenuTriggerFor]="typeMenu" [disabled]="full || saving || !!editing" aria-labelledby="sr-type-label">
@@ -16,12 +16,21 @@
     <div class="sr-type-editor" *ngIf="selectedType && !full">
       <sb-uic-file-resource-editor *ngIf="selectedType.editor === 'file'" [sessionId]="sessionId"
         [type]="selectedType" [resource]="editing" [dataSource]="source" [titlePattern]="titlePattern"
-        [disabled]="saving" (saved)="onFileSaved($event)" (cancelled)="onEditorCancelled()">
+        [titlePatternError]="titlePatternError" [titleMinLength]="titleMinLength" [titleMaxLength]="titleMaxLength"
+        [discardLabel]="discardLabel" [disabled]="saving" (saved)="onFileSaved($event)"
+        (cancelled)="onEditorCancelled()">
       </sb-uic-file-resource-editor>
+
+      <sb-uic-link-resource-editor *ngIf="selectedType.editor === 'link'" [resource]="editing"
+        [titlePattern]="titlePattern" [titlePatternError]="titlePatternError" [titleMinLength]="titleMinLength"
+        [titleMaxLength]="titleMaxLength" [discardLabel]="discardLabel" [disabled]="saving"
+        (saved)="onLinkSaved($event)" (cancelled)="onEditorCancelled()">
+      </sb-uic-link-resource-editor>
 
       <sb-uic-live-interaction-resource *ngIf="selectedType.editor === 'liveInteraction'" [programId]="programId"
         [sessionId]="sessionId" [batchId]="batchId" [remainingSlots]="remainingSlots"
-        [attachedGroupIds]="attachedGroupIds" [disabled]="saving" (formSaved)="onFormSaved($event)"
+        [attachedGroupIds]="attachedGroupIds" [discardLabel]="discardLabel" [titleMinLength]="titleMinLength"
+        [titleMaxLength]="titleMaxLength" [disabled]="saving" (formSaved)="onFormSaved($event)"
         (formsPicked)="onFormsPicked($event)">
       </sb-uic-live-interaction-resource>
     </div>

@@ -85,6 +85,22 @@ describe('FileResourceEditorComponent', () => {
     expect(component.canSubmit).toBe(true)
   })
 
+  it('takes the host title lengths and pattern message', () => {
+    create()
+    component.titleMinLength = 10
+    component.titleMaxLength = 100
+    component.titlePattern = /^[^<>]*$/
+    component.titlePatternError = 'HTML or Js is not allowed'
+    component.title = 'Short'
+    expect(component.titleError).toBe('Use at least 10 characters')
+    component.title = 'x'.repeat(101)
+    expect(component.titleError).toBe('Use at most 100 characters')
+    component.title = '<b>Long enough title</b>'
+    expect(component.titleError).toBe('HTML or Js is not allowed')
+    component.title = 'Long enough title'
+    expect(component.titleError).toBe('')
+  })
+
   it('Delete drops the draft and tells the container', () => {
     create()
     let cancelled = 0

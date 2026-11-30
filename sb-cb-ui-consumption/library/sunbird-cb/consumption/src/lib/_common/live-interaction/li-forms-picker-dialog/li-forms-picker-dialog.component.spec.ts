@@ -43,6 +43,16 @@ describe('LiFormsPickerDialogComponent', () => {
     expect(service.searchGroups).toHaveBeenCalledTimes(3)
   })
 
+  it('has a cap for a finite number of free slots, and none for Infinity', () => {
+    create({ remainingSlots: 2 })
+    expect(component.hasCap).toBe(true)
+
+    create({ remainingSlots: Infinity, attachedGroupIds: [] })
+    expect(component.hasCap).toBe(false)
+    component.items.forEach(item => component.toggle(item, true))
+    expect(component.selected.size).toBe(3)
+  })
+
   it('caps the selection at the free slots and skips forms already on the session', () => {
     create({ remainingSlots: 2, attachedGroupIds: ['g1'] })
     const [g1, g2, g3] = component.items

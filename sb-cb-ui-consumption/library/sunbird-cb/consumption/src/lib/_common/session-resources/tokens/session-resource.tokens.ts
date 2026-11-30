@@ -3,8 +3,12 @@ import { FileResourceInput, SessionResource, SessionResourceTypeKey } from '../m
 
 /** Optional. Defaults: 3 resources, HTML and Live Interaction. */
 export interface SessionResourceConfig {
+  /** Infinity for no cap */
   maxResources?: number
+  /** the Resource Type dropdown, in this order */
   enabledTypes?: SessionResourceTypeKey[]
+  /** the host's wording for a type, in the dropdown and the table's Type column, e.g. 'Video (mp4)' */
+  labels?: Partial<Record<SessionResourceTypeKey, string>>
 }
 
 export const SESSION_RESOURCE_CONFIG = new InjectionToken<SessionResourceConfig>('SESSION_RESOURCE_CONFIG')

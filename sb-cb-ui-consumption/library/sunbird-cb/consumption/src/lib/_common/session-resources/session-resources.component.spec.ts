@@ -141,6 +141,107 @@ describe('SessionResourcesComponent', () => {
     component.remove(html)
     expect(dialog.open).not.toHaveBeenCalled()
   })
+
+  describe('for the Program Coordinator', () => {
+    const pcConfig = {
+      enabledTypes: ['attachment', 'liveInteraction', 'mp4', 'mp3', 'url', 'html'],
+      labels: { attachment: 'Attachments (pdf, doc)', mp4: 'Video (mp4)', mp3: 'Audio (mp3)', html: 'HTML' },
+      maxResources: Infinity,
+    }
+    const creatorHtml: SessionResource = { identifier: 'do_c1', name: 'Creator agenda', type: 'html', order: 1, addedBy: 'Content Creator' }
+    const creatorLi: SessionResource = { identifier: 'cg1', groupId: 'cg1', name: 'Creator poll', type: 'liveInteraction', order: 2, addedBy: 'Content Creator' }
+    const pcUrl: SessionResource = { identifier: 'url-1', name: 'Reading list', type: 'url', artifactUrl: 'https://x', order: 1, addedBy: 'Program Coordinator' }
+    const pcLi: SessionResource = { identifier: 'g7', groupId: 'g7', name: 'PC quiz', type: 'liveInteraction', order: 2, addedBy: 'Program Coordinator' }
+
+    function createPc(resources: SessionResource[], locked: SessionResource[] = [], liFirst = false) {
+      create(resources, pcConfig)
+      component.lockedResources = locked
+      component.liveInteractionFirst = liFirst
+      component.ngOnChanges({ lockedResources: {} as any, liveInteractionFirst: {} as any })
+    }
+
+    it('offers the enabled types in the host order, with the host labels', () => {
+      createPc([])
+      expect(component.types.map(type => type.label))
+        .toEqual(['Attachments (pdf, doc)', 'Live Interaction', 'Video (mp4)', 'Audio (mp3)', 'URL', 'HTML'])
+    })
+
+    it('labels table rows with the host labels', () => {
+      createPc([{ ...html, type: 'mp4' }])
+      expect(component.rows[0].typeLabel).toBe('Video (mp4)')
+    })
+
+    it('has no cap with Infinity', () => {
+      createPc([pcUrl, pcLi])
+      expect(component.max).toBe(Infinity)
+      expect(component.full).toBe(false)
+    })
+
+    it('shows locked rows first, without edit or delete, outside the cap', () => {
+      create([pcUrl], { ...pcConfig, maxResources: 1 })
+      component.lockedResources = [creatorHtml]
+      component.ngOnChanges({ lockedResources: {} as any })
+
+      expect(component.rows.map(row => row.resource.identifier)).toEqual(['do_c1', 'url-1'])
+      expect(component.rows[0].canEdit).toBe(false)
+      expect(component.rows[0].canDelete).toBe(false)
+      expect(component.rows[0].deleteHint).toContain('content creator')
+      expect(component.rows[1].canEdit).toBe(true)
+      expect(component.remainingSlots).toBe(0)
+
+      component.edit(creatorHtml)
+      expect(component.editing).toBeNull()
+      component.remove(creatorHtml)
+      expect(dialog.open).not.toHaveBeenCalled()
+    })
+
+    it('never stores locked rows, and does not attach their forms again', async () => {
+      createPc([pcUrl], [creatorLi])
+      expect(component.attachedGroupIds).toEqual(['cg1'])
+
+      component.onFormsPicked([{ groupId: 'cg1', title: 'again' } as any, { groupId: 'g2', title: 'New' } as any])
+      await flush()
+
+      expect(dataSource.saveResources.mock.calls[0][1].map((r: SessionResource) => r.identifier)).toEqual(['url-1', 'g2'])
+    })
+
+    it('lists Live Interaction first: creator rows, then the PC rows in order', () => {
+      createPc([pcUrl, pcLi], [creatorHtml, creatorLi], true)
+      expect(component.rows.map(row => row.resource.identifier)).toEqual(['cg1', 'g7', 'do_c1', 'url-1'])
+    })
+
+    it('adds a url resource from the link editor, and updates it in place', async () => {
+      createPc([pcLi])
+      component.onType('url')
+      expect(component.selectedType!.editor).toBe('link')
+      component.onLinkSaved({ title: 'Reading list', url: 'https://example.com' })
+      await flush()
+
+      const added = component.list[1]
+      expect(added).toEqual(expect.objectContaining({ name: 'Reading list', type: 'url', artifactUrl: 'https://example.com', order: 2 }))
+      expect(added.identifier).toMatch(/^url-/)
+
+      component.edit(added)
+      component.onLinkSaved({ title: 'Reading list 2', url: 'https://example.org' })
+      await flush()
+      expect(component.list[1]).toEqual(expect.objectContaining({ identifier: added.identifier, name: 'Reading list 2', artifactUrl: 'https://example.org' }))
+    })
+
+    it('hides only the editor when it cannot add', () => {
+      createPc([pcUrl])
+      component.canAdd = false
+      expect(component.showEditor).toBe(false)
+      expect(component.rows[0].canDelete).toBe(true)
+    })
+
+    it('rebuilds the rows when it is disabled', () => {
+      createPc([pcUrl], [creatorHtml])
+      component.disabled = true
+      component.ngOnChanges({ disabled: {} as any })
+      expect(component.rows.map(row => [row.canEdit, row.canDelete])).toEqual([[false, false], [false, false]])
+      expect(component.showEditor).toBe(false)
+    })
+  })
 })
 
 /** lets the awaited data source calls settle */

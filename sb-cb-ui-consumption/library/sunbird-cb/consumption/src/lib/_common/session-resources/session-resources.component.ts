@@ -6,10 +6,17 @@ import { LiFormSaved, LiveInteractionFormSummary } from '../live-interaction/mod
 import {
   SESSION_RESOURCE_DEFAULT_MAX,
   SESSION_RESOURCE_DEFAULT_TYPES,
-  SESSION_RESOURCE_TYPES,
+  SESSION_RESOURCE_TITLE_MAX_LENGTH,
+  SESSION_RESOURCE_TITLE_MIN_LENGTH,
+  enabledSessionResourceTypes,
   sessionResourceType,
 } from './config/session-resource-types'
-import { SessionResource, SessionResourceTypeConfig, SessionResourceTypeKey } from './models/session-resource.model'
+import {
+  LinkResourceInput,
+  SessionResource,
+  SessionResourceTypeConfig,
+  SessionResourceTypeKey,
+} from './models/session-resource.model'
 import { SessionResourceRow } from './resource-list-table/resource-list-table.component'
 import {
   SESSION_RESOURCE_CONFIG,
@@ -22,6 +29,10 @@ import {
  * The Resources section of a session (spec §3.2): Resource Type, the type's editor, and the table of the
  * session's resources, at most 3. Every add, change and delete is stored straight away through the host's
  * data source, then emitted as resourcesChange.
+ *
+ * The Program Coordinator's batch (PC spec §7.1) also shows the content creator's resources as lockedResources
+ * (never edited, deleted, stored or counted against the cap), can hide the editor alone (canAdd), lists Live
+ * Interaction first, and sets the discard label and title lengths.
  */
 @Component({
   selector: 'sb-uic-session-resources',
@@ -42,8 +53,23 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   @Input() disabled = false
   /** the portal's rule for resource titles */
   @Input() titlePattern: RegExp | string | null = null
+  /** shown when a title does not match titlePattern */
+  @Input() titlePatternError: string | null = null
+  @Input() titleMinLength = SESSION_RESOURCE_TITLE_MIN_LENGTH
+  @Input() titleMaxLength = SESSION_RESOURCE_TITLE_MAX_LENGTH
   /** overrides the injected SESSION_RESOURCE_DATA_SOURCE */
   @Input() dataSource: SessionResourceDataSource | null = null
+  /**
+   * Shown before the session's own resources and never edited, deleted, stored or counted against the cap,
+   * e.g. the content creator's resources on a batch session. Their forms cannot be attached again.
+   */
+  @Input() lockedResources: SessionResource[] = []
+  /** false hides the editor only; the table and its actions stay */
+  @Input() canAdd = true
+  /** Live Interaction rows first, then the rest; locked rows first within each */
+  @Input() liveInteractionFirst = false
+  /** the editors' button that drops a draft: 'Delete' (default) or 'Clear' */
+  @Input() discardLabel = 'Delete'
 
   @Output() resourcesChange = new EventEmitter<SessionResource[]>()
   @Output() error = new EventEmitter<{ step: string, error: any }>()
@@ -64,12 +90,14 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
     @Optional() @Inject(SESSION_RESOURCE_DATA_SOURCE) private injectedDataSource: SessionResourceDataSource | null,
   ) {
     const enabled = (config && config.enabledTypes) || SESSION_RESOURCE_DEFAULT_TYPES
-    this.types = SESSION_RESOURCE_TYPES.filter(type => enabled.includes(type.key))
+    this.types = enabledSessionResourceTypes(enabled, config && config.labels)
   }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['resources']) {
       this.setList(this.resources || [])
+    } else if (changes['lockedResources'] || changes['liveInteractionFirst'] || changes['disabled']) {
+      this.buildRows()
     }
   }
 
@@ -97,11 +125,16 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   }
 
   get selectedType(): SessionResourceTypeConfig | undefined {
-    return this.selectedTypeKey ? sessionResourceType(this.selectedTypeKey) : undefined
+    return this.selectedTypeKey ? this.typeConfig(this.selectedTypeKey) : undefined
   }
 
   get attachedGroupIds(): string[] {
-    return this.list.filter(resource => resource.groupId).map(resource => resource.groupId as string)
+    return [...this.locked, ...this.list].filter(resource => resource.groupId).map(resource => resource.groupId as string)
+  }
+
+  /** the editor box: hidden when read-only or when the host lets nothing be added */
+  get showEditor(): boolean {
+    return !this.disabled && this.canAdd
   }
 
   get busy(): boolean {
@@ -121,6 +154,27 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
       ? this.list.map(item => item.identifier === editing.identifier ? { ...resource, order: item.order } : item)
       : [...this.list, resource]
     this.persist(next, editing ? 'updateFile' : 'addFile')
+  }
+
+  /** a url resource was added or changed in the link editor */
+  onLinkSaved(input: LinkResourceInput): void {
+    const editing = this.editing
+    if (editing) {
+      this.persist(this.list.map(item => item.identifier === editing.identifier
+        ? { ...item, name: input.title, artifactUrl: input.url } : item), 'updateLink')
+      return
+    }
+    if (!this.remainingSlots) {
+      return
+    }
+    const resource: SessionResource = {
+      identifier: `url-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+      name: input.title,
+      type: 'url',
+      artifactUrl: input.url,
+      order: this.list.length + 1,
+    }
+    this.persist([...this.list, resource], 'addLink')
   }
 
   /** a form was made in the builder */
@@ -162,7 +216,7 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   }
 
   remove(resource: SessionResource): void {
-    if (this.busy) {
+    if (this.busy || this.isLocked(resource)) {
       return
     }
     const ref = this.dialog.open(ConfirmationDialogComponent, {
@@ -194,7 +248,8 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
 
   canEdit(resource: SessionResource): boolean {
     // a Live Interaction form is edited from its own data, and the API to read it is not available yet (spec Q2)
-    return !resource.readonly && resource.type !== 'liveInteraction' && !!sessionResourceType(resource.type)
+    return !resource.readonly && !this.isLocked(resource) && resource.type !== 'liveInteraction'
+      && !!sessionResourceType(resource.type)
   }
 
   trackByKey(_index: number, type: SessionResourceTypeConfig): string {
@@ -224,20 +279,51 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
     }
   }
 
+  private get locked(): SessionResource[] {
+    return this.lockedResources || []
+  }
+
+  private isLocked(resource: SessionResource): boolean {
+    return this.locked.includes(resource)
+  }
+
+  /** the host's label for the type when it gives one, else the library's */
+  private typeConfig(key: SessionResourceTypeKey): SessionResourceTypeConfig | undefined {
+    return this.types.find(type => type.key === key) || sessionResourceType(key)
+  }
+
   private setList(resources: SessionResource[]): void {
     this.list = [...resources].sort((a, b) => (a.order || 0) - (b.order || 0))
-    this.rows = this.list.map(resource => {
-      const type = sessionResourceType(resource.type)
-      const canEdit = this.canEdit(resource)
-      return {
-        resource,
-        typeLabel: type ? type.label : resource.type,
-        canEdit: canEdit && !this.disabled,
-        editHint: resource.readonly ? 'Saved before resources; it can be deleted but not edited'
+    this.buildRows()
+  }
+
+  private buildRows(): void {
+    const lockedRows = this.locked.map(resource => this.row(resource, true))
+    const ownRows = this.list.map(resource => this.row(resource, false))
+    if (!this.liveInteractionFirst) {
+      this.rows = [...lockedRows, ...ownRows]
+      return
+    }
+    const isLi = (row: SessionResourceRow) => row.resource.type === 'liveInteraction'
+    this.rows = [
+      ...lockedRows.filter(isLi), ...ownRows.filter(isLi),
+      ...lockedRows.filter(row => !isLi(row)), ...ownRows.filter(row => !isLi(row)),
+    ]
+  }
+
+  private row(resource: SessionResource, locked: boolean): SessionResourceRow {
+    const type = this.typeConfig(resource.type)
+    const lockedHint = 'Added by the content creator; it can\'t be changed'
+    return {
+      resource,
+      typeLabel: type ? type.label : resource.type,
+      canEdit: !locked && this.canEdit(resource) && !this.disabled,
+      editHint: locked ? lockedHint
+        : resource.readonly ? 'Saved before resources; it can be deleted but not edited'
           : resource.type === 'liveInteraction' ? 'Live Interaction forms can\'t be edited here yet' : '',
-        canDelete: !this.disabled,
-      }
-    })
+      canDelete: !locked && !this.disabled,
+      deleteHint: locked ? lockedHint : '',
+    }
   }
 
   private liveInteractionResource(groupId: string, title: string): SessionResource {

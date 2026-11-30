@@ -9,17 +9,20 @@ import { DialogComponentsModule } from '../dialog-components/dialog-components.m
 import { LiveInteractionModule } from '../live-interaction/live-interaction.module'
 import { FileDropZoneComponent } from './file-drop-zone/file-drop-zone.component'
 import { FileResourceEditorComponent } from './file-resource-editor/file-resource-editor.component'
+import { LinkResourceEditorComponent } from './link-resource-editor/link-resource-editor.component'
 import { ResourceListTableComponent } from './resource-list-table/resource-list-table.component'
 import { SessionResourcesComponent } from './session-resources.component'
 
 /**
- * The Resources section of an Offline Session (HTML and Live Interaction now; PDF, MP3, MP4 by config).
+ * The Resources section of an Offline Session (HTML and Live Interaction now; PDF, MP3, MP4, attachment and url
+ * by config).
  * The host provides SESSION_RESOURCE_DATA_SOURCE (or binds [dataSource]) and may provide SESSION_RESOURCE_CONFIG.
  */
 @NgModule({
   declarations: [
     SessionResourcesComponent,
     FileResourceEditorComponent,
+    LinkResourceEditorComponent,
     FileDropZoneComponent,
     ResourceListTableComponent,
   ],

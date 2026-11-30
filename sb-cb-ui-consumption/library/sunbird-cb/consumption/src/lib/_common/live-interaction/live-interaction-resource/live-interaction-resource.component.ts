@@ -6,6 +6,7 @@ import {
   LiPickerDialogData,
   LiPickerDialogResult,
 } from '../li-forms-picker-dialog/li-forms-picker-dialog.component'
+import { LI_TITLE_MAX_LENGTH, LI_TITLE_MIN_LENGTH } from '../constants/live-interaction.constants'
 import { LiFormSaved, LiveInteractionFormSummary } from '../models/live-interaction.model'
 
 /**
@@ -27,6 +28,11 @@ export class LiveInteractionResourceComponent implements OnDestroy {
   /** forms already on the session, so the picker does not offer them again */
   @Input() attachedGroupIds: string[] = []
   @Input() disabled = false
+  /** the builder's button that drops a draft: 'Delete' (default) or 'Clear' */
+  @Input() discardLabel = 'Delete'
+  /** the builder's Resource Title limits */
+  @Input() titleMinLength = LI_TITLE_MIN_LENGTH
+  @Input() titleMaxLength = LI_TITLE_MAX_LENGTH
 
   /** a form made in the builder; attach it */
   @Output() formSaved = new EventEmitter<LiFormSaved>()

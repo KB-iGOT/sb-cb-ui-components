@@ -9,9 +9,14 @@ export interface SessionResourceRow {
   /** why edit is off, for its tooltip */
   editHint: string
   canDelete: boolean
+  /** why delete is off, for its tooltip */
+  deleteHint?: string
 }
 
-/** Sr. No. | Full name | Type | Actions (edit, delete), with an empty state */
+/**
+ * Sr. No. | Full name | Type | Added by | Actions (edit, delete), with an empty state. Added by is shown only
+ * when a row has it, so the creator's table stays as it was.
+ */
 @Component({
   selector: 'sb-uic-resource-list-table',
   templateUrl: './resource-list-table.component.html',
@@ -24,6 +29,10 @@ export class ResourceListTableComponent {
   @Input() activeIdentifier: string | null = null
   @Output() edit = new EventEmitter<SessionResource>()
   @Output() remove = new EventEmitter<SessionResource>()
+
+  get showAddedBy(): boolean {
+    return (this.rows || []).some(row => !!row.resource.addedBy)
+  }
 
   trackById(_index: number, row: SessionResourceRow): string {
     return row.resource.identifier
