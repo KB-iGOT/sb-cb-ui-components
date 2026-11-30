@@ -1,10 +1,10 @@
 import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { ComponentFixture, TestBed, waitForAsync } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick, waitForAsync } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatDialogModule } from '@angular/material/dialog';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { ApprovalService } from '../../services/approval.service';
 import { ConnectorService } from '../../services/connector.service';
@@ -17,7 +17,7 @@ describe('TreeViewComponent', () => {
   let fixture: ComponentFixture<TreeViewComponent>;
   let frameworkService: FrameworkService;
   let approvalService: ApprovalService;
-  let getFrameworkInfoSpy: jasmine.Spy;
+  let loadOrgHierarchySpy: jasmine.Spy;
 
   const boardColumn: any = {
     code: 'board', index: 1, name: 'Board', config: {},
@@ -46,7 +46,7 @@ describe('TreeViewComponent', () => {
   beforeEach(() => {
     frameworkService = TestBed.inject(FrameworkService);
     approvalService = TestBed.inject(ApprovalService);
-    getFrameworkInfoSpy = spyOn(frameworkService, 'getFrameworkInfo').and.returnValue(of({}));
+    loadOrgHierarchySpy = spyOn(frameworkService, 'loadOrgHierarchy').and.returnValue(of({} as any));
     fixture = TestBed.createComponent(TreeViewComponent);
     component = fixture.componentInstance;
   });
@@ -61,18 +61,21 @@ describe('TreeViewComponent', () => {
     expect(component).toBeTruthy();
   });
 
-  it('should load the framework on init and show the loading message while the list is empty', () => {
+  it('should not call the hierarchy API and report no framework when no org is selected', () => {
+    const emitted: boolean[] = [];
+    component.frameWorkCreated.subscribe(v => emitted.push(v));
     fixture.detectChanges();
-    expect(getFrameworkInfoSpy).toHaveBeenCalledWith('', '');
+    expect(loadOrgHierarchySpy).not.toHaveBeenCalled();
+    expect(emitted).toEqual([false]);
     expect(component.isLoading).toBe(false);
-    expect(fixture.nativeElement.querySelector('h1').textContent).toContain(component.app_strings.loading);
+    expect(component.isFraworkLoading).toBe(false);
   });
 
-  it('should pass the selected org data when loading the framework', () => {
+  it('should pass the selected org data when loading the hierarchy', () => {
     component.orgSelectedData = { id: 'org1' };
     component.childOrgData = { rootOrgId: 'org1' };
     fixture.detectChanges();
-    expect(getFrameworkInfoSpy).toHaveBeenCalledWith({ id: 'org1' }, { rootOrgId: 'org1' });
+    expect(loadOrgHierarchySpy).toHaveBeenCalledWith({ id: 'org1' }, { rootOrgId: 'org1' }, null);
   });
 
   it('should push the environment and taxonomy config to the framework service', () => {
@@ -208,6 +211,239 @@ describe('TreeViewComponent', () => {
       component.childOrgData = { rootOrgId: 'org1' };
       component.userRolesData = new Set<string>(['mdo_admin']);
       expect(component.checkChildOrg()).toBe(true);
+    });
+  });
+
+  describe('org hierarchy (v2) mode', () => {
+    const orgData = { identifier: 'root', id: 'root', orgHierarchyFrameworkId: 'fw_root' };
+
+    beforeEach(() => {
+      component.orgSelectedData = orgData;
+      component.childOrgData = { id: 'root' };
+    });
+
+    afterEach(() => {
+      frameworkService.isOrgHierarchyMode = false;
+    });
+
+    it('should load the hierarchy through the v2 API', () => {
+      fixture.detectChanges();
+      expect(loadOrgHierarchySpy).toHaveBeenCalledWith(orgData, { id: 'root' }, null);
+    });
+
+    it('should pass orgHierarchyData for the first load only', () => {
+      const preloaded = { id: 'root', associations: [] } as any;
+      component.orgHierarchyData = preloaded;
+      fixture.detectChanges();
+      expect(loadOrgHierarchySpy).toHaveBeenCalledWith(orgData, { id: 'root' }, preloaded);
+      component.init();
+      expect(loadOrgHierarchySpy.calls.mostRecent().args[2]).toBeNull();
+    });
+
+    it('should load the hierarchy even when the org has no orgHierarchyFrameworkId', () => {
+      component.orgSelectedData = { identifier: 'root' };
+      fixture.detectChanges();
+      expect(loadOrgHierarchySpy).toHaveBeenCalled();
+    });
+
+    it('should emit frameWorkCreated true when the hierarchy read returns data', () => {
+      loadOrgHierarchySpy.and.returnValue(of({ identifier: 'root', associations: [] } as any));
+      const emitted: boolean[] = [];
+      component.frameWorkCreated.subscribe(v => emitted.push(v));
+      fixture.detectChanges();
+      expect(emitted).toEqual([true]);
+    });
+
+    it('should emit frameWorkCreated false when the hierarchy read is empty', () => {
+      const emitted: boolean[] = [];
+      component.frameWorkCreated.subscribe(v => emitted.push(v));
+      fixture.detectChanges();
+      expect(emitted).toEqual([false]);
+      expect(component.isFraworkLoading).toBe(false);
+    });
+
+    it('should emit frameWorkCreated false and stop loading when the hierarchy read fails', () => {
+      spyOn(console, 'error');
+      loadOrgHierarchySpy.and.returnValue(throwError(() => new Error('no framework')));
+      const emitted: boolean[] = [];
+      component.frameWorkCreated.subscribe(v => emitted.push(v));
+      component.isLoading = true;
+      fixture.detectChanges();
+      expect(emitted).toEqual([false]);
+      expect(component.isLoading).toBe(false);
+      expect(component.isFraworkLoading).toBe(false);
+    });
+
+    it('should not stack loader subscriptions when init runs again', () => {
+      fixture.detectChanges();
+      const first = component.loaderSubscription;
+      component.init();
+      expect(first.closed).toBeTrue();
+      expect(component.loaderSubscription.closed).toBeFalse();
+    });
+
+    it('should ask the service to load the children of a selected card', () => {
+      spyOn(frameworkService, 'selectHierarchyParent');
+      frameworkService.categoriesHash.next([{ code: 'level2' }, { code: 'level3' }] as any);
+      const term = { identifier: 'a', code: 'a', category: 'level2', childCount: 3 };
+      component.updateFinalList({ selectedTerm: term, isSelected: true });
+      expect(frameworkService.selectHierarchyParent).toHaveBeenCalledWith('level2', term);
+      expect(frameworkService.selectionList.get('level2')).toBe(term);
+    });
+
+    it('should show header counts from the API child counts', () => {
+      frameworkService.isOrgHierarchyMode = true;
+      frameworkService.categoriesHash.next([{ code: 'level2' }, { code: 'level3' }] as any);
+      frameworkService.list.set('level2', { code: 'level2', index: 1, children: [{ identifier: 'a' }] } as any);
+      frameworkService.list.set('level3', { code: 'level3', index: 2, children: [] } as any);
+      spyOn(frameworkService, 'getHierarchyColumnState').and.returnValue({ total: 57 } as any);
+      expect(component.getFirstColumnCount(frameworkService.list.get('level2'))).toBe(57);
+      expect(component.getCount('level2')).toBe(57);
+      expect(component.getCount('level3')).toBe(0);
+      frameworkService.selectionList.set('level2', { identifier: 'a', childCount: 12 });
+      expect(component.getCount('level3')).toBe(12);
+    });
+
+    it('should keep the column view for levels that hold orgs, as before', () => {
+      frameworkService.isOrgHierarchyMode = true;
+      expect(component.hasColumnContent({ code: 'level3', children: [], hasData: true })).toBeTrue();
+      expect(component.hasColumnContent({ code: 'level9', children: [], hasData: false })).toBeFalse();
+      expect(component.hasColumnContent({ code: 'level9', children: [{}], hasData: false })).toBeTrue();
+    });
+
+    it('should load the framework terms on demand before removing a connection', () => {
+      frameworkService.isOrgHierarchyMode = true;
+      const ensureSpy = spyOn(frameworkService, 'ensureOrgEditContext').and.returnValue(of(undefined));
+      spyOn(frameworkService, 'toFrameworkTerm').and.returnValue({ code: 'T_A' });
+      const assocSpy = spyOn(component, 'getSelectedTermsAssociation').and.returnValue([]);
+      spyOn(TestBed.inject(MatSnackBar), 'open');
+      component.removeConnection({ children: { identifier: 'a', additionalProperties: { orgId: 'a' } } });
+      expect(ensureSpy).toHaveBeenCalledWith(orgData);
+      expect(assocSpy).toHaveBeenCalledWith('T_A');
+    });
+
+    it('should show an error and not open the remove confirmation when the framework terms cannot be loaded', () => {
+      frameworkService.isOrgHierarchyMode = true;
+      spyOn(frameworkService, 'ensureOrgEditContext').and.returnValue(throwError(new Error('x')));
+      const snackBar = TestBed.inject(MatSnackBar);
+      spyOn(snackBar, 'open');
+      spyOn(console, 'error');
+      const dialogSpy = spyOn(component.dialog, 'open');
+      component.removeConnection({ children: { identifier: 'a', additionalProperties: { orgId: 'a' } } });
+      expect(dialogSpy).not.toHaveBeenCalled();
+      expect(snackBar.open).toHaveBeenCalledWith('Error in loading organisation hierarchy', 'cancel');
+    });
+
+    it('should open the add dialog without reading the framework', () => {
+      frameworkService.isOrgHierarchyMode = true;
+      frameworkService.list.set('level2', { code: 'level2', name: 'Ministry', index: 1 } as any);
+      frameworkService.list.set('level3', { code: 'level3', name: 'Department', index: 2 } as any);
+      frameworkService.selectionList.set('level2', { identifier: 'a', name: 'A', category: 'level2' });
+      const ensureSpy = spyOn(frameworkService, 'ensureOrgEditContext');
+      const readSpy = spyOn(frameworkService, 'getFrameworkRead');
+      const dialogSpy = spyOn(component.dialog, 'open').and.returnValue({ afterClosed: () => of({ selectedOrg: [{ identifier: 'o1' }] }) } as any);
+      const linkSpy = spyOn(component, 'linkOrganisations');
+      const column = frameworkService.list.get('level3');
+      component.openOrganizationDialog(column);
+      expect(ensureSpy).not.toHaveBeenCalled();
+      expect(readSpy).not.toHaveBeenCalled();
+      expect(linkSpy).toHaveBeenCalledWith([{ identifier: 'o1' }], column);
+      const data = (dialogSpy.calls.mostRecent().args[1] as any).data;
+      expect(data.previous).toEqual([{ identifier: 'a', name: 'A', category: 'level2', categoryName: 'Ministry' }]);
+      expect(data.currentData.code).toBe('level3');
+      expect(data.currentData.categoryName).toBe('Department');
+    });
+
+    describe('link / unlink', () => {
+      const success = { params: { status: 'SUCCESS' }, result: { message: 'ok' } };
+      const failed = { params: { status: 'FAILED', errmsg: 'Organisation already linked' } };
+      let treeSvc: TreeHierarchyService;
+      let snackBar: MatSnackBar;
+      let initSpy: jasmine.Spy;
+
+      beforeEach(() => {
+        treeSvc = TestBed.inject(TreeHierarchyService);
+        snackBar = TestBed.inject(MatSnackBar);
+        spyOn(snackBar, 'open');
+        frameworkService.isOrgHierarchyMode = true;
+        frameworkService.categoriesHash.next([{ code: 'level2' }, { code: 'level3' }] as any);
+        initSpy = spyOn(component, 'init');
+      });
+
+      it('should link the selected orgs under the card selected in the previous column', fakeAsync(() => {
+        const linkSpy = spyOn(treeSvc, 'linkOrgHierarchy').and.returnValue(of(success as any));
+        frameworkService.selectionList.set('level2', { identifier: 'a', additionalProperties: { orgId: 'a' } });
+        component.linkOrganisations([{ identifier: 'o1' }, { identifier: 'o2' }, { identifier: 'o1' }], { code: 'level3' });
+        expect(linkSpy).toHaveBeenCalledWith('a', ['o1', 'o2']);
+        expect(initSpy).not.toHaveBeenCalled();
+        tick(5000);
+        expect(snackBar.open).toHaveBeenCalledWith('Organization hierarchy updated successfully');
+        expect(initSpy).toHaveBeenCalled();
+      }));
+
+      it('should link first-column orgs under the selected root org', () => {
+        const linkSpy = spyOn(treeSvc, 'linkOrgHierarchy').and.returnValue(of(success as any));
+        component.linkOrganisations([{ identifier: 'o1' }], { code: 'level2' });
+        expect(linkSpy).toHaveBeenCalledWith('root', ['o1']);
+      });
+
+      it('should show the server error and stop the loader when linking fails', () => {
+        spyOn(treeSvc, 'linkOrgHierarchy').and.returnValue(of(failed as any));
+        const loaderSpy = spyOn(treeSvc, 'setLoaderState');
+        component.linkOrganisations([{ identifier: 'o1' }], { code: 'level2' });
+        expect(loaderSpy).toHaveBeenCalledWith(false);
+        expect(snackBar.open).toHaveBeenCalledWith('Organisation already linked', 'cancel');
+        expect(initSpy).not.toHaveBeenCalled();
+      });
+
+      it('should not call link without a parent org', () => {
+        const linkSpy = spyOn(treeSvc, 'linkOrgHierarchy');
+        component.linkOrganisations([{ identifier: 'o1' }], { code: 'level3' }); // nothing selected in level2
+        expect(linkSpy).not.toHaveBeenCalled();
+        expect(snackBar.open).toHaveBeenCalledWith('Error in creating term', 'cancel');
+      });
+
+      it('should only unlink the card org (no org/ext/v2/update) and reload the tree', fakeAsync(() => {
+        const unlinkSpy = spyOn(treeSvc, 'unlinkOrgHierarchy').and.returnValue(of(success as any));
+        const contentSpy = spyOn(treeSvc, 'orgContentUpdate');
+        component.unlinkOrganisation({ identifier: 'a', additionalProperties: { orgId: 'a' } });
+        tick();
+        expect(unlinkSpy).toHaveBeenCalledWith('a', false);
+        expect(contentSpy).not.toHaveBeenCalled();
+        tick(5000);
+        expect(snackBar.open).toHaveBeenCalledWith('Organization hierarchy updated successfully');
+        expect(initSpy).toHaveBeenCalled();
+      }));
+
+      it('should unlink after the remove confirmation is accepted', () => {
+        spyOn(frameworkService, 'ensureOrgEditContext').and.returnValue(of(undefined));
+        spyOn(frameworkService, 'toFrameworkTerm').and.returnValue({ code: 'T_A' });
+        spyOn(component, 'getSelectedTermsAssociation').and.returnValue([{ ids: ['T_A'] }, { ids: ['T_A1'] }]);
+        spyOn(component.dialog, 'open').and.returnValue({ afterClosed: () => of(true) } as any);
+        const unlinkSpy = spyOn(component, 'unlinkOrganisation');
+        const card = { identifier: 'a', additionalProperties: { orgId: 'a' } };
+        component.removeConnection({ children: card });
+        expect(unlinkSpy).toHaveBeenCalledWith(card);
+      });
+
+      it('should keep the tree and show an error when unlink fails', fakeAsync(() => {
+        spyOn(treeSvc, 'unlinkOrgHierarchy').and.returnValue(throwError({ error: { params: { status: 'FAILED', errmsg: null } } }));
+        const contentSpy = spyOn(treeSvc, 'orgContentUpdate');
+        spyOn(console, 'error');
+        component.unlinkOrganisation({ identifier: 'a', additionalProperties: { orgId: 'a' } });
+        tick(5000);
+        expect(contentSpy).not.toHaveBeenCalled();
+        expect(snackBar.open).toHaveBeenCalledWith('Failed to remove connection.', 'cancel');
+        expect(initSpy).not.toHaveBeenCalled();
+      }));
+    });
+
+    it('should cancel pending hierarchy requests on destroy', () => {
+      fixture.detectChanges();
+      frameworkService.isOrgHierarchyMode = true;
+      const resetSpy = spyOn(frameworkService, 'resetHierarchyState');
+      fixture.destroy();
+      expect(resetSpy).toHaveBeenCalled();
     });
   });
 });
