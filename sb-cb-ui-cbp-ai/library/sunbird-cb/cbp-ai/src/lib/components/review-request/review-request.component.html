@@ -221,8 +221,22 @@
                                 <ul class="competency-list">
                                     <li class="behavioural-pill"
                                         *ngFor="let comp of getCompetenciesByType(element.competencies, 'Behavioral')">
+                                        <div class="flex-col-theme">
                                         <span class="competency-text-behavioral"> {{ comp.theme }} - {{
                                             comp.sub_theme }} </span>
+                                        <div class="competency-tags" *ngIf="comp?.proficiency_level || comp?.delivery_mode">
+                                            <span *ngIf="comp?.proficiency_level" class="proficiency-tag"
+                                                [ngClass]="comp.proficiency_level?.toLowerCase()"
+                                                [matTooltip]="comp?.proficiency_rationale">
+                                                {{ comp.proficiency_level }}
+                                            </span>
+                                            <span *ngIf="comp?.delivery_mode" class="delivery-mode-tag"
+                                                [ngClass]="comp.delivery_mode?.toLowerCase()"
+                                                [matTooltip]="comp?.delivery_mode_rationale">
+                                                {{ comp.delivery_mode }}
+                                            </span>
+                                        </div>
+                                        </div>
                                     </li>
                                 </ul>
                             </td>
@@ -235,8 +249,22 @@
                                 <ul class="competency-list">
                                     <li class="functional-pill"
                                         *ngFor="let comp of getCompetenciesByType(element.competencies, 'Functional')">
+                                        <div class="flex-col-theme">
                                         <span class="competency-text-functional"> {{ comp.theme }} - {{
                                             comp.sub_theme }}</span>
+                                        <div class="competency-tags" *ngIf="comp?.proficiency_level || comp?.delivery_mode">
+                                            <span *ngIf="comp?.proficiency_level" class="proficiency-tag"
+                                                [ngClass]="comp.proficiency_level?.toLowerCase()"
+                                                [matTooltip]="comp?.proficiency_rationale">
+                                                {{ comp.proficiency_level }}
+                                            </span>
+                                            <span *ngIf="comp?.delivery_mode" class="delivery-mode-tag"
+                                                [ngClass]="comp.delivery_mode?.toLowerCase()"
+                                                [matTooltip]="comp?.delivery_mode_rationale">
+                                                {{ comp.delivery_mode }}
+                                            </span>
+                                        </div>
+                                        </div>
                                     </li>
                                 </ul>
                             </td>
@@ -249,8 +277,22 @@
                                 <ul class="competency-list">
                                     <li class="domain-pill"
                                         *ngFor="let comp of getCompetenciesByType(element.competencies, 'Domain')">
+                                        <div class="flex-col-theme">
                                         <span class="competency-text-domain"> {{ comp.theme }} - {{
                                             comp.sub_theme }}</span>
+                                        <div class="competency-tags" *ngIf="comp?.proficiency_level || comp?.delivery_mode">
+                                            <span *ngIf="comp?.proficiency_level" class="proficiency-tag"
+                                                [ngClass]="comp.proficiency_level?.toLowerCase()"
+                                                [matTooltip]="comp?.proficiency_rationale">
+                                                {{ comp.proficiency_level }}
+                                            </span>
+                                            <span *ngIf="comp?.delivery_mode" class="delivery-mode-tag"
+                                                [ngClass]="comp.delivery_mode?.toLowerCase()"
+                                                [matTooltip]="comp?.delivery_mode_rationale">
+                                                {{ comp.delivery_mode }}
+                                            </span>
+                                        </div>
+                                        </div>
                                     </li>
                                 </ul>
                             </td>

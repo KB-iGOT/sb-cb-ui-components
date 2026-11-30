@@ -472,6 +472,12 @@
                                                                 </div>
                                                             </div>
                                                         </div>
+                                                        <div class="ml-2" *ngIf="item?.course_level">
+                                                            <div class="course-level-tag"
+                                                                [ngClass]="item.course_level?.toLowerCase()">
+                                                                {{item?.course_level}}
+                                                            </div>
+                                                        </div>
 
                                                     </div>
                                                     <div *ngIf="item?.rationale && !item?.is_public">
