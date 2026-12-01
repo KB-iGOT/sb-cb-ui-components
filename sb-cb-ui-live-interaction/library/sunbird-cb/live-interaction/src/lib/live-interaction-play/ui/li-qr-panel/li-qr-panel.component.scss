@@ -1,0 +1,139 @@
+@use '../../styles/li-controls' as *;
+@use '../../styles/li-play-tokens' as *;
+
+:host {
+  display: block;
+}
+
+.li-qr-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 420px;
+  padding: 16px 20px 28px;
+  border-radius: li('radius');
+  background: li('qr-panel');
+  font-family: li('font-body');
+}
+
+.li-qr-panel-top {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 28px;
+}
+
+button.li-btn.li-qr-stage-btn {
+  border-color: #ffffff;
+  background: #ffffff;
+}
+
+.li-qr-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.li-qr-card {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: li('qr-size');
+  height: li('qr-size');
+  padding: 12px;
+  overflow: hidden;
+  border-radius: li('radius');
+  background: li('surface');
+}
+
+.li-qr-image,
+.li-qr-placeholder {
+  width: 100%;
+  height: 100%;
+  @include li-transition(filter, opacity);
+}
+
+.li-qr-image {
+  object-fit: contain;
+}
+
+.li-qr-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: li('text');
+
+  .mat-icon {
+    width: 160px;
+    height: 160px;
+    font-size: 160px;
+    line-height: 160px;
+  }
+}
+
+.li-qr-card--blurred {
+  .li-qr-image,
+  .li-qr-placeholder {
+    filter: blur(8px);
+    opacity: 0.6;
+  }
+}
+
+.li-qr-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+  text-align: center;
+  @include li-fade-in;
+}
+
+button.li-btn.li-qr-cta {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 18px;
+  font-size: 13px;
+}
+
+.li-qr-spinner {
+  @include li-spinner(14px, 2px);
+}
+
+.li-qr-message {
+  font-family: li('font-heading');
+  font-size: 16px;
+  font-weight: 700;
+  color: li('text');
+}
+
+.li-qr-code {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: #ffffff;
+  @include li-fade-in;
+}
+
+.li-qr-code-label {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.li-qr-code-value {
+  font-family: li('font-heading');
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 40px;
+  letter-spacing: 0.12em;
+  word-break: break-all;
+}
