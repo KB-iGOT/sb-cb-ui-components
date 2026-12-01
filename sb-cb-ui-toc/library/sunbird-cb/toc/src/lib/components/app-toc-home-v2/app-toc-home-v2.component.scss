@@ -411,6 +411,10 @@
     display: none;
   }
 
+  .toc-v2-layout > .toc-content {
+    max-width: none;
+  }
+
   .action-button::before {
     content: '';
     position: absolute;
