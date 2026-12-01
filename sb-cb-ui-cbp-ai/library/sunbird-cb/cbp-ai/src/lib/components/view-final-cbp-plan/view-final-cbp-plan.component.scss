@@ -2977,3 +2977,35 @@ h1 {
   background: #D32F2F1C;
   color: #8B1A1A;
 }
+
+/* Course level (Strategic / Tactical / Operational) pill on course cards */
+.course-level-tag {
+  display: flex;
+  align-items: center;
+  height: 24px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  font-family: Poppins, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: normal;
+  white-space: nowrap;
+  background: #DBE6F7 !important;
+  color: #1B4CA1 !important;
+  border: none !important;
+}
+
+.course-level-tag.strategic {
+  background: #1B4CA1 !important;
+  color: #FFFFFF !important;
+}
+
+.course-level-tag.tactical {
+  background: #5B8DEF !important;
+  color: #FFFFFF !important;
+}
+
+.course-level-tag.operational {
+  background: #DBE6F7 !important;
+  color: #1B4CA1 !important;
+}
