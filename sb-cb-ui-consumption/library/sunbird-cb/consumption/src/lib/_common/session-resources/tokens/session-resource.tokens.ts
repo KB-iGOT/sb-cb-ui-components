@@ -9,6 +9,8 @@ export interface SessionResourceConfig {
   enabledTypes?: SessionResourceTypeKey[]
   /** the host's wording for a type, in the dropdown and the table's Type column, e.g. 'Video (mp4)' */
   labels?: Partial<Record<SessionResourceTypeKey, string>>
+  /** px height of the section's text inputs and full-width dropdowns; 32 (compact) when not set */
+  controlHeight?: number
 }
 
 export const SESSION_RESOURCE_CONFIG = new InjectionToken<SessionResourceConfig>('SESSION_RESOURCE_CONFIG')

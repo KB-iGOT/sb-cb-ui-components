@@ -43,18 +43,20 @@ $li-danger: #d13924;
   color: $li-muted;
 }
 
+// text inputs and full-width dropdowns are 32px unless a host sets --li-control-height (SessionResourceConfig
+// controlHeight), e.g. the Program Coordinator's 48px batch pages
 input.li-input {
   box-sizing: border-box;
   width: 100%;
-  height: 32px;
+  height: var(--li-control-height, 32px);
   margin: 0;
   padding: 0 14px;
   border: 1px solid $li-border;
-  border-radius: 16px;
+  border-radius: calc(var(--li-control-height, 32px) / 2);
   background: #ffffff;
   font-family: inherit;
   font-size: 13px;
-  line-height: 30px;
+  line-height: calc(var(--li-control-height, 32px) - 2px);
   color: $li-text;
   outline: none;
   box-shadow: none;
@@ -192,8 +194,8 @@ button.li-select {
 
   &.li-select-full {
     width: 100%;
-    height: 32px;
-    border-radius: 16px;
+    height: var(--li-control-height, 32px);
+    border-radius: calc(var(--li-control-height, 32px) / 2);
     font-size: 13px;
     font-weight: 400;
   }

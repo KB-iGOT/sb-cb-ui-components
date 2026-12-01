@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Inject, Input, OnChanges, OnDestroy, Optional, Output, SimpleChanges } from '@angular/core'
+import { Component, EventEmitter, HostBinding, Inject, Input, OnChanges, OnDestroy, Optional, Output, SimpleChanges } from '@angular/core'
 import { MatDialog } from '@angular/material/dialog'
 import { Subscription } from 'rxjs'
 import { ConfirmationDialogComponent } from '../dialog-components/confirmation-dialog/confirmation-dialog.component'
@@ -76,6 +76,11 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   @Input() liveInteractionFirst = false
   /** the editors' button that drops a draft: 'Delete' (default) or 'Clear' */
   @Input() discardLabel = 'Delete'
+  /**
+   * narrows the Resource Type dropdown to these of the config's types, e.g. a session whose template does not
+   * allow content uploads; null offers them all. Resources of a type left out can still be edited.
+   */
+  @Input() enabledTypes: SessionResourceTypeKey[] | null = null
 
   @Output() resourcesChange = new EventEmitter<SessionResource[]>()
   @Output() error = new EventEmitter<{ step: string, error: any }>()
@@ -83,6 +88,8 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   list: SessionResource[] = []
   rows: SessionResourceRow[] = []
   types: SessionResourceTypeConfig[]
+  /** every type the config enables; enabledTypes picks from these */
+  private readonly configTypes: SessionResourceTypeConfig[]
   selectedTypeKey: SessionResourceTypeKey | null = null
   editing: SessionResource | null = null
   saving = false
@@ -96,10 +103,21 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
     @Optional() @Inject(SESSION_RESOURCE_DATA_SOURCE) private injectedDataSource: SessionResourceDataSource | null,
   ) {
     const enabled = (config && config.enabledTypes) || SESSION_RESOURCE_DEFAULT_TYPES
-    this.types = enabledSessionResourceTypes(enabled, config && config.labels)
+    this.configTypes = enabledSessionResourceTypes(enabled, config && config.labels)
+    this.types = this.configTypes
+  }
+
+  /** the host's control height (SessionResourceConfig.controlHeight), read by _li-controls.scss; inherited by the editors */
+  @HostBinding('style.--li-control-height')
+  get controlHeight(): string | null {
+    const height = this.config && this.config.controlHeight
+    return height && height > 0 ? `${height}px` : null
   }
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['enabledTypes']) {
+      this.setTypes()
+    }
     if (changes['resources']) {
       this.setList(this.resources || [])
     } else if (changes['lockedResources'] || changes['liveInteractionFirst'] || changes['disabled']) {
@@ -110,6 +128,15 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   ngOnDestroy(): void {
     if (this.confirmSub) {
       this.confirmSub.unsubscribe()
+    }
+  }
+
+  private setTypes(): void {
+    const allowed = this.enabledTypes
+    this.types = allowed ? this.configTypes.filter(type => allowed.includes(type.key)) : this.configTypes
+    // a new resource of a type no longer offered is dropped; editing an existing one carries on
+    if (this.selectedTypeKey && !this.editing && !this.types.some(type => type.key === this.selectedTypeKey)) {
+      this.selectedTypeKey = null
     }
   }
 

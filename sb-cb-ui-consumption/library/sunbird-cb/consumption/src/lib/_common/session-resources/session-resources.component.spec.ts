@@ -26,6 +26,13 @@ describe('SessionResourcesComponent', () => {
     component.resourcesChange.subscribe((list: SessionResource[]) => emitted.push(list))
   }
 
+  it('keeps the compact control height unless the host sets one', () => {
+    create()
+    expect(component.controlHeight).toBeNull()
+    create([], { controlHeight: 48 })
+    expect(component.controlHeight).toBe('48px')
+  })
+
   it('offers HTML and Live Interaction by default, in that order', () => {
     create()
     expect(component.types.map(type => type.label)).toEqual(['HTML', 'Live Interaction'])
@@ -34,6 +41,30 @@ describe('SessionResourcesComponent', () => {
   it('offers only the types the host enables', () => {
     create([], { enabledTypes: ['liveInteraction', 'pdf'] })
     expect(component.types.map(type => type.key)).toEqual(['liveInteraction', 'pdf'])
+  })
+
+  it('narrows the dropdown to enabledTypes, in the config order, and offers all again for null', () => {
+    create([], { enabledTypes: ['attachment', 'liveInteraction', 'mp4', 'url'] })
+    component.enabledTypes = ['url', 'attachment']
+    component.ngOnChanges({ enabledTypes: {} as any })
+    expect(component.types.map(type => type.key)).toEqual(['attachment', 'url'])
+    component.enabledTypes = null
+    component.ngOnChanges({ enabledTypes: {} as any })
+    expect(component.types.map(type => type.key)).toEqual(['attachment', 'liveInteraction', 'mp4', 'url'])
+  })
+
+  it('drops a chosen type that is no longer offered, but keeps editing a resource of that type', () => {
+    create([html], { enabledTypes: ['html', 'url'] })
+    component.onType('html')
+    component.enabledTypes = ['url']
+    component.ngOnChanges({ enabledTypes: {} as any })
+    expect(component.selectedTypeKey).toBeNull()
+
+    component.edit(html)
+    component.enabledTypes = ['url']
+    component.ngOnChanges({ enabledTypes: {} as any })
+    expect(component.selectedTypeKey).toBe('html')
+    expect(component.selectedType && component.selectedType.key).toBe('html')
   })
 
   it('lists resources in order, with their type labels', () => {
