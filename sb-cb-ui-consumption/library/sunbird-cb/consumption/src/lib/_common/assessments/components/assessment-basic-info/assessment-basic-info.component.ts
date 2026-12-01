@@ -158,6 +158,11 @@ export class AssessmentBasicInfoComponent implements OnInit, OnDestroy {
     this.assessmentTypeSubscription?.unsubscribe()
     this.questionWeightageTypeSubscription?.unsubscribe()
     this.noOfSectionSubscription?.unsubscribe()
+    document.body.style.overflow = ''
+  }
+
+  onDropdownOpenChange(isOpen: boolean): void {
+    document.body.style.overflow = isOpen ? 'hidden' : ''
   }
 
   /**

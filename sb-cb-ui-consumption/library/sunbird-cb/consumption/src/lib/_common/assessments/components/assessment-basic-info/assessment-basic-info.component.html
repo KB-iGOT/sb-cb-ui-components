@@ -35,7 +35,7 @@
             matTooltip="By choosing question weightage, content creator can create competency based or marks-based assessment. On the selection of option weightage, psychometric assessment will be created. In practice test, in question weightage, marks and pass or fail status will not be visible.">info_outline</mat-icon>
         </label>
         <mat-form-field appearance="outline" class="full-width">
-          <mat-select formControlName="questionWeightageType" placeholder="Select">
+          <mat-select formControlName="questionWeightageType" placeholder="Select" (openedChange)="onDropdownOpenChange($event)">
             <mat-option *ngFor="let option of assessmentTypeList" [value]="option.value">{{ option.name
               }}</mat-option>
           </mat-select>
@@ -219,7 +219,7 @@
           <div class="form-section mat-full-radius" *ngIf="!isCqfAssessment">
             <label class="field-label required">Negative Percentage% Question</label>
             <mat-form-field appearance="outline" class="full-width">
-              <mat-select formControlName="negativeMarkingPercentage" placeholder="Select">
+              <mat-select formControlName="negativeMarkingPercentage" placeholder="Select" (openedChange)="onDropdownOpenChange($event)">
                 <mat-option *ngFor="let option of negativePercentageOptions" [value]="option">{{ option }}</mat-option>
               </mat-select>
               <mat-error *ngIf="controls['negativeMarkingPercentage'].hasError('required')">Negative percentage is
@@ -261,7 +261,7 @@
 
           <ng-template #reAttemptSelect>
             <mat-form-field appearance="outline" class="full-width">
-              <mat-select formControlName="maxAssessmentRetakeAttempts" placeholder="Select">
+              <mat-select formControlName="maxAssessmentRetakeAttempts" placeholder="Select" (openedChange)="onDropdownOpenChange($event)">
                 <mat-option *ngFor="let option of reAttemptOptions" [value]="option">{{ option }}</mat-option>
               </mat-select>
               <mat-error *ngIf="controls['maxAssessmentRetakeAttempts'].hasError('required')">Number of re-attempts is
