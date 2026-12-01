@@ -47,6 +47,95 @@
       </section>
     </div>
 
+    <div *ngSwitchCase="'deck'" class="li-deck" role="tabpanel">
+      <div class="li-deck-main">
+        <sb-uic-li-banner *ngIf="deckNotLaunched()" class="li-deck-banner li-deck-banner--waiting" tone="info">
+          <strong>{{ labels.deckNotLaunched }}</strong> {{ lobbyHint().before }}<button type="button"
+            class="li-deck-link" (click)="selectTab('lobby')">{{ labels.tabLobby }}</button>{{ lobbyHint().after }}
+        </sb-uic-li-banner>
+        <sb-uic-li-banner *ngIf="ended()" class="li-deck-banner li-deck-banner--closed" tone="ended"
+          [text]="labels.sessionClosed">
+        </sb-uic-li-banner>
+
+        <ng-container *ngIf="launched()">
+          <div class="li-deck-controls" role="toolbar" [attr.aria-label]="labels.tabDeck">
+            <button *ngIf="canPrev()" type="button" class="li-btn li-deck-prev" (click)="prev()">
+              <mat-icon aria-hidden="true">chevron_left</mat-icon>{{ labels.prev }}
+            </button>
+            <button type="button" class="li-btn li-deck-next" [disabled]="!canNext()" (click)="next()">
+              {{ labels.next }}<mat-icon aria-hidden="true">chevron_right</mat-icon>
+            </button>
+            <button type="button" class="li-btn li-btn-primary li-deck-primary" [attr.data-action]="primary().action"
+              [disabled]="primary().disabled" (click)="onPrimary()">
+              {{ primary().label }}
+            </button>
+            <button type="button" class="li-btn li-deck-reveal" [disabled]="!canReveal()" (click)="reveal()">
+              {{ labels.revealAnswer }}
+            </button>
+            <button *ngIf="showCloseSession()" type="button" class="li-btn li-deck-close"
+              [disabled]="ended() || !!pending()" (click)="closeSession()">
+              {{ labels.closeSession }}
+            </button>
+            <span class="li-deck-spacer"></span>
+            <sb-uic-li-timer-control class="li-deck-timer" [enabled]="timerOn()" [seconds]="timerSec()"
+              [step]="config.timer.stepSec" [min]="config.timer.minSec" [max]="config.timer.maxSec"
+              [disabled]="!store.isRunning()" [labels]="labels" (enabledChange)="onTimerEnabled($event)"
+              (secondsChange)="onTimerSeconds($event)">
+            </sb-uic-li-timer-control>
+          </div>
+          <p *ngIf="timerHintVisible()" class="li-deck-hint" role="status">{{ labels.timerNextHint }}</p>
+
+          <div class="li-deck-show">
+            <div class="li-deck-show-text">
+              <p class="li-deck-show-title">{{ labels.showResults }}</p>
+              <p class="li-deck-show-hint">{{ resultsOneWay() ? labels.showResultsOneWay : labels.showResultsHint }}</p>
+            </div>
+            <button type="button" class="li-switch li-deck-show-toggle" role="switch" [attr.aria-label]="labels.showResults"
+              [attr.aria-checked]="store.resultsShown()" [class.li-switch--on]="store.resultsShown()"
+              [disabled]="resultsToggleDisabled()" (click)="toggleResults()">
+              <span class="li-switch-knob" aria-hidden="true"></span>
+            </button>
+          </div>
+
+          <sb-uic-li-live-results-card class="li-deck-card" [state]="card()" [labels]="labels">
+          </sb-uic-li-live-results-card>
+        </ng-container>
+
+        <section class="li-deck-questions">
+          <h2 class="li-deck-heading">{{ labels.questionsHeading }}</h2>
+          <p *ngIf="!questions().length" class="li-deck-empty">{{ labels.noQuestions }}</p>
+          <sb-uic-li-question-list *ngIf="questions().length" [questions]="questions()" [cursor]="cursor()"
+            [statuses]="statuses()" [labels]="labels" (questionSelect)="selectQuestion($event)">
+          </sb-uic-li-question-list>
+        </section>
+      </div>
+
+      <aside class="li-deck-panel">
+        <span class="li-deck-chip">{{ questionOfText() }}</span>
+        <h2 class="li-deck-panel-heading">
+          <mat-icon aria-hidden="true">group</mat-icon>
+          <span>{{ labels.participants }}</span>
+        </h2>
+        <div *ngIf="cursorQuestion() as question" class="li-deck-panel-question" [innerHTML]="question.text"></div>
+        <ng-container *ngIf="launched()">
+          <ng-container *ngIf="config.features.respondents; else respondedOnly">
+            <p *ngIf="!respondentRows().length" class="li-deck-panel-empty">{{ labels.noResponses }}</p>
+            <ul *ngIf="respondentRows().length" class="li-deck-respondents" aria-live="polite">
+              <li *ngFor="let row of respondentRows(); trackBy: trackByRespondent" class="li-deck-respondent"
+                [attr.data-user-id]="row.person.userId">
+                <sb-uic-li-person-row [name]="row.person.name" [subtitle]="row.person.designation || null"
+                  [avatarUrl]="row.person.avatarUrl || null" [time]="row.time || null">
+                </sb-uic-li-person-row>
+              </li>
+            </ul>
+          </ng-container>
+          <ng-template #respondedOnly>
+            <p class="li-deck-responded-count" aria-live="polite">{{ respondedCountText() }}</p>
+          </ng-template>
+        </ng-container>
+      </aside>
+    </div>
+
     <div *ngSwitchDefault class="li-coming-soon" role="tabpanel">
       <mat-icon aria-hidden="true">hourglass_empty</mat-icon>
       <span>{{ labels.comingSoon }}</span>

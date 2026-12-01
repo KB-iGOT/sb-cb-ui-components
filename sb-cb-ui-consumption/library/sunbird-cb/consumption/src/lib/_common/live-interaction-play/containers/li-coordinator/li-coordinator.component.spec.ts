@@ -443,13 +443,13 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(opened).toEqual([{ rtsCode: 'ABC123', reason: 'switch' }])
   })
 
-  it('shows Coming soon on Question Deck and Reports, and emits tabChange', () => {
+  it('shows the Question Deck and Coming soon on Reports, and emits tabChange', () => {
     setup()
     const tabs: string[] = []
     component.tabChange.subscribe((tab: string) => tabs.push(tab))
     all('.li-tab')[1].click()
     render()
-    expect(text('.li-coming-soon')).toContain('Coming soon')
+    expect(element.querySelector('.li-deck')).toBeTruthy()
     expect(element.querySelector('.li-lobby')).toBeNull()
     all('.li-tab')[2].click()
     render()

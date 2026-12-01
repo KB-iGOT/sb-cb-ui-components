@@ -50,6 +50,96 @@ export interface LiPlayLabels {
   minutesAgo: string
   hoursAgo: string
   daysAgo: string
+  // Question Deck
+  /** bold lead of the not-launched banner */
+  deckNotLaunched: string
+  /** {lobby} becomes the View Lobby link */
+  deckNotLaunchedHint: string
+  prev: string
+  next: string
+  start: string
+  stop: string
+  resume: string
+  revealAnswer: string
+  closeSession: string
+  closeSessionConfirm: string
+  closeSessionConfirmYes: string
+  sessionClosed: string
+  actionFailed: string
+  timer: string
+  timerInfo: string
+  /** "30 sec" */
+  timerUnit: string
+  timerDecrease: string
+  timerIncrease: string
+  /** the change waits for the next push (no UPDATE_TIMER, B7) */
+  timerNextHint: string
+  showResults: string
+  showResultsHint: string
+  /** results cannot be hidden again (no HIDE_RESULTS, B12) */
+  showResultsOneWay: string
+  liveResults: string
+  liveResultsHint: string
+  /** "34 responded" */
+  responded: string
+  /** "34 answered" */
+  answered: string
+  /** "30s timer"; {n} is the seconds */
+  timerMeta: string
+  noTimeLimit: string
+  endingSoon: string
+  /** {n} learners joined */
+  learnersJoined: string
+  /** {n} responses received */
+  responsesReceived: string
+  resultsClosed: string
+  answersClosed: string
+  questionsHeading: string
+  /** {n} of {total} */
+  questionOf: string
+  participants: string
+  noResponses: string
+  /** {n}; the respondents panel without names (B8 off) */
+  respondedCount: string
+  /** {t} is mm:ss, e.g. "00:12 ago" */
+  elapsedAgo: string
+  typeSingle: string
+  typeMulti: string
+  typeText: string
+  typeWordCloud: string
+  graded: string
+  poll: string
+  textAnswerHint: string
+  wordCloudHint: string
+  anonymous: string
+  currentlyShowing: string
+  completed: string
+  noQuestions: string
+  showOptions: string
+  hideOptions: string
+}
+
+/**
+ * Controls the RTS doc does not have yet (runtime spec §5). All off by default; a host turns one on once the
+ * backend ships it. FakeRtsConnection supports each.
+ */
+export interface LiPlayFeatures {
+  /** B7: UPDATE_TIMER → TIMER_UPDATED, so the timer changes while answers are open */
+  updateTimer: boolean
+  /** B12: HIDE_RESULTS → RESULTS_HIDDEN, so Show results can be turned off again */
+  hideResults: boolean
+  /** B8: ANSWER_RECEIVED and currentPush.respondents, so the panel lists who responded */
+  respondents: boolean
+  /** B14: questionIndex in pushes and pushes[] in SESSION_STATE, so completed questions survive a refresh */
+  questionProgress: boolean
+}
+
+/** The deck's timer stepper (screens spec D11) */
+export interface LiPlayTimerConfig {
+  defaultSec: number
+  stepSec: number
+  minSec: number
+  maxSec: number
 }
 
 export interface LiPlayReconnectConfig {
@@ -70,6 +160,10 @@ export interface LiPlayConfig {
   /** a request with no _RESULT by then fails with TIMEOUT */
   requestTimeoutMs: number
   labels: LiPlayLabels
+  features: LiPlayFeatures
+  timer: LiPlayTimerConfig
+  /** the countdown reads "ending soon" under this many seconds */
+  endingSoonSec: number
 }
 
 /** What a host may provide; anything left out takes the default */
@@ -79,6 +173,9 @@ export interface LiPlayConfigInput {
   reconnect?: Partial<LiPlayReconnectConfig>
   requestTimeoutMs?: number
   labels?: Partial<LiPlayLabels>
+  features?: Partial<LiPlayFeatures>
+  timer?: Partial<LiPlayTimerConfig>
+  endingSoonSec?: number
 }
 
 export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
@@ -123,7 +220,78 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   minutesAgo: '{n} min ago',
   hoursAgo: '{n} hr ago',
   daysAgo: '{n} d ago',
+  deckNotLaunched: 'Live interaction is yet to be launched.',
+  deckNotLaunchedHint: 'You can view the questions here or go to "{lobby}" to launch the Live Interaction.',
+  prev: 'Prev',
+  next: 'Next',
+  start: 'Start',
+  stop: 'Stop',
+  resume: 'Resume',
+  revealAnswer: 'Reveal Answer',
+  closeSession: 'Close Session',
+  closeSessionConfirm: 'Close this session for everyone? Learners can no longer respond.',
+  closeSessionConfirmYes: 'Close Session',
+  sessionClosed: 'Session closed - Responses are no longer being collected.',
+  actionFailed: 'That did not go through. Please try again.',
+  timer: 'Timer',
+  timerInfo: 'Off: no time limit. On: answers close when the time runs out.',
+  timerUnit: 'sec',
+  timerDecrease: 'Less time',
+  timerIncrease: 'More time',
+  timerNextHint: 'The new time applies to the next question.',
+  showResults: 'Show live results on learners\' device',
+  showResultsHint: 'Learners see how everyone is responding in real time',
+  showResultsOneWay: 'Results stay on learners\' devices for this question.',
+  liveResults: 'Live results',
+  liveResultsHint: 'Share this tab with learners and keep the facilitator controls on the right',
+  responded: 'responded',
+  answered: 'answered',
+  timerMeta: '{n}s timer',
+  noTimeLimit: 'No time limit',
+  endingSoon: 'Ending soon',
+  learnersJoined: '{n} learners joined',
+  responsesReceived: '{n} responses received',
+  resultsClosed: 'Results closed',
+  answersClosed: 'Closed',
+  questionsHeading: 'Questions learners will see',
+  questionOf: 'Question {n} of {total}',
+  participants: 'Participants',
+  noResponses: 'No responses yet',
+  respondedCount: '{n} learners responded',
+  elapsedAgo: '{t} ago',
+  typeSingle: 'Single choice',
+  typeMulti: 'Multiple choice',
+  typeText: 'Open-ended',
+  typeWordCloud: 'Word cloud',
+  graded: 'graded',
+  poll: 'poll',
+  textAnswerHint: 'Learners type their answer',
+  wordCloudHint: 'Learners answer in 1 to 3 words',
+  anonymous: 'Anonymous',
+  currentlyShowing: 'Currently Showing',
+  completed: 'Completed',
+  noQuestions: 'This form has no questions.',
+  showOptions: 'Show options',
+  hideOptions: 'Hide options',
 }
+
+/** Every feature off: the client follows the RTS doc as it stands */
+export const LI_PLAY_DEFAULT_FEATURES: LiPlayFeatures = {
+  updateTimer: false,
+  hideResults: false,
+  respondents: false,
+  questionProgress: false,
+}
+
+/** 30 s by default (R7), ± 10 s, 10 s to 10 min (D11) */
+export const LI_PLAY_DEFAULT_TIMER: LiPlayTimerConfig = {
+  defaultSec: 30,
+  stepSec: 10,
+  minSec: 10,
+  maxSec: 600,
+}
+
+export const LI_PLAY_DEFAULT_ENDING_SOON_SEC = 10
 
 /** RTS doc §11 / runtime spec §6.3: 1, 2, 4, 8, 16, 30 s, 6 attempts */
 export const LI_PLAY_DEFAULT_RECONNECT: LiPlayReconnectConfig = {
@@ -139,6 +307,22 @@ export const LI_PLAY_DEFAULT_CONFIG: LiPlayConfig = {
   reconnect: LI_PLAY_DEFAULT_RECONNECT,
   requestTimeoutMs: LI_PLAY_DEFAULT_REQUEST_TIMEOUT_MS,
   labels: LI_PLAY_DEFAULT_LABELS,
+  features: LI_PLAY_DEFAULT_FEATURES,
+  timer: LI_PLAY_DEFAULT_TIMER,
+  endingSoonSec: LI_PLAY_DEFAULT_ENDING_SOON_SEC,
+}
+
+function positive(value: number | undefined, fallback: number): number {
+  return typeof value === 'number' && isFinite(value) && value > 0 ? value : fallback
+}
+
+/** the host's timer on top of the default, kept sane: min ≤ default ≤ max */
+function resolveTimer(input?: Partial<LiPlayTimerConfig>): LiPlayTimerConfig {
+  const given = input || {}
+  const minSec = positive(given.minSec, LI_PLAY_DEFAULT_TIMER.minSec)
+  const maxSec = Math.max(minSec, positive(given.maxSec, LI_PLAY_DEFAULT_TIMER.maxSec))
+  const defaultSec = Math.min(maxSec, Math.max(minSec, positive(given.defaultSec, LI_PLAY_DEFAULT_TIMER.defaultSec)))
+  return { defaultSec, stepSec: positive(given.stepSec, LI_PLAY_DEFAULT_TIMER.stepSec), minSec, maxSec }
 }
 
 /** The defaults with the host's values on top */
@@ -151,6 +335,9 @@ export function resolveLiPlayConfig(input?: LiPlayConfigInput | null): LiPlayCon
     requestTimeoutMs: given.requestTimeoutMs && given.requestTimeoutMs > 0
       ? given.requestTimeoutMs : LI_PLAY_DEFAULT_REQUEST_TIMEOUT_MS,
     labels: { ...LI_PLAY_DEFAULT_LABELS, ...(given.labels || {}) },
+    features: { ...LI_PLAY_DEFAULT_FEATURES, ...(given.features || {}) },
+    timer: resolveTimer(given.timer),
+    endingSoonSec: positive(given.endingSoonSec, LI_PLAY_DEFAULT_ENDING_SOON_SEC),
   }
 }
 

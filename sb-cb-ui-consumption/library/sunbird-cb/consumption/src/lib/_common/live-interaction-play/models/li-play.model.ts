@@ -39,29 +39,48 @@ export interface LiPerson {
   connected: boolean
 }
 
-/** The live question as the RTS doc sends it (currentPush / QUESTION_PUSHED). Read by later screens. */
+/**
+ * The live question as the RTS doc sends it (currentPush / QUESTION_PUSHED / PUSH_QUESTION_RESULT). The pushing
+ * coordinator's PUSH_QUESTION_RESULT may carry only pushId and endsAt; the deck takes the question itself from the
+ * question group by questionIndex (RtsAdapter).
+ */
 export interface LiPush {
   pushId: string
-  /** B14 */
+  /** 0-based position in the form: B14, or read from questionId 'Q<n>' */
   questionIndex?: number
+  /** 'Q<n>', n 1-based */
   questionId?: string
-  type: LiQuestionType
+  /** absent until known (a bare PUSH_QUESTION_RESULT) */
+  type?: LiQuestionType
   mode?: LiQuestionMode
-  text: string
+  text?: string
   options?: (LiOption | string)[]
   maxChars?: number
   /** epoch ms or ISO; null or absent: no time limit */
   endsAt?: number | string | null
+  /** the seconds the push or the last resume / timer change asked for; null: no time limit */
+  timerSec?: number | null
   answersOpen: boolean
+  /** why answers closed: TIMER, COORDINATOR, … */
+  closedReason?: string
   [key: string]: any
 }
 
-/** A completed question (B14) */
+/**
+ * A completed question (B14). The server's summary has pushId, questionIndex, closedAt and total; when this client
+ * saw the question run, the last results are kept too, so the deck can show them read-only.
+ */
 export interface LiPushSummary {
   pushId: string
   questionIndex?: number
+  questionId?: string
   closedAt?: number | string
   total?: number
+  results?: LiResults | null
+  textAnswers?: LiTextAnswer[]
+  respondents?: LiPerson[]
+  revealed?: boolean
+  correct?: string[] | null
 }
 
 /** Counts / top words / total for the live question */
@@ -74,6 +93,7 @@ export interface LiResults {
 
 export interface LiTextAnswer {
   text: string
+  userId?: string
   name?: string
   /** B20 */
   answeredAt?: number | string
@@ -106,7 +126,9 @@ export interface LiPlayState {
   results: LiResults | null
   /** answered count from LIVE_STATS */
   responded: number
+  /** B8: newest first; joinedAt holds the answer time */
   respondents: LiPerson[]
+  /** newest first */
   textAnswers: LiTextAnswer[]
   resultsShown: boolean
   revealed: boolean
@@ -159,6 +181,38 @@ export interface LiQuestionGroupDetail {
   createdOn?: string
   questionCount?: number
   questions?: LiQuestion[]
+}
+
+/**
+ * One question as the play screens show it: from the question group (the coordinator) or from a push. Option ids
+ * are the form's ('o1', …), or the position ('0', '1', …) when the push carries only texts.
+ */
+export interface LiPlayQuestion {
+  /** 0-based position in the form */
+  index: number
+  /** 'Q<n>', n 1-based */
+  questionId: string
+  type: LiQuestionType
+  mode?: LiQuestionMode
+  /** rich text (HTML), shown sanitized */
+  text: string
+  options: LiOption[]
+  /** the answer key, when the question is graded and known */
+  correctIds: string[]
+  maxChars?: number
+  /** SINGLE / MULTI in GRADED mode with an answer key: Reveal Answer applies (R9) */
+  graded: boolean
+}
+
+/** A question's run state in the deck list */
+export type LiQuestionRunStatus = 'completed' | 'showing' | null
+
+/** An open-ended answer as the text-answer cards show it; every field is shown as text */
+export interface LiTextAnswerItem {
+  text: string
+  name?: string | null
+  /** display text, e.g. "00:12 ago" */
+  at?: string | null
 }
 
 /** What the coordinator emits for the host to open (or focus) the stage tab */

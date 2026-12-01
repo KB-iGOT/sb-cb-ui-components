@@ -19,16 +19,31 @@ import { MatSnackBar } from '@angular/material/snack-bar'
 import { Observable, Subscription } from 'rxjs'
 import { take } from 'rxjs/operators'
 import { ConfirmationDialogComponent } from '../../../dialog-components/confirmation-dialog/confirmation-dialog.component'
+import { LiQuestion } from '../../../live-interaction/models/live-interaction.model'
 import {
   LiContext,
   LiCoordinatorTab,
   LiOpenStage,
   LiPerson,
+  LiPlayQuestion,
   LiPlayView,
+  LiPushSummary,
   LiQuestionGroupDetail,
+  LiQuestionRunStatus,
+  LiTextAnswer,
+  LiTextAnswerItem,
+  RtsFrame,
 } from '../../models/li-play.model'
-import { LiClock } from '../../services/li-clock'
+import { LiClock, liToMillis } from '../../services/li-clock'
 import { LiStageChannel } from '../../services/li-stage-channel'
+import {
+  liCorrectIds,
+  liFormatElapsed,
+  liPlayQuestionFrom,
+  liPlayQuestionFromPush,
+  liPushQuestionBody,
+  liQuestionIndexFromId,
+} from '../../services/rts-adapter'
 import { RTS_ERROR_TIMEOUT, RtsConnection, RtsRequestError, liSocketConnectionFactory } from '../../services/rts-connection'
 import { RtsSessionStore } from '../../services/rts-session.store'
 import {
@@ -42,6 +57,8 @@ import {
   resolveLiPlayConfig,
 } from '../../tokens/li-play.tokens'
 import { LiBannerTone } from '../../ui/li-banner/li-banner.component'
+import { LiLiveResultsCardState } from '../../ui/li-live-results-card/li-live-results-card.component'
+import { liQuestionTypeLabel } from '../../ui/li-question-list/li-question-list.component'
 import { LiStatusPillKind } from '../../ui/li-status-pill/li-status-pill.component'
 
 export interface LiLobbyRow {
@@ -59,6 +76,20 @@ export interface LiCoordinatorBanner {
   action: string | null
 }
 
+/** One respondent in the deck's participants panel (B8) */
+export interface LiRespondentRow {
+  person: LiPerson
+  /** "00:12 ago"; '' without a time */
+  time: string
+}
+
+/** What the deck's Start button does now: push the cursor question, or stop / resume the live one's answers */
+export interface LiDeckPrimary {
+  action: 'start' | 'stop' | 'resume'
+  label: string
+  disabled: boolean
+}
+
 /** true when both name the same Live Interaction of the same batch session */
 export function liSameContext(a: LiContext | null | undefined, b: LiContext | null | undefined): boolean {
   if (!a || !b) {
@@ -69,12 +100,25 @@ export function liSameContext(a: LiContext | null | undefined, b: LiContext | nu
 
 const LI_COORDINATOR_TABS: LiCoordinatorTab[] = ['lobby', 'deck', 'reports']
 
+/** a completed question's position: questionIndex (B14), else from questionId */
+function summaryIndex(summary: LiPushSummary): number | null {
+  if (typeof summary.questionIndex === 'number') {
+    return summary.questionIndex
+  }
+  return liQuestionIndexFromId(summary.questionId)
+}
+
 /** how often "1 min ago" is refreshed */
 const LI_RELATIVE_TIME_TICK_MS = 30000
 
+/** how often the deck's "00:12 ago" times are refreshed while a question runs */
+const LI_DECK_TICK_MS = 1000
+
 /**
  * The Program Coordinator's run-time page (screens spec §2, §3.4): header with the Coordinator | Stage View
- * switch, the View Lobby | Question Deck | Reports tabs, and the View Lobby (QR panel, launch, people joining).
+ * switch, the View Lobby | Question Deck | Reports tabs, the View Lobby (QR panel, launch, people joining) and the
+ * Question Deck (control bar, show results, live results, the question list and the participants panel).
+ * The deck keeps a cursor, separate from the live question: Prev / Next / a list row move it, Start pushes it.
  * It owns its connection and store; on init it joins and connects, on destroy it sends LEAVE and closes.
  * The host provides LI_PLAY_HOST, and may provide LIVE_INTERACTION_PLAY_CONFIG and LI_RTS_CONNECTION_FACTORY.
  */
@@ -114,8 +158,199 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   /** the join code could not be read */
   readonly setupFailed = signal(false)
   private readonly tick = signal(0)
+  private readonly deckTick = signal(0)
 
   readonly tabs: { key: LiCoordinatorTab, label: string }[]
+
+  // Question Deck
+  /** the selected question (0-based): "Question n of N", the filled badge */
+  readonly cursor = signal(0)
+  readonly timerOn = signal(true)
+  readonly timerSec = signal(30)
+  /** the deck request in flight (its button stays disabled until the reply) */
+  readonly pending = signal<string | null>(null)
+  /** the timer changed while answers were open and the backend cannot change it (no B7): it applies next time */
+  readonly timerHint = signal(false)
+
+  /** the form's questions as the deck shows them */
+  readonly questions = computed<LiPlayQuestion[]>(() => {
+    const group = this.group()
+    return (group && Array.isArray(group.questions) ? group.questions : []).map((question, index) => liPlayQuestionFrom(question, index))
+  })
+
+  readonly launched = computed(() => this.store.status() === 'LIVE' || this.store.status() === 'PAUSED' || this.ended())
+  /** "Live interaction is yet to be launched" */
+  readonly deckNotLaunched = computed(() => this.store.status() === 'WAITING')
+
+  /** the not-launched hint around its View Lobby link */
+  readonly lobbyHint = computed(() => {
+    const parts = this.labels.deckNotLaunchedHint.split('{lobby}')
+    return { before: parts[0] || '', after: parts.slice(1).join('') }
+  })
+
+  /** by question index: Currently Showing (the live one), Completed, or nothing */
+  readonly statuses = computed<LiQuestionRunStatus[]>(() => {
+    const live = this.store.isRunning() ? this.store.pushIndex() : null
+    const completed = this.store.completedIndexes()
+    return this.questions().map(question => question.index === live ? 'showing'
+      : completed.indexOf(question.index) >= 0 ? 'completed' : null)
+  })
+
+  /** the cursor is on the live (or, once ended, the last) question */
+  readonly cursorIsLive = computed(() => !!this.store.push() && this.store.pushIndex() === this.cursor())
+
+  /** what this page saw of the cursor question when it ran before (B14 / client memory) */
+  readonly cursorSummary = computed<LiPushSummary | null>(() => {
+    const cursor = this.cursor()
+    const matches = this.store.pushes().filter(summary => summaryIndex(summary) === cursor)
+    return matches.length ? matches[matches.length - 1] : null
+  })
+
+  readonly cursorQuestion = computed<LiPlayQuestion | null>(() => {
+    const question = this.questions()[this.cursor()]
+    if (question) {
+      return question
+    }
+    const push = this.store.push()
+    return push && this.cursorIsLive() ? liPlayQuestionFromPush(push) : null
+  })
+
+  readonly questionOfText = computed(() => {
+    const total = this.questions().length
+    return this.labels.questionOf
+      .replace('{n}', String(total ? Math.min(this.cursor() + 1, total) : 0))
+      .replace('{total}', String(total))
+  })
+
+  readonly canPrev = computed(() => this.cursor() > 0)
+  readonly canNext = computed(() => this.cursor() < this.questions().length - 1)
+
+  readonly primary = computed<LiDeckPrimary>(() => {
+    const busy = !!this.pending()
+    if (this.cursorIsLive() && this.store.isRunning()) {
+      return this.store.answersOpen()
+        ? { action: 'stop', label: this.labels.stop, disabled: busy }
+        : { action: 'resume', label: this.labels.resume, disabled: busy }
+    }
+    const completed = this.statuses()[this.cursor()] === 'completed'
+    return {
+      action: 'start',
+      label: this.labels.start,
+      disabled: busy || this.store.status() !== 'LIVE' || !this.questions()[this.cursor()] || completed,
+    }
+  })
+
+  /** graded single / multiple choice, live, not yet revealed (R9) */
+  readonly canReveal = computed(() => {
+    const question = this.cursorQuestion()
+    return this.store.isRunning() && this.cursorIsLive() && !!question && question.graded && !this.store.revealed()
+      && !this.pending()
+  })
+
+  /** Close Session shows on the last question (R14, frame 9) */
+  readonly showCloseSession = computed(() => this.launched() && this.cursor() >= this.questions().length - 1)
+
+  /** Show live results applies to the live question */
+  readonly resultsToggleDisabled = computed(() => {
+    if (!this.store.isRunning() || !this.store.push() || !!this.pending()) {
+      return true
+    }
+    return this.store.resultsShown() && !this.config.features.hideResults
+  })
+
+  /** once shown, results cannot be hidden again without B12 */
+  readonly resultsOneWay = computed(() => this.store.resultsShown() && !this.config.features.hideResults)
+
+  readonly timerHintVisible = computed(() => this.timerHint() && this.store.answersOpen())
+
+  /** the respondents of the cursor question, with "00:12 ago" (B8) */
+  readonly respondentRows = computed<LiRespondentRow[]>(() => {
+    this.deckTick()
+    const now = this.clock.now()
+    let people: LiPerson[] = []
+    if (this.cursorIsLive()) {
+      people = this.store.respondents()
+    } else if (this.cursorSummary()) {
+      people = (this.cursorSummary() as LiPushSummary).respondents || []
+    }
+    return people.map(person => ({ person, time: this.elapsedAgo(person.joinedAt, now) }))
+  })
+
+  /** "{n} learners responded", without respondents (B8 off) */
+  readonly respondedCountText = computed(() => this.labels.respondedCount.replace('{n}', String(this.cardCounts().responded)))
+
+  private readonly cardCounts = computed(() => {
+    if (this.cursorIsLive()) {
+      return { responded: this.store.responded() }
+    }
+    const summary = this.cursorSummary()
+    return { responded: summary && typeof summary.total === 'number' ? summary.total : 0 }
+  })
+
+  /** the live results card for the cursor question: live, completed (read-only) or not run yet (empty bars) */
+  readonly card = computed<LiLiveResultsCardState>(() => {
+    this.deckTick()
+    const question = this.cursorQuestion()
+    const options = question ? question.options : []
+    const running = this.store.isRunning()
+    const joined = this.store.connected()
+    const base: LiLiveResultsCardState = {
+      question,
+      responded: 0,
+      status: null,
+      meta: '',
+      showCountdown: false,
+      endsAt: null,
+      clockOffset: this.clock.offsetMs,
+      closed: true,
+      endingSoonSec: this.config.endingSoonSec,
+      results: null,
+      revealed: false,
+      correctIds: question ? question.correctIds : [],
+      textItems: [],
+      showNames: true,
+      joined,
+      resultsClosed: false,
+    }
+    let timerSec: number | null | undefined
+    if (this.cursorIsLive()) {
+      const push = this.store.push()!
+      const open = this.store.answersOpen()
+      const correct = liCorrectIds(options, this.store.correct())
+      timerSec = push.timerSec
+      Object.assign(base, {
+        responded: this.store.responded(),
+        status: !running ? { kind: 'completed', label: this.labels.completed }
+          : open ? { kind: 'live', label: this.labels.live }
+            : { kind: 'ended', label: this.labels.answersClosed },
+        showCountdown: true,
+        endsAt: push.endsAt === undefined ? null : push.endsAt,
+        closed: !open,
+        results: this.store.results(),
+        revealed: this.store.revealed(),
+        correctIds: correct.length ? correct : base.correctIds,
+        textItems: this.textItems(this.store.textAnswers()),
+        resultsClosed: !open,
+      })
+    } else if (this.cursorSummary()) {
+      const summary = this.cursorSummary()!
+      const correct = liCorrectIds(options, summary.correct || null)
+      Object.assign(base, {
+        responded: typeof summary.total === 'number' ? summary.total : 0,
+        status: { kind: 'completed', label: this.labels.completed },
+        results: summary.results || null,
+        revealed: !!summary.revealed,
+        correctIds: correct.length ? correct : base.correctIds,
+        textItems: this.textItems(summary.textAnswers || []),
+        resultsClosed: true,
+      })
+      timerSec = undefined
+    } else {
+      timerSec = this.timerOn() ? this.timerSec() : null
+    }
+    base.meta = this.metaLine(question, base.responded, timerSec)
+    return base
+  })
 
   readonly questionCount = computed(() => {
     const group = this.group()
@@ -180,6 +415,9 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   private run = 0
   private tickTimer: any = null
 
+  private lastPushId: string | null = null
+  private deckTimer: any = null
+
   constructor(
     readonly store: RtsSessionStore,
     private readonly clock: LiClock,
@@ -198,9 +436,12 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       { key: 'deck', label: this.labels.tabDeck },
       { key: 'reports', label: this.labels.tabReports },
     ]
+    this.timerSec.set(this.config.timer.defaultSec)
     this.connection = (connectionFactory || liSocketConnectionFactory)({ host, config: this.config })
     this.store.attach(this.connection)
     this.subs.add(this.store.errors$.subscribe(error => this.toast(error.message || error.code)))
+    // after the store's own subscription, so the state already has the frame
+    this.subs.add(this.connection.events$.subscribe(frame => this.followLivePush(frame)))
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -219,6 +460,11 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     // outside Angular, so the page counts as stable (tests, whenStable) between ticks
     this.zone.runOutsideAngular(() => {
       this.tickTimer = setInterval(() => this.zone.run(() => this.tick.update(value => value + 1)), LI_RELATIVE_TIME_TICK_MS)
+      this.deckTimer = setInterval(() => {
+        if (this.activeTab() === 'deck' && this.store.push() && this.store.isRunning()) {
+          this.zone.run(() => this.deckTick.update(value => value + 1))
+        }
+      }, LI_DECK_TICK_MS)
     })
   }
 
@@ -227,6 +473,10 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     if (this.tickTimer) {
       clearInterval(this.tickTimer)
       this.tickTimer = null
+    }
+    if (this.deckTimer) {
+      clearInterval(this.deckTimer)
+      this.deckTimer = null
     }
     this.subs.unsubscribe()
     this.runSubs.unsubscribe()
@@ -294,6 +544,103 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.connection.retry()
   }
 
+  // Question Deck
+
+  prev(): void {
+    this.selectQuestion(this.cursor() - 1)
+  }
+
+  next(): void {
+    this.selectQuestion(this.cursor() + 1)
+  }
+
+  /** moves the cursor only; nothing is sent */
+  selectQuestion(index: number): void {
+    const total = this.questions().length
+    if (total && index >= 0 && index < total) {
+      this.cursor.set(index)
+    }
+  }
+
+  /** Start pushes the cursor question; on the live question the same button stops and resumes its answers */
+  onPrimary(): void {
+    const primary = this.primary()
+    if (primary.disabled) {
+      return
+    }
+    if (primary.action === 'start') {
+      this.startQuestion()
+      return
+    }
+    const push = this.store.push()
+    if (!push) {
+      return
+    }
+    if (primary.action === 'stop') {
+      this.deckRequest('STOP_ANSWERS', { pushId: push.pushId })
+    } else {
+      const data: any = { pushId: push.pushId }
+      if (this.timerOn()) {
+        data.timerSec = this.timerSec()
+      }
+      this.deckRequest('RESUME_ANSWERS', data, () => {
+        this.timerHint.set(false)
+        this.store.setPushTimer(push.pushId, data.timerSec !== undefined ? data.timerSec : null)
+      })
+    }
+  }
+
+  /** Reveal Answer: the correct option turns green on every screen */
+  reveal(): void {
+    const push = this.store.push()
+    if (this.canReveal() && push) {
+      this.deckRequest('REVEAL_ANSWER', { pushId: push.pushId })
+    }
+  }
+
+  /** Show live results on learners' device: on → SHOW_RESULTS; off → HIDE_RESULTS (B12 only) */
+  toggleResults(): void {
+    const push = this.store.push()
+    if (this.resultsToggleDisabled() || !push) {
+      return
+    }
+    if (!this.store.resultsShown()) {
+      this.deckRequest('SHOW_RESULTS', { pushId: push.pushId })
+    } else if (this.config.features.hideResults) {
+      this.deckRequest('HIDE_RESULTS', { pushId: push.pushId })
+    }
+  }
+
+  onTimerEnabled(enabled: boolean): void {
+    this.timerOn.set(enabled)
+    this.timerChanged()
+  }
+
+  onTimerSeconds(seconds: number): void {
+    const { minSec, maxSec } = this.config.timer
+    this.timerSec.set(Math.min(maxSec, Math.max(minSec, seconds)))
+    this.timerChanged()
+  }
+
+  /** Close Session: confirm, then END_SESSION for everyone */
+  closeSession(): void {
+    if (!this.launched() || this.ended() || this.pending()) {
+      return
+    }
+    const run = this.run
+    this.confirm(this.labels.closeSessionConfirm, this.labels.closeSessionConfirmYes, 'warning', 'stop_circle')
+      .subscribe(confirmed => {
+        // the room may have changed while the dialog was open
+        if (confirmed && run === this.run && !this.ended()) {
+          this.deckRequest('END_SESSION', {})
+        }
+      })
+  }
+
+  trackByRespondent(_index: number, row: LiRespondentRow): string {
+    return row.person.userId
+  }
+
   trackByTab(_index: number, tab: { key: LiCoordinatorTab }): string {
     return tab.key
   }
@@ -347,6 +694,145 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.launching.set(false)
     this.store.reset()
     this.started = false
+    this.cursor.set(0)
+    this.pending.set(null)
+    this.timerHint.set(false)
+    this.lastPushId = null
+  }
+
+  /** PUSH_QUESTION for the cursor question, with the timer when it is on */
+  private startQuestion(): void {
+    const index = this.cursor()
+    const group = this.group()
+    const question: LiQuestion | undefined = group && group.questions ? group.questions[index] : undefined
+    if (!question) {
+      return
+    }
+    const view = this.questions()[index]
+    const timerSec = this.timerOn() ? this.timerSec() : null
+    const body = liPushQuestionBody(question, index, timerSec)
+    this.deckRequest('PUSH_QUESTION', body, reply => {
+      const pushId = reply && reply.data && reply.data.pushId
+      this.timerHint.set(false)
+      if (pushId !== undefined && pushId !== null) {
+        // the reply may carry only pushId and endsAt: this page knows what it pushed
+        this.store.annotatePush(String(pushId), {
+          questionId: body.questionId,
+          questionIndex: index,
+          type: view.type,
+          mode: view.mode,
+          text: view.text,
+          options: view.options,
+          maxChars: view.maxChars,
+          timerSec,
+        })
+        this.lastPushId = String(pushId)
+        this.cursor.set(index)
+      }
+    })
+  }
+
+  /** a timer change while answers are open: UPDATE_TIMER (B7), or a hint that it applies to the next push */
+  private timerChanged(): void {
+    const push = this.store.push()
+    if (!push || !this.store.answersOpen()) {
+      return
+    }
+    if (!this.config.features.updateTimer) {
+      this.timerHint.set(true)
+      return
+    }
+    const run = this.run
+    const timerSec = this.timerOn() ? this.timerSec() : null
+    this.connection.request('UPDATE_TIMER', { pushId: push.pushId, timerSec })
+      .then(() => {
+        if (run === this.run) {
+          this.store.setPushTimer(push.pushId, timerSec)
+        }
+      })
+      .catch((error: RtsRequestError) => {
+        if (run === this.run && !this.destroyed) {
+          this.toast(error && error.code === RTS_ERROR_TIMEOUT ? this.labels.requestTimeout : this.labels.actionFailed)
+        }
+      })
+  }
+
+  /** one deck request at a time: its button is disabled until the reply; a failure toasts and enables it again */
+  private deckRequest(event: string, data: any, onOk?: (reply: RtsFrame) => void): void {
+    const run = this.run
+    this.pending.set(event)
+    this.connection.request(event, data).then(
+      reply => {
+        if (run !== this.run) {
+          return
+        }
+        this.pending.set(null)
+        if (onOk) {
+          onOk(reply)
+        }
+      },
+      (error: RtsRequestError) => {
+        if (run !== this.run) {
+          return
+        }
+        this.pending.set(null)
+        if (!this.destroyed) {
+          this.toast(error && error.code === RTS_ERROR_TIMEOUT ? this.labels.requestTimeout : this.labels.actionFailed)
+        }
+      },
+    )
+  }
+
+  /**
+   * The cursor follows a new live question (another coordinator's push), and jumps to the live one whenever
+   * SESSION_STATE rebuilds the page (a reconnect or a refresh)
+   */
+  private followLivePush(frame: RtsFrame): void {
+    if (frame.event === 'SESSION_STATE') {
+      this.lastPushId = null
+    }
+    const push = this.store.push()
+    if (!push || push.pushId === this.lastPushId) {
+      return
+    }
+    const index = this.store.pushIndex()
+    if (index === null) {
+      return
+    }
+    this.lastPushId = push.pushId
+    this.cursor.set(index)
+  }
+
+  /** "Single choice · 34 answered · 30s timer" */
+  private metaLine(question: LiPlayQuestion | null, responded: number, timerSec: number | null | undefined): string {
+    if (!question) {
+      return ''
+    }
+    const parts = [liQuestionTypeLabel(question, this.labels)]
+    if (question.type === 'SINGLE' || question.type === 'MULTI') {
+      parts[0] = `${parts[0]} · ${question.graded ? this.labels.graded : this.labels.poll}`
+    }
+    parts.push(`${responded} ${this.labels.answered}`)
+    if (timerSec !== undefined) {
+      parts.push(timerSec ? this.labels.timerMeta.replace('{n}', String(timerSec)) : this.labels.noTimeLimit)
+    }
+    return parts.filter(Boolean).join(' · ')
+  }
+
+  /** open-ended answers as cards: text, name, "00:12 ago" */
+  private textItems(answers: LiTextAnswer[]): LiTextAnswerItem[] {
+    const now = this.clock.now()
+    return answers.map(answer => ({
+      text: answer.text,
+      name: answer.name || null,
+      at: this.elapsedAgo(answer.answeredAt, now) || null,
+    }))
+  }
+
+  /** "00:12 ago"; '' without a time */
+  private elapsedAgo(time: number | string | null | undefined, now: number): string {
+    const at = liToMillis(time)
+    return at === null ? '' : this.labels.elapsedAgo.replace('{t}', liFormatElapsed(now - at))
   }
 
   private startSession(): void {

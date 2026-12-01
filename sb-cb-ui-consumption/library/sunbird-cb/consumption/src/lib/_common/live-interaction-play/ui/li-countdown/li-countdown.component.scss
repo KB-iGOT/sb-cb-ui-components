@@ -1,0 +1,56 @@
+@use '../../styles/li-play-tokens' as *;
+
+:host {
+  display: inline-flex;
+}
+
+.li-countdown {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: li('radius-pill');
+  font-family: li('font-body');
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: li('live');
+  background: li('live-bg');
+  @include li-transition(color, background-color);
+}
+
+.li-countdown-icon {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  line-height: 16px;
+}
+
+.li-countdown--ending-soon {
+  animation: li-countdown-pulse 1s ease-in-out infinite;
+  @include li-reduced-motion;
+}
+
+.li-countdown--closed,
+.li-countdown--no-limit {
+  color: li('countdown-closed');
+  background: li('countdown-closed-bg');
+}
+
+.li-countdown-soon {
+  font-weight: 600;
+}
+
+@keyframes li-countdown-pulse {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  50% {
+    transform: scale(1.08);
+  }
+}

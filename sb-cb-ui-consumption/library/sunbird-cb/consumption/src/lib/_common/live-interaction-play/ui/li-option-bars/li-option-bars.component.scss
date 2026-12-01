@@ -1,0 +1,137 @@
+@use '../../styles/li-play-tokens' as *;
+
+:host {
+  display: block;
+}
+
+.li-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: li('font-body');
+  color: li('text');
+
+  // R10: the options scroll, the question stays
+  &.li-bars--scroll {
+    max-height: 420px;
+    padding-right: 4px;
+    overflow-y: auto;
+  }
+}
+
+.li-bar-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.li-bar-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.li-bar-text {
+  @include li-rich-text(120px);
+}
+
+.li-bar-check {
+  font-weight: 700;
+  color: li('correct');
+}
+
+.li-bar-value {
+  flex: 0 0 auto;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.li-bar-track {
+  position: relative;
+  height: 14px;
+  overflow: hidden;
+  border-radius: li('radius-pill');
+  background: li('bar-track');
+}
+
+.li-bar-fill {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  min-width: 0;
+  border-radius: li('radius-pill');
+  background: li('bar-other');
+  transition: width li('motion-slow') ease-out, background-color li('motion-fast') ease-out;
+  @include li-reduced-motion;
+}
+
+.li-bar--leader .li-bar-fill {
+  background: li('bar-leader');
+}
+
+.li-bar--correct .li-bar-fill {
+  background: li('correct');
+  transition-duration: li('motion-slow'), li('motion-medium');
+}
+
+.li-bar--muted .li-bar-fill {
+  background: li('muted-bar');
+  transition-duration: li('motion-slow'), li('motion-medium');
+}
+
+.li-bar--mine .li-bar-label {
+  font-weight: 700;
+}
+
+// Reports: taller bars, purple gradient, green for the correct one, % inside the bar's end
+.li-bars--report {
+  .li-bar-track {
+    height: 22px;
+  }
+
+  .li-bar--report .li-bar-fill {
+    background: linear-gradient(90deg, li('report'), li('report-end'));
+  }
+
+  .li-bar--correct .li-bar-fill {
+    background: linear-gradient(90deg, li('correct-start'), li('correct-end'));
+  }
+
+  .li-bar--correct .li-bar-label {
+    color: li('correct');
+  }
+}
+
+.li-bar-fill-percent {
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+
+  &.li-bar-fill-percent--out {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    color: li('text-muted');
+  }
+}
+
+.li-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}

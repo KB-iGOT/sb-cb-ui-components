@@ -1,0 +1,13 @@
+<ul *ngIf="cards.length; else empty" class="li-answers" [style.grid-template-columns]="'repeat(' + columnCount + ', minmax(0, 1fr))'">
+  <li *ngFor="let card of cards; trackBy: trackByKey" class="li-answer">
+    <p class="li-answer-text">{{ card.text }}</p>
+    <p *ngIf="who(card) || card.at" class="li-answer-meta">
+      <span *ngIf="who(card) as name" class="li-answer-name">{{ name }}</span>
+      <span *ngIf="who(card) && card.at" aria-hidden="true"> · </span>
+      <span *ngIf="card.at" class="li-answer-time">{{ card.at }}</span>
+    </p>
+  </li>
+</ul>
+<ng-template #empty>
+  <p *ngIf="emptyLabel" class="li-answers-empty">{{ emptyLabel }}</p>
+</ng-template>
