@@ -815,6 +815,8 @@ describe('AccessControlComponent', () => {
       expect(component.spvUnauditedCount).toBe(320);
       expect(component.spvConsumedCount).toBe(21496);
       expect(component.spvUnallocatedCount).toBe(40000 - 600 - 320);
+      expect(component.spvUnauditedPercent).toBe('0.8');
+      expect(component.spvUnallocatedPercent).toBe('97.7');
       expect(component.spvOverAllocatedCount).toBe(0);
       // a group takes what the groups before it and the unaudited licences leave
       expect(component.spvMaxLicencesOf(component.userGroup.at(1))).toBe(40000 - 320 - 400);
