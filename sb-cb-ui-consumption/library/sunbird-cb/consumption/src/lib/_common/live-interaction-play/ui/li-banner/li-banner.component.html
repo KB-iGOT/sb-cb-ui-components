@@ -1,0 +1,7 @@
+<div class="li-banner" [ngClass]="'li-banner--' + tone" [attr.role]="role">
+  <mat-icon class="li-banner-icon" aria-hidden="true">{{ icon }}</mat-icon>
+  <span class="li-banner-text">{{ text }}<ng-content></ng-content></span>
+  <button *ngIf="actionLabel" type="button" class="li-btn" [disabled]="actionDisabled" (click)="action.emit()">
+    {{ actionLabel }}
+  </button>
+</div>

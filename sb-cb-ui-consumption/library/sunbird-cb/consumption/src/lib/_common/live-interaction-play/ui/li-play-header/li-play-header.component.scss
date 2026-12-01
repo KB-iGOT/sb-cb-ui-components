@@ -1,0 +1,82 @@
+@use '../../../live-interaction/li-controls' as *;
+@use '../../styles/li-play-tokens' as *;
+
+:host {
+  display: block;
+}
+
+.li-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  font-family: li('font-body');
+  color: li('text');
+}
+
+.li-header-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.li-header-back {
+  margin-top: 2px;
+}
+
+.li-header-text {
+  min-width: 0;
+}
+
+.li-header-title {
+  margin: 0;
+  overflow: hidden;
+  font-family: li('font-heading');
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 32px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.li-header-meta {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: li('text-muted');
+}
+
+.li-view-switch {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid li('border');
+  border-radius: li('radius-pill');
+  background: li('surface');
+}
+
+.li-view-option {
+  height: 30px;
+  margin: 0;
+  padding: 0 16px;
+  border: 0;
+  border-radius: li('radius-pill');
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: li('text-muted');
+  cursor: pointer;
+  @include li-transition(color, background-color);
+
+  &.active {
+    background: li('primary');
+    color: #ffffff;
+    cursor: default;
+  }
+
+  &:hover:not(.active) {
+    background: li('primary-soft');
+  }
+}

@@ -1,0 +1,518 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing'
+import { MatDialog } from '@angular/material/dialog'
+import { MatSnackBar } from '@angular/material/snack-bar'
+import { NoopAnimationsModule } from '@angular/platform-browser/animations'
+import { of, throwError } from 'rxjs'
+import { LiveInteractionPlayModule } from '../../live-interaction-play.module'
+import { LiContext, LiOpenStage } from '../../models/li-play.model'
+import { FakeRtsConnection, FakeRtsOptions } from '../../services/fake-rts-connection'
+import {
+  LIVE_INTERACTION_PLAY_CONFIG,
+  LI_PLAY_HOST,
+  LI_RTS_CONNECTION_FACTORY,
+  LiPlayHost,
+  LiRtsConnectionDeps,
+} from '../../tokens/li-play.tokens'
+import { LiCoordinatorComponent } from './li-coordinator.component'
+
+const context: LiContext = { programId: 'do_program', batchId: 'batch-1', sessionId: 'session-1', groupId: 'group-1' }
+
+class MockBroadcastChannel {
+  static instances: MockBroadcastChannel[] = []
+  onmessage: any = null
+  readonly posted: any[] = []
+
+  constructor(readonly name: string) {
+    MockBroadcastChannel.instances.push(this)
+  }
+
+  postMessage(message: any): void {
+    this.posted.push(message)
+  }
+
+  close(): void { }
+}
+
+describe('LiCoordinatorComponent with FakeRtsConnection', () => {
+  const originalChannel = (globalThis as any).BroadcastChannel
+  let fixture: ComponentFixture<LiCoordinatorComponent>
+  let component: LiCoordinatorComponent
+  let element: HTMLElement
+  let fake: FakeRtsConnection
+  let host: LiPlayHost
+  let dialogAnswer: boolean
+  let dialog: { open: jest.Mock }
+  let snackBar: { open: jest.Mock }
+
+  function setup(options: FakeRtsOptions = {}, hostOverrides: Partial<LiPlayHost> = {}, extraProviders: any[] = []): void {
+    fake = new FakeRtsConnection(options)
+    host = {
+      getQuestionGroup: jest.fn(() => of({
+        groupId: 'group-1', title: 'Design Understanding', questionCount: 14, createdOn: '2024-11-09T10:00:00Z',
+      })),
+      getRtsCode: jest.fn(() => of('ABC123')),
+      join: jest.fn(() => of({ pass: 'p', role: 'COORDINATOR' as const })),
+      getQrImageUrl: jest.fn(() => of('https://example.test/qr/ABC123.png')),
+      ...hostOverrides,
+    }
+    dialogAnswer = true
+    dialog = { open: jest.fn(() => ({ afterClosed: () => of(dialogAnswer) })) }
+    snackBar = { open: jest.fn() }
+    TestBed.configureTestingModule({
+      imports: [LiveInteractionPlayModule, NoopAnimationsModule],
+      providers: [
+        { provide: LI_PLAY_HOST, useValue: host },
+        { provide: LI_RTS_CONNECTION_FACTORY, useValue: () => fake },
+        ...extraProviders,
+      ],
+    })
+    TestBed.overrideProvider(MatDialog, { useValue: dialog })
+    TestBed.overrideProvider(MatSnackBar, { useValue: snackBar })
+    fixture = TestBed.createComponent(LiCoordinatorComponent)
+    component = fixture.componentInstance
+    fixture.componentRef.setInput('context', context)
+    fixture.detectChanges()
+    element = fixture.nativeElement
+  }
+
+  function render(): void {
+    fixture.detectChanges()
+  }
+
+  function text(selector: string): string {
+    const found = element.querySelector(selector)
+    return found ? (found.textContent || '').replace(/\s+/g, ' ').trim() : ''
+  }
+
+  function all(selector: string): HTMLElement[] {
+    return Array.from(element.querySelectorAll(selector)) as HTMLElement[]
+  }
+
+  function launchButton(): HTMLButtonElement | null {
+    return element.querySelector('.li-qr-cta')
+  }
+
+  function rowIds(): string[] {
+    return all('.li-lobby-row').map(row => row.getAttribute('data-user-id') || '')
+  }
+
+  async function launch(): Promise<void> {
+    launchButton()!.click()
+    await fixture.whenStable()
+    render()
+  }
+
+  beforeEach(() => {
+    MockBroadcastChannel.instances = []
+    ;(globalThis as any).BroadcastChannel = MockBroadcastChannel
+  })
+
+  afterEach(() => {
+    if (fixture) {
+      fixture.destroy()
+    }
+    ;(globalThis as any).BroadcastChannel = originalChannel
+  })
+
+  it('shows the form title, "N Questions · Created On <date>", the view switch, and View Lobby active', () => {
+    setup()
+    expect(host.getQuestionGroup).toHaveBeenCalledWith('do_program', 'group-1')
+    expect(text('.li-header-title')).toBe('Design Understanding')
+    expect(text('.li-header-meta')).toBe('14 Questions · Created On Nov 09, 2024')
+    expect(all('.li-view-option').map(button => button.textContent!.trim())).toEqual(['Coordinator', 'Stage View'])
+    const tabs = all('.li-tab')
+    expect(tabs.map(tab => tab.textContent!.trim())).toEqual(['View Lobby', 'Question Deck', 'Reports'])
+    expect(tabs[0].classList).toContain('active')
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('joins with the rts code and connects on init', () => {
+    setup()
+    expect(host.getRtsCode).toHaveBeenCalledWith(context)
+    expect(fake.rtsCode).toBe('ABC123')
+    expect(fake.passCount).toBe(1)
+    expect(component.store.connection()).toBe('open')
+  })
+
+  it('opens the lobby blurred with Launch, nobody joined and the empty-list text', () => {
+    setup()
+    expect(element.querySelector('.li-qr-card--blurred')).toBeTruthy()
+    expect(element.querySelector('.li-qr-image')!.getAttribute('src')).toBe('https://example.test/qr/ABC123.png')
+    expect(launchButton()!.textContent!.trim()).toBe('Launch Live Interaction')
+    expect(launchButton()!.disabled).toBe(false)
+    expect(text('.li-lobby-heading')).toContain('Number of Users Joined: 0')
+    expect(text('.li-lobby-empty')).toBe('No one has joined yet')
+    expect(element.querySelector('.li-qr-code')).toBeNull()
+    expect(text('.li-run-status')).toBe('Not started')
+  })
+
+  it('launches after confirming: START_SESSION, then the QR turns sharp with the join code', async () => {
+    setup()
+    await launch()
+    expect(dialog.open).toHaveBeenCalledTimes(1)
+    expect(fake.sent.map(item => item.event)).toEqual(['START_SESSION'])
+    expect(element.querySelector('.li-qr-card--blurred')).toBeNull()
+    expect(launchButton()).toBeNull()
+    expect(text('.li-qr-code-value')).toBe('ABC123')
+    expect(text('.li-run-status')).toBe('Live')
+  })
+
+  it('does not launch when the confirmation is cancelled', async () => {
+    setup()
+    dialogAnswer = false
+    await launch()
+    expect(fake.sent).toEqual([])
+    expect(element.querySelector('.li-qr-card--blurred')).toBeTruthy()
+  })
+
+  it('spins until START_SESSION_RESULT arrives', async () => {
+    setup({ holdRequests: true })
+    launchButton()!.click()
+    render()
+    expect(component.launching()).toBe(true)
+    expect(launchButton()!.disabled).toBe(true)
+    expect(launchButton()!.querySelector('.li-qr-spinner')).toBeTruthy()
+    expect(launchButton()!.textContent!.trim()).toBe('Launching…')
+    fake.releaseRequests()
+    await Promise.resolve()
+    render()
+    expect(component.launching()).toBe(false)
+    expect(element.querySelector('.li-qr-card--blurred')).toBeNull()
+  })
+
+  it('toasts and enables Launch again when START_SESSION fails', async () => {
+    setup({ failWith: { START_SESSION: 'FORBIDDEN' } })
+    await launch()
+    expect(snackBar.open).toHaveBeenCalledWith('Could not launch the Live Interaction. Please try again.', undefined, { duration: 4000 })
+    expect(launchButton()!.disabled).toBe(false)
+    expect(element.querySelector('.li-qr-card--blurred')).toBeTruthy()
+  })
+
+  it('toasts on a request timeout and enables Launch again', async () => {
+    jest.useFakeTimers()
+    try {
+      setup({ holdRequests: true, requestTimeoutMs: 10000 })
+      launchButton()!.click()
+      render()
+      expect(launchButton()!.disabled).toBe(true)
+      jest.advanceTimersByTime(10000)
+      await Promise.resolve()
+      await Promise.resolve()
+      render()
+      expect(snackBar.open).toHaveBeenCalledWith('The live service did not respond. Please try again.', undefined, { duration: 4000 })
+      expect(launchButton()!.disabled).toBe(false)
+    } finally {
+      fixture.destroy()
+      jest.useRealTimers()
+    }
+  })
+
+  it('adds joiners at the top and keeps a leaver with a grey Left chip; the count shows who is connected', async () => {
+    setup()
+    await launch()
+    fake.addParticipant({ userId: 'u1', name: 'Anita Sharma' })
+    fake.addParticipant({ userId: 'u2', name: 'Rahul Verma' })
+    render()
+    expect(rowIds()).toEqual(['u2', 'u1'])
+    expect(text('.li-lobby-count')).toBe('2')
+    expect(element.querySelector('.li-lobby-empty')).toBeNull()
+    expect(text('.li-lobby-row .li-person-time')).toBe('just now')
+
+    fake.removeParticipant('u1')
+    render()
+    expect(text('.li-lobby-count')).toBe('1')
+    expect(rowIds()).toEqual(['u2', 'u1'])
+    const leaver = element.querySelector('[data-user-id="u1"]') as HTMLElement
+    expect(leaver.querySelector('.li-pill--left')!.textContent!.trim()).toBe('Left')
+    expect(leaver.querySelector('.li-person--muted')).toBeTruthy()
+    const stayer = element.querySelector('[data-user-id="u2"]') as HTMLElement
+    expect(stayer.querySelector('.li-pill--joined')!.textContent!.trim()).toBe('Joined')
+  })
+
+  it('ignores a leave for someone not listed', async () => {
+    setup()
+    await launch()
+    fake.addParticipant({ userId: 'u1', name: 'Anita Sharma' })
+    fake.emit({ event: 'PARTICIPANT_LEFT', data: { userId: 'ghost', connected: 1 } })
+    render()
+    expect(rowIds()).toEqual(['u1'])
+    expect(element.querySelector('.li-pill--left')).toBeNull()
+  })
+
+  it('shows the name and chip but no time for a participant without joinedAt', () => {
+    setup({ status: 'LIVE' })
+    fake.emit({ event: 'PARTICIPANT_JOINED', data: { userId: 'u9', name: 'Priya Nair', connected: 1 } })
+    render()
+    const row = element.querySelector('[data-user-id="u9"]') as HTMLElement
+    expect(row.querySelector('.li-person-name')!.textContent!.trim()).toBe('Priya Nair')
+    expect(row.querySelector('.li-pill--joined')).toBeTruthy()
+    expect(row.querySelector('.li-person-time')).toBeNull()
+  })
+
+  it('shows Reconnecting… on a drop, then rebuilds the list from the new SESSION_STATE with a new pass', () => {
+    jest.useFakeTimers()
+    try {
+      setup({ latencyMs: 5 })
+      jest.advanceTimersByTime(5)
+      render()
+      expect(component.store.connection()).toBe('open')
+
+      fake.simulateClose(1006)
+      render()
+      expect(text('sb-uic-li-banner')).toContain('Reconnecting…')
+      expect(element.querySelector('.li-banner--warn')).toBeTruthy()
+
+      // while away, the room changed
+      fake.participants = [{ userId: 'u5', name: 'Kavya Iyer', connected: true }]
+      jest.advanceTimersByTime(10)
+      render()
+      expect(fake.passCount).toBe(2)
+      expect(element.querySelector('sb-uic-li-banner')).toBeNull()
+      expect(rowIds()).toEqual(['u5'])
+      expect(text('.li-lobby-count')).toBe('1')
+    } finally {
+      fixture.destroy()
+      jest.useRealTimers()
+    }
+  })
+
+  it('says Connecting… while the first connect is in progress', () => {
+    jest.useFakeTimers()
+    try {
+      setup({ latencyMs: 5 })
+      expect(element.querySelector('.li-banner--info')).toBeTruthy()
+      expect(text('.li-banner-text')).toBe('Connecting…')
+      expect(launchButton()!.disabled).toBe(true)
+      jest.advanceTimersByTime(5)
+      render()
+      expect(element.querySelector('sb-uic-li-banner')).toBeNull()
+      expect(launchButton()!.disabled).toBe(false)
+    } finally {
+      fixture.destroy()
+      jest.useRealTimers()
+    }
+  })
+
+  it('refreshes "N min ago" on the server clock', () => {
+    jest.useFakeTimers()
+    try {
+      setup({ status: 'LIVE' })
+      fake.addParticipant({ userId: 'u1', name: 'Anita Sharma' })
+      render()
+      expect(text('[data-user-id="u1"] .li-person-time')).toBe('just now')
+      jest.advanceTimersByTime(60000)
+      render()
+      expect(text('[data-user-id="u1"] .li-person-time')).toBe('1 min ago')
+
+      // the server is 10 minutes ahead of this device: a join stamped with the device's time is 10 min old
+      const serverNow = Date.now() + 10 * 60000
+      fake.emit({ event: 'PARTICIPANT_JOINED', ts: serverNow, data: { userId: 'u2', name: 'Rahul Verma', joinedAt: Date.now(), connected: 2 } })
+      render()
+      expect(text('[data-user-id="u2"] .li-person-time')).toBe('10 min ago')
+      fake.emit({ event: 'PARTICIPANT_JOINED', ts: serverNow, data: { userId: 'u3', name: 'Priya Nair', joinedAt: serverNow, connected: 3 } })
+      render()
+      expect(text('[data-user-id="u3"] .li-person-time')).toBe('just now')
+    } finally {
+      fixture.destroy()
+      jest.useRealTimers()
+    }
+  })
+
+  it('uses LIVE_INTERACTION_PLAY_CONFIG for labels and hands it to the connection factory', () => {
+    const deps: LiRtsConnectionDeps[] = []
+    setup({}, {}, [
+      { provide: LIVE_INTERACTION_PLAY_CONFIG, useValue: { socketUrl: 'wss://rts.test/rts/ws', labels: { launch: 'Start the poll' } } },
+      { provide: LI_RTS_CONNECTION_FACTORY, useValue: (given: LiRtsConnectionDeps) => { deps.push(given); return fake } },
+    ])
+    expect(launchButton()!.textContent!.trim()).toBe('Start the poll')
+    expect(deps.length).toBe(1)
+    expect(deps[0].config.socketUrl).toBe('wss://rts.test/rts/ws')
+    expect(deps[0].config.labels.launch).toBe('Start the poll')
+    expect(deps[0].host).toBe(host)
+  })
+
+  it('leaves the old room and starts again when the context changes', async () => {
+    let codes = 0
+    setup({}, { getRtsCode: jest.fn(() => of(++codes === 1 ? 'ABC123' : 'XYZ789')) })
+    await launch()
+    fake.addParticipant({ userId: 'u1', name: 'Anita Sharma' })
+    render()
+    expect(rowIds()).toEqual(['u1'])
+
+    // the same room in a new object changes nothing
+    fixture.componentRef.setInput('context', { ...context })
+    render()
+    expect(fake.passCount).toBe(1)
+
+    // the new room has nobody in it and has not started
+    fake.participants = []
+    fake.status = 'WAITING'
+    fixture.componentRef.setInput('context', { ...context, sessionId: 'session-2' })
+    render()
+    expect(fake.sent.map(item => item.event)).toEqual(['START_SESSION', 'LEAVE'])
+    expect(host.getRtsCode).toHaveBeenLastCalledWith({ ...context, sessionId: 'session-2' })
+    expect(host.getQuestionGroup).toHaveBeenCalledTimes(2)
+    expect(host.getQrImageUrl).toHaveBeenLastCalledWith('XYZ789')
+    expect(fake.rtsCode).toBe('XYZ789')
+    expect(fake.passCount).toBe(2)
+    expect(component.rtsCode()).toBe('XYZ789')
+    expect(MockBroadcastChannel.instances.map(channel => channel.name)).toEqual(['li-ABC123', 'li-XYZ789'])
+    expect(rowIds()).toEqual([])
+    expect(text('.li-lobby-count')).toBe('0')
+    expect(element.querySelector('.li-qr-card--blurred')).toBeTruthy()
+    expect(launchButton()!.disabled).toBe(false)
+  })
+
+  it('shows "Can\'t reach live service" with Retry after the last failed attempt, disables Launch, and retries', () => {
+    setup()
+    fake.simulateUnreachable()
+    render()
+    expect(text('.li-banner-text')).toBe('Can\'t reach live service')
+    expect(launchButton()!.disabled).toBe(true)
+    ;(element.querySelector('sb-uic-li-banner button') as HTMLButtonElement).click()
+    render()
+    expect(fake.passCount).toBe(2)
+    expect(element.querySelector('sb-uic-li-banner')).toBeNull()
+    expect(launchButton()!.disabled).toBe(false)
+  })
+
+  it('shows "Can\'t reach live service" when the join code cannot be read, and Retry asks again', () => {
+    let calls = 0
+    setup({}, { getRtsCode: jest.fn(() => (++calls === 1 ? throwError(() => new Error('404')) : of('ABC123'))) })
+    expect(text('.li-banner-text')).toBe('Can\'t reach live service')
+    expect(fake.passCount).toBe(0)
+    ;(element.querySelector('sb-uic-li-banner button') as HTMLButtonElement).click()
+    render()
+    expect(fake.passCount).toBe(1)
+    expect(element.querySelector('sb-uic-li-banner')).toBeNull()
+  })
+
+  it('shows the session is full on close 4429', () => {
+    setup()
+    fake.simulateClose(4429)
+    render()
+    expect(text('.li-banner-text')).toBe('This session is full')
+    expect(element.querySelector('sb-uic-li-banner button')).toBeNull()
+  })
+
+  it('blurs the QR and says Session ended on SESSION_ENDED, with no reconnect; View report opens Reports', async () => {
+    setup()
+    await launch()
+    const tabs: string[] = []
+    component.tabChange.subscribe((tab: string) => tabs.push(tab))
+    fake.emit({ event: 'SESSION_ENDED', data: { reason: 'COORDINATOR_ENDED' } })
+    fake.simulateClose(1000)
+    render()
+    expect(element.querySelector('.li-qr-card--blurred')).toBeTruthy()
+    expect(text('.li-qr-message')).toBe('Session ended')
+    expect(launchButton()).toBeNull()
+    expect(element.querySelector('sb-uic-li-banner')).toBeNull()
+    expect(fake.passCount).toBe(1)
+    expect(text('.li-run-status')).toBe('Ended')
+
+    ;(element.querySelector('.li-qr-overlay--message button') as HTMLButtonElement).click()
+    render()
+    expect(tabs).toEqual(['reports'])
+    expect(text('.li-coming-soon')).toContain('Coming soon')
+  })
+
+  it('emits openStage and posts SHOW_QR on BroadcastChannel("li-<rtsCode>") for Display QR in Stage View', () => {
+    setup()
+    const opened: LiOpenStage[] = []
+    component.openStage.subscribe((event: LiOpenStage) => opened.push(event))
+    ;(element.querySelector('.li-qr-stage-btn') as HTMLButtonElement).click()
+    expect(opened).toEqual([{ rtsCode: 'ABC123', reason: 'qr' }])
+    expect(MockBroadcastChannel.instances.map(channel => channel.name)).toEqual(['li-ABC123'])
+    expect(MockBroadcastChannel.instances[0].posted).toEqual([{ type: 'SHOW_QR', rtsCode: 'ABC123' }])
+  })
+
+  it('only emits openStage without BroadcastChannel', () => {
+    delete (globalThis as any).BroadcastChannel
+    setup()
+    const opened: LiOpenStage[] = []
+    component.openStage.subscribe((event: LiOpenStage) => opened.push(event))
+    expect(() => (element.querySelector('.li-qr-stage-btn') as HTMLButtonElement).click()).not.toThrow()
+    expect(opened).toEqual([{ rtsCode: 'ABC123', reason: 'qr' }])
+  })
+
+  it('emits openStage from the Stage View switch', () => {
+    setup()
+    const opened: LiOpenStage[] = []
+    component.openStage.subscribe((event: LiOpenStage) => opened.push(event))
+    all('.li-view-option')[1].click()
+    expect(opened).toEqual([{ rtsCode: 'ABC123', reason: 'switch' }])
+  })
+
+  it('shows Coming soon on Question Deck and Reports, and emits tabChange', () => {
+    setup()
+    const tabs: string[] = []
+    component.tabChange.subscribe((tab: string) => tabs.push(tab))
+    all('.li-tab')[1].click()
+    render()
+    expect(text('.li-coming-soon')).toContain('Coming soon')
+    expect(element.querySelector('.li-lobby')).toBeNull()
+    all('.li-tab')[2].click()
+    render()
+    expect(text('.li-coming-soon')).toContain('Coming soon')
+    expect(tabs).toEqual(['deck', 'reports'])
+  })
+
+  it('opens the tab from its input', () => {
+    setup()
+    fixture.componentRef.setInput('tab', 'deck')
+    render()
+    expect(all('.li-tab')[1].classList).toContain('active')
+    expect(element.querySelector('.li-lobby')).toBeNull()
+  })
+
+  it('opens the lobby for an unknown tab', () => {
+    setup()
+    fixture.componentRef.setInput('tab', 'foo')
+    render()
+    expect(all('.li-tab')[0].classList).toContain('active')
+    expect(element.querySelector('.li-lobby')).toBeTruthy()
+  })
+
+  it('goes back at once before launch, and after confirming while live', async () => {
+    setup()
+    const back = jest.fn()
+    component.back.subscribe(back)
+    ;(element.querySelector('.li-header-back') as HTMLButtonElement).click()
+    expect(back).toHaveBeenCalledTimes(1)
+    expect(dialog.open).not.toHaveBeenCalled()
+
+    await launch()
+    dialogAnswer = false
+    ;(element.querySelector('.li-header-back') as HTMLButtonElement).click()
+    expect(back).toHaveBeenCalledTimes(1)
+    dialogAnswer = true
+    ;(element.querySelector('.li-header-back') as HTMLButtonElement).click()
+    expect(back).toHaveBeenCalledTimes(2)
+  })
+
+  it('confirms Back while START_SESSION is in flight', () => {
+    setup({ holdRequests: true })
+    const back = jest.fn()
+    component.back.subscribe(back)
+    launchButton()!.click()
+    render()
+    expect(component.launching()).toBe(true)
+    dialogAnswer = false
+    ;(element.querySelector('.li-header-back') as HTMLButtonElement).click()
+    expect(dialog.open).toHaveBeenCalledTimes(2)
+    expect(back).not.toHaveBeenCalled()
+  })
+
+  it('toasts an ERROR event from the server', () => {
+    setup()
+    fake.emit({ event: 'ERROR', data: { code: 'TRY_AGAIN', message: 'Please try again' } })
+    expect(snackBar.open).toHaveBeenCalledWith('Please try again', undefined, { duration: 4000 })
+  })
+
+  it('sends LEAVE and closes the connection on destroy', () => {
+    setup()
+    fixture.destroy()
+    expect(fake.sent.map(item => item.event)).toEqual(['LEAVE'])
+    expect(fake.state).toBe('closed')
+  })
+})

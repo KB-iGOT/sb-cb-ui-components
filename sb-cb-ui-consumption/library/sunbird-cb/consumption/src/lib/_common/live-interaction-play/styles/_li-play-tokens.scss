@@ -1,0 +1,144 @@
+// Live Interaction play: colours, sizes and motion (screens spec §3.5).
+// Every value is read through a --li-* custom property with the Figma value as fallback, so a host can override
+// any of them on the container or any ancestor, e.g. `sb-uic-li-coordinator { --li-primary: #123456; }`.
+@use 'sass:map';
+
+$li-play-tokens: (
+  // brand
+  'primary': #1b4ca1,
+  'primary-hover': #163f86,
+  'primary-soft': #e8eef8,
+  'qr-panel': #1b4ca1,
+  // bars (Question Deck, later)
+  'bar-other': #7fa8f8,
+  'bar-track': #e1e1e1,
+  'correct': #1e8a2e,
+  'muted-bar': #b8b8b8,
+  'report': #7b61ff,
+  // pills: text on background
+  'live': #d93025,
+  'live-bg': #fdecea,
+  'showing': #f29100,
+  'showing-bg': #fff4e5,
+  'completed': #1e8a2e,
+  'completed-bg': #e8f5e9,
+  'joined': #1e8a2e,
+  'joined-bg': #e8f5e9,
+  'left': #6b6b6b,
+  'left-bg': #ededed,
+  'paused': #b26a00,
+  'paused-bg': #fff4e5,
+  'ended': #4d4d4d,
+  'ended-bg': #ededed,
+  // banners
+  'info': #1b4ca1,
+  'info-bg': #e8eef8,
+  'warn': #8a5300,
+  'warn-bg': #fff4e5,
+  'error': #b3261e,
+  'error-bg': #fdecea,
+  // surfaces and text
+  'surface': #ffffff,
+  'page-bg': #f5f7fa,
+  'border': #e0e4ea,
+  'text': #1f1f1f,
+  'text-muted': rgba(0, 0, 0, 0.6),
+  'avatar-bg': #dfe7f5,
+  // sizes
+  'radius': 12px,
+  'radius-pill': 999px,
+  'avatar-size': 36px,
+  'qr-size': 240px,
+  'gap': 16px,
+  // type
+  'font-heading': (Montserrat, Lato, 'Noto Sans Devanagari', sans-serif),
+  'font-body': (Lato, 'Noto Sans Devanagari', sans-serif),
+  // motion
+  'motion-fast': 200ms,
+  'motion-medium': 300ms,
+  'motion-slow': 400ms,
+);
+
+/// var(--li-<name>, <Figma value>)
+@function li($name) {
+  @if not map.has-key($li-play-tokens, $name) {
+    @error 'Unknown Live Interaction token: #{$name}';
+  }
+  @return var(--li-#{$name}, #{map.get($li-play-tokens, $name)});
+}
+
+/// Declares every token as a custom property, for a host that wants to see or set them all in one place
+@mixin li-play-token-vars {
+  @each $name, $value in $li-play-tokens {
+    --li-#{$name}: #{$value};
+  }
+}
+
+/// Motion is off for people who ask for less of it
+@mixin li-reduced-motion {
+  @media (prefers-reduced-motion: reduce) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/// A row that slides in from the top when it is added (new participant, respondent, text answer)
+@mixin li-slide-in($duration: li('motion-fast')) {
+  animation: li-slide-in $duration ease-out both;
+  @include li-reduced-motion;
+
+  @keyframes li-slide-in {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/// Fades content in (question change, panel swap)
+@mixin li-fade-in($duration: li('motion-fast')) {
+  animation: li-fade-in $duration ease-out both;
+  @include li-reduced-motion;
+
+  @keyframes li-fade-in {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/// A colour / filter / width change that eases
+@mixin li-transition($properties...) {
+  transition-property: $properties;
+  transition-duration: li('motion-medium');
+  transition-timing-function: ease-out;
+  @include li-reduced-motion;
+}
+
+/// A spinner ring; still (and the label carries the meaning) under reduced motion
+@mixin li-spinner($size: 16px, $width: 2px) {
+  box-sizing: border-box;
+  display: inline-block;
+  width: $size;
+  height: $size;
+  border: $width solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: li-spin 800ms linear infinite;
+  @include li-reduced-motion;
+
+  @keyframes li-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}

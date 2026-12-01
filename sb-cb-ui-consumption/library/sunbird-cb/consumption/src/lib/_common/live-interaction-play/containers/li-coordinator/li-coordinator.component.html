@@ -1,0 +1,55 @@
+<div class="li-coordinator">
+  <sb-uic-li-play-header class="li-coordinator-header" [title]="group()?.title || ''" [questionCount]="questionCount()"
+    [createdOn]="group()?.createdOn || null" view="coordinator" [labels]="labels" (back)="onBack()"
+    (viewChange)="onViewChange($event)">
+  </sb-uic-li-play-header>
+
+  <div class="li-tabs-row">
+    <nav class="li-tabs" role="tablist">
+      <button *ngFor="let item of tabs; trackBy: trackByTab" type="button" role="tab" class="li-tab"
+        [class.active]="activeTab() === item.key" [attr.aria-selected]="activeTab() === item.key"
+        (click)="selectTab(item.key)">
+        {{ item.label }}
+      </button>
+    </nav>
+    <sb-uic-li-status-pill *ngIf="statusPill() as pill" class="li-run-status" [kind]="pill.kind" [label]="pill.label">
+    </sb-uic-li-status-pill>
+  </div>
+
+  <sb-uic-li-banner *ngIf="banner() as notice" class="li-coordinator-banner" [tone]="notice.tone" [text]="notice.text"
+    [actionLabel]="notice.action" (action)="retry()">
+  </sb-uic-li-banner>
+
+  <ng-container [ngSwitch]="activeTab()">
+    <div *ngSwitchCase="'lobby'" class="li-lobby" role="tabpanel">
+      <sb-uic-li-qr-panel class="li-lobby-qr" [imageUrl]="qrUrl()" [qrAlt]="labels.qrAlt" [code]="rtsCode()"
+        [codeLabel]="labels.joinCode" [blurred]="qrBlurred()" [ctaLabel]="ended() ? null : labels.launch"
+        [ctaBusy]="launching()" [ctaBusyLabel]="labels.launching" [ctaDisabled]="!canLaunch()"
+        [message]="ended() ? labels.sessionEnded : null" [messageActionLabel]="labels.viewReport"
+        [stageLabel]="labels.displayQr" [stageDisabled]="!rtsCode()" (cta)="launch()" (stage)="displayQrInStage()"
+        (messageAction)="viewReport()">
+      </sb-uic-li-qr-panel>
+
+      <section class="li-lobby-people">
+        <h2 class="li-lobby-heading">
+          <mat-icon aria-hidden="true">group</mat-icon>
+          <span>{{ labels.usersJoined }}: <span class="li-lobby-count" aria-live="polite">{{ store.connected() }}</span></span>
+        </h2>
+        <p *ngIf="!rows().length" class="li-lobby-empty">{{ labels.noneJoined }}</p>
+        <ul *ngIf="rows().length" class="li-lobby-list">
+          <li *ngFor="let row of rows(); trackBy: trackByUser" class="li-lobby-row" [attr.data-user-id]="row.person.userId">
+            <sb-uic-li-person-row [name]="row.person.name" [subtitle]="row.person.designation || null"
+              [avatarUrl]="row.person.avatarUrl || null" [time]="row.time || null" [chip]="row.chip"
+              [chipLabel]="row.chipLabel" [muted]="!row.person.connected">
+            </sb-uic-li-person-row>
+          </li>
+        </ul>
+      </section>
+    </div>
+
+    <div *ngSwitchDefault class="li-coming-soon" role="tabpanel">
+      <mat-icon aria-hidden="true">hourglass_empty</mat-icon>
+      <span>{{ labels.comingSoon }}</span>
+    </div>
+  </ng-container>
+</div>
