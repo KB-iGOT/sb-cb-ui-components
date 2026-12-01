@@ -126,6 +126,23 @@ export interface LiPlayLabels {
   noQuestions: string
   showOptions: string
   hideOptions: string
+  // Stage View
+  /** the waiting screen, over the blurred QR */
+  stageWaitingToLaunch: string
+  /** the QR screen, before a question is shown */
+  stageWaitingToStart: string
+  /** "{n} joined" on the QR screen */
+  stageJoined: string
+  /** the end screen's heading */
+  stageThankYou: string
+  /** "{n} questions run" on the end screen */
+  stageQuestionsRun: string
+  /** "1 question run" */
+  stageQuestionRun: string
+  /** "{n} learners joined" on the end screen */
+  stageLearnersJoined: string
+  /** "1 learner joined" */
+  stageLearnerJoined: string
 }
 
 /**
@@ -287,6 +304,14 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   noQuestions: 'This form has no questions.',
   showOptions: 'Show options',
   hideOptions: 'Hide options',
+  stageWaitingToLaunch: 'Waiting for the coordinator to launch',
+  stageWaitingToStart: 'Waiting to start',
+  stageJoined: '{n} joined',
+  stageThankYou: 'Thank you for taking part',
+  stageQuestionsRun: '{n} questions run',
+  stageQuestionRun: '{n} question run',
+  stageLearnersJoined: '{n} learners joined',
+  stageLearnerJoined: '{n} learner joined',
 }
 
 /** Every feature off: the client follows the RTS doc as it stands */

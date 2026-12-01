@@ -31,6 +31,26 @@ export interface FakeRtsSimulateAnswers {
   random?: () => number
 }
 
+/**
+ * Demo tabs linked over a BroadcastChannel (one browser): the source is a full fake and posts every frame it emits;
+ * a follower simulates nothing, says hello on connect (the source answers with its SESSION_STATE) and then emits
+ * what it receives. The PC page makes the coordinator the source and the stage a follower.
+ */
+export interface FakeRtsMirror {
+  /** the BroadcastChannel name, e.g. 'li-demo-<rtsCode>' */
+  channel: string
+  role: 'source' | 'follower'
+}
+
+/** what the linked demo tabs post to each other */
+export type FakeRtsMirrorMessage = { kind: 'li-fake-hello' } | { kind: 'li-fake-frame', frame: RtsFrame }
+
+interface FakeMirrorChannel {
+  onmessage: ((event: { data: any }) => void) | null
+  postMessage(message: any): void
+  close(): void
+}
+
 export interface FakeRtsOptions {
   role?: LiRole
   roomId?: string
@@ -58,6 +78,8 @@ export interface FakeRtsOptions {
   simulateAnswers?: FakeRtsSimulateAnswers | boolean
   /** PUSH_QUESTION_RESULT carries only {pushId, endsAt}, as the RTS doc has it (no questionId / questionIndex) */
   bareReplies?: boolean
+  /** link demo tabs: a source posts its frames, a follower plays them (see FakeRtsMirror) */
+  mirror?: FakeRtsMirror
 }
 
 const DEMO_NAMES = [
@@ -124,7 +146,7 @@ function seededRandom(seed: number): () => number {
  * every connect counts a new pass and sends SESSION_STATE; START_SESSION, PUSH_QUESTION, STOP_ANSWERS,
  * RESUME_ANSWERS, SHOW_RESULTS, REVEAL_ANSWER and END_SESSION are answered, and HIDE_RESULTS / UPDATE_TIMER when
  * their feature is on; the timer closes answers; simulateAnswers plays the learners. emit() and simulateClose()
- * drive the rest. Swap it in with LI_RTS_CONNECTION_FACTORY.
+ * drive the rest. Swap it in with LI_RTS_CONNECTION_FACTORY. With mirror, demo tabs share one simulated room.
  */
 export class FakeRtsConnection implements RtsConnection {
   private readonly eventsSubject = new Subject<RtsFrame>()
@@ -159,6 +181,7 @@ export class FakeRtsConnection implements RtsConnection {
   private readonly random: () => number
   private readonly timers = new Set<any>()
   private readonly held = new Map<string, { resolve: (frame: RtsFrame) => void, reject: (error: RtsRequestError) => void }>()
+  private mirrorChannel: FakeMirrorChannel | null = null
 
   constructor(private readonly options: FakeRtsOptions = {}) {
     this.role = options.role || 'COORDINATOR'
@@ -182,6 +205,11 @@ export class FakeRtsConnection implements RtsConnection {
     return this.participants.filter(person => person.connected).length
   }
 
+  /** a mirror follower: it only plays what the source tab posts */
+  get isFollower(): boolean {
+    return !!this.options.mirror && this.options.mirror.role === 'follower'
+  }
+
   /** the live question's id, or null */
   get currentPushId(): string | null {
     return this.current ? this.current.pushId : null
@@ -189,6 +217,7 @@ export class FakeRtsConnection implements RtsConnection {
 
   connect(rtsCode: string): void {
     this.rtsCode = rtsCode
+    this.openMirror()
     this.open()
   }
 
@@ -202,6 +231,10 @@ export class FakeRtsConnection implements RtsConnection {
     }
     const requestId = this.nextRequestId()
     this.sent.push({ event, requestId, data: data === undefined ? {} : data })
+    if (this.isFollower) {
+      // a follower only plays the source's frames; it has nothing to answer with
+      return Promise.reject(new RtsRequestError('FORBIDDEN'))
+    }
     return new Promise<RtsFrame<T>>((resolve, reject) => {
       this.held.set(requestId, { resolve, reject })
       if (this.options.holdRequests) {
@@ -225,6 +258,7 @@ export class FakeRtsConnection implements RtsConnection {
 
   close(): void {
     this.stopTimers()
+    this.closeMirror()
     this.rejectHeld(RTS_ERROR_CLOSED)
     if (this.state !== 'idle') {
       this.stateSubject.next('closed')
@@ -233,7 +267,7 @@ export class FakeRtsConnection implements RtsConnection {
 
   /** send any server frame as it is (ts and roomId filled in) */
   emit(frame: RtsFrame): void {
-    this.eventsSubject.next({ roomId: this.roomId, ts: Date.now(), ...frame })
+    this.send({ roomId: this.roomId, ts: Date.now(), ...frame })
   }
 
   /** a learner joins: PARTICIPANT_JOINED with the new connected count */
@@ -405,10 +439,18 @@ export class FakeRtsConnection implements RtsConnection {
 
   private open(): void {
     this.stateSubject.next(this.passCount > 0 ? 'reconnecting' : 'connecting')
+    if (this.isFollower) {
+      this.deliver(() => {
+        this.passCount += 1
+        this.stateSubject.next('open')
+        this.postMirror({ kind: 'li-fake-hello' })
+      })
+      return
+    }
     this.deliver(() => {
       this.passCount += 1
       this.stateSubject.next('open')
-      this.eventsSubject.next(this.sessionState())
+      this.send(this.sessionState())
       this.startAutoJoin()
       this.startAnswering()
     })
@@ -451,7 +493,7 @@ export class FakeRtsConnection implements RtsConnection {
         event: `${event}_RESULT`, requestId, roomId: this.roomId, ts: Date.now(),
         status: 'ERROR', error: { code, message: code },
       }
-      this.eventsSubject.next(failed)
+      this.send(failed)
       if (pending) {
         pending.reject(new RtsRequestError(code, code, failed))
       }
@@ -536,7 +578,7 @@ export class FakeRtsConnection implements RtsConnection {
         break
     }
     const reply: RtsFrame = { event: `${event}_RESULT`, requestId, roomId: this.roomId, ts: Date.now(), status: 'OK', data: result }
-    this.eventsSubject.next(reply)
+    this.send(reply)
     if (pending) {
       pending.resolve(reply)
     }
@@ -628,7 +670,7 @@ export class FakeRtsConnection implements RtsConnection {
   /** simulateAnswers: the next connected learner who has not answered does, every everyMs, while answers are open */
   private startAnswering(): void {
     const simulate = this.options.simulateAnswers
-    if (!simulate || this.answerTimer || !this.current || !this.current.answersOpen || this.status !== 'LIVE') {
+    if (!simulate || this.isFollower || this.answerTimer || !this.current || !this.current.answersOpen || this.status !== 'LIVE') {
       return
     }
     const everyMs = simulate !== true && simulate.everyMs ? simulate.everyMs : 1500
@@ -695,7 +737,7 @@ export class FakeRtsConnection implements RtsConnection {
 
   private startAutoJoin(): void {
     const auto = this.options.autoJoin
-    if (!auto || this.autoJoinTimer || this.status !== 'LIVE') {
+    if (!auto || this.isFollower || this.autoJoinTimer || this.status !== 'LIVE') {
       return
     }
     const settings: FakeRtsAutoJoin = auto === true ? {} : auto
@@ -723,6 +765,81 @@ export class FakeRtsConnection implements RtsConnection {
     if (this.autoJoinTimer) {
       clearInterval(this.autoJoinTimer)
       this.autoJoinTimer = null
+    }
+  }
+
+  /** a frame to this connection's listeners; a mirror source also posts it to the follower tabs */
+  private send(frame: RtsFrame): void {
+    this.eventsSubject.next(frame)
+    if (this.options.mirror && !this.isFollower) {
+      this.postMirror({ kind: 'li-fake-frame', frame })
+    }
+  }
+
+  /** the mirror's BroadcastChannel; nothing without a mirror or without BroadcastChannel */
+  private openMirror(): void {
+    const mirror = this.options.mirror
+    if (!mirror || this.mirrorChannel) {
+      return
+    }
+    const Channel = typeof BroadcastChannel !== 'undefined' ? BroadcastChannel : null
+    if (!Channel || !mirror.channel) {
+      return
+    }
+    try {
+      const channel = new Channel(mirror.channel) as any as FakeMirrorChannel
+      channel.onmessage = event => this.onMirrorMessage(event && event.data)
+      this.mirrorChannel = channel
+    } catch {
+      this.mirrorChannel = null
+    }
+  }
+
+  private closeMirror(): void {
+    // the source tab is going: its followers pause, as a server does when the coordinator drops
+    if (this.mirrorChannel && !this.isFollower && this.passCount > 0) {
+      this.postMirror({ kind: 'li-fake-frame', frame: { event: 'COORDINATOR_AWAY', roomId: this.roomId, ts: Date.now(), data: {} } })
+    }
+    const channel = this.mirrorChannel
+    this.mirrorChannel = null
+    if (channel) {
+      channel.onmessage = null
+      try {
+        channel.close()
+      } catch {
+        // already closed
+      }
+    }
+  }
+
+  private postMirror(message: FakeRtsMirrorMessage): void {
+    if (this.mirrorChannel) {
+      try {
+        this.mirrorChannel.postMessage(message)
+      } catch {
+        // the other tab misses this one; a reconnect brings SESSION_STATE
+      }
+    }
+  }
+
+  /** source: a follower's hello gets the room as it is now; follower: the source's frames are played */
+  private onMirrorMessage(message: any): void {
+    if (!message || typeof message !== 'object') {
+      return
+    }
+    if (!this.isFollower) {
+      if (message.kind === 'li-fake-hello' && this.passCount > 0) {
+        this.postMirror({ kind: 'li-fake-frame', frame: this.sessionState() })
+      }
+      return
+    }
+    if (message.kind === 'li-fake-frame' && message.frame && typeof message.frame.event === 'string' && this.state === 'open') {
+      const frame: RtsFrame = message.frame
+      this.deliver(() => {
+        if (this.state === 'open') {
+          this.eventsSubject.next(frame)
+        }
+      })
     }
   }
 

@@ -4,6 +4,7 @@ import { MatDialogModule } from '@angular/material/dialog'
 import { MatIconModule } from '@angular/material/icon'
 import { MatSnackBarModule } from '@angular/material/snack-bar'
 import { LiCoordinatorComponent } from './containers/li-coordinator/li-coordinator.component'
+import { LiStageComponent } from './containers/li-stage/li-stage.component'
 import { LiCountUpDirective } from './directives/li-count-up.directive'
 import { LiBannerComponent } from './ui/li-banner/li-banner.component'
 import { LiConfirmDialogComponent } from './ui/li-confirm-dialog/li-confirm-dialog.component'
@@ -39,6 +40,7 @@ const LI_PLAY_PIECES = [
   LiLiveResultsCardComponent,
   LiQuestionListComponent,
   LiCoordinatorComponent,
+  LiStageComponent,
 ]
 
 /**

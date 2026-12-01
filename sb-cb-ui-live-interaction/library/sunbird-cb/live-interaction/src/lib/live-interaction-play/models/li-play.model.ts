@@ -222,6 +222,14 @@ export interface LiOpenStage {
   reason: 'switch' | 'qr'
 }
 
+/** What the stage emits for the host to focus (or open) the coordinator tab */
+export interface LiOpenCoordinator {
+  rtsCode: string | null
+}
+
+/** What the stage shows (screens spec §2.4) */
+export type LiStageScreen = 'waiting' | 'qr' | 'live' | 'end'
+
 /** A view-only command between the coordinator and stage tabs of one browser */
 export interface LiStageMessage {
   type: 'SHOW_QR' | 'SHOW_LIVE'

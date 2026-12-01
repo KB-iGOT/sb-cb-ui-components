@@ -29,15 +29,21 @@ import {
   LiPushSummary,
   LiQuestionGroupDetail,
   LiQuestionRunStatus,
-  LiTextAnswer,
-  LiTextAnswerItem,
   RtsFrame,
 } from '../../models/li-play.model'
-import { LiClock, liToMillis } from '../../services/li-clock'
+import { LiClock } from '../../services/li-clock'
+import {
+  LiLiveCardOptions,
+  liCardMeta,
+  liElapsedAgo,
+  liEmptyCardState,
+  liLiveCardState,
+  liLiveCardValues,
+  liTextAnswerItems,
+} from '../../services/li-live-card'
 import { LiStageChannel } from '../../services/li-stage-channel'
 import {
   liCorrectIds,
-  liFormatElapsed,
   liPlayQuestionFrom,
   liPlayQuestionFromPush,
   liPushQuestionBody,
@@ -63,7 +69,6 @@ import {
   LiConfirmDialogType,
 } from '../../ui/li-confirm-dialog/li-confirm-dialog.component'
 import { LiLiveResultsCardState } from '../../ui/li-live-results-card/li-live-results-card.component'
-import { liQuestionTypeLabel } from '../../ui/li-question-list/li-question-list.component'
 import { LiStatusPillKind } from '../../ui/li-status-pill/li-status-pill.component'
 
 export interface LiLobbyRow {
@@ -278,7 +283,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     } else if (this.cursorSummary()) {
       people = (this.cursorSummary() as LiPushSummary).respondents || []
     }
-    return people.map(person => ({ person, time: this.elapsedAgo(person.joinedAt, now) }))
+    return people.map(person => ({ person, time: liElapsedAgo(person.joinedAt, now, this.labels) }))
   })
 
   /** "{n} learners responded", without respondents (B8 off) */
@@ -296,57 +301,28 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   readonly card = computed<LiLiveResultsCardState>(() => {
     this.deckTick()
     const question = this.cursorQuestion()
-    const options = question ? question.options : []
-    const running = this.store.isRunning()
-    const joined = this.store.connected()
-    const base: LiLiveResultsCardState = {
-      question,
-      responded: 0,
-      status: null,
-      meta: '',
-      showCountdown: false,
-      endsAt: null,
-      clockOffset: this.clock.offsetMs,
-      closed: true,
+    const options: LiLiveCardOptions = {
+      labels: this.labels,
       endingSoonSec: this.config.endingSoonSec,
-      results: null,
-      revealed: false,
-      correctIds: question ? question.correctIds : [],
-      textItems: [],
+      clockOffset: this.clock.offsetMs,
+      now: this.clock.now(),
       showNames: true,
-      joined,
-      resultsClosed: false,
     }
-    let timerSec: number | null | undefined
     if (this.cursorIsLive()) {
-      const push = this.store.push()!
-      const open = this.store.answersOpen()
-      const correct = liCorrectIds(options, this.store.correct())
-      timerSec = push.timerSec
-      Object.assign(base, {
-        responded: this.store.responded(),
-        status: !running ? { kind: 'completed', label: this.labels.completed }
-          : open ? { kind: 'live', label: this.labels.live }
-            : { kind: 'ended', label: this.labels.answersClosed },
-        showCountdown: true,
-        endsAt: push.endsAt === undefined ? null : push.endsAt,
-        closed: !open,
-        results: this.store.results(),
-        revealed: this.store.revealed(),
-        correctIds: correct.length ? correct : base.correctIds,
-        textItems: this.textItems(this.store.textAnswers()),
-        resultsClosed: !open,
-      })
-    } else if (this.cursorSummary()) {
+      return liLiveCardState(question, liLiveCardValues(this.store), options)
+    }
+    const base = liEmptyCardState(question, this.store.connected(), options)
+    let timerSec: number | null | undefined
+    if (this.cursorSummary()) {
       const summary = this.cursorSummary()!
-      const correct = liCorrectIds(options, summary.correct || null)
+      const correct = liCorrectIds(question ? question.options : [], summary.correct || null)
       Object.assign(base, {
         responded: typeof summary.total === 'number' ? summary.total : 0,
         status: { kind: 'completed', label: this.labels.completed },
         results: summary.results || null,
         revealed: !!summary.revealed,
         correctIds: correct.length ? correct : base.correctIds,
-        textItems: this.textItems(summary.textAnswers || []),
+        textItems: liTextAnswerItems(summary.textAnswers || [], options.now, this.labels),
         resultsClosed: true,
       })
       timerSec = undefined
@@ -356,7 +332,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
         base.status = { kind: 'waiting', label: this.labels.preview }
       }
     }
-    base.meta = this.metaLine(question, base.responded, timerSec)
+    base.meta = liCardMeta(question, base.responded, timerSec, this.labels)
     return base
   })
 
@@ -876,38 +852,6 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     }
     this.lastPushId = push.pushId
     this.cursor.set(index)
-  }
-
-  /** "Single choice · 34 answered · 30s timer" */
-  private metaLine(question: LiPlayQuestion | null, responded: number, timerSec: number | null | undefined): string {
-    if (!question) {
-      return ''
-    }
-    const parts = [liQuestionTypeLabel(question, this.labels)]
-    if (question.type === 'SINGLE' || question.type === 'MULTI') {
-      parts[0] = `${parts[0]} · ${question.graded ? this.labels.graded : this.labels.poll}`
-    }
-    parts.push(`${responded} ${this.labels.answered}`)
-    if (timerSec !== undefined) {
-      parts.push(timerSec ? this.labels.timerMeta.replace('{n}', String(timerSec)) : this.labels.noTimeLimit)
-    }
-    return parts.filter(Boolean).join(' · ')
-  }
-
-  /** open-ended answers as cards: text, name, "00:12 ago" */
-  private textItems(answers: LiTextAnswer[]): LiTextAnswerItem[] {
-    const now = this.clock.now()
-    return answers.map(answer => ({
-      text: answer.text,
-      name: answer.name || null,
-      at: this.elapsedAgo(answer.answeredAt, now) || null,
-    }))
-  }
-
-  /** "00:12 ago"; '' without a time */
-  private elapsedAgo(time: number | string | null | undefined, now: number): string {
-    const at = liToMillis(time)
-    return at === null ? '' : this.labels.elapsedAgo.replace('{t}', liFormatElapsed(now - at))
   }
 
   private startSession(): void {
