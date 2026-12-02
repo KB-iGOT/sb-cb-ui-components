@@ -139,9 +139,10 @@
       </aside>
     </div>
 
-    <div *ngSwitchDefault class="li-coming-soon" role="tabpanel">
-      <mat-icon aria-hidden="true">hourglass_empty</mat-icon>
-      <span>{{ labels.comingSoon }}</span>
-    </div>
+    <sb-uic-li-reports *ngSwitchDefault class="li-reports-tab" role="tabpanel" [status]="store.status()"
+      [available]="reportsAvailable" [loading]="reportLoading()" [error]="reportError()" [report]="report()"
+      [questions]="questions()" [respondentsLoader]="respondentsLoader" [labels]="labels" (retry)="retryReport()"
+      (openDeck)="selectTab('deck', 'reports')" (reportAction)="onReportAction($event)">
+    </sb-uic-li-reports>
   </ng-container>
 </div>

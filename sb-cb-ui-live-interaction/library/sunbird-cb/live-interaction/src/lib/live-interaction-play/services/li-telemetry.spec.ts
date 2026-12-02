@@ -88,6 +88,19 @@ describe('LiTelemetry', () => {
     expect(() => telemetry.interact('lobby', LI_TELEMETRY_ACTIONS.launch)).not.toThrow()
   })
 
+  it('has the Reports actions, raised with subType reports, the question target and the option as pageid', () => {
+    expect([
+      LI_TELEMETRY_ACTIONS.reportRespondentsOpen, LI_TELEMETRY_ACTIONS.reportRespondentsClose,
+      LI_TELEMETRY_ACTIONS.reportOption, LI_TELEMETRY_ACTIONS.reportRetry,
+    ]).toEqual(['li-report-respondents-open', 'li-report-respondents-close', 'li-report-option', 'li-report-retry'])
+    const telemetry = create()
+    telemetry.setContext(context)
+    telemetry.interact('reports', LI_TELEMETRY_ACTIONS.reportOption, { target: 'Q2', pageid: 'o3' })
+    expect(events.raiseInteractTelemetry.mock.calls[0][0]).toEqual({
+      type: 'click', subType: 'reports', id: 'li-report-option', target: 'Q2', pageid: 'o3',
+    })
+  })
+
   it('names question targets from 1 and tab actions by tab', () => {
     expect(liQuestionTarget(0)).toBe('Q1')
     expect(liQuestionTarget(2)).toBe('Q3')

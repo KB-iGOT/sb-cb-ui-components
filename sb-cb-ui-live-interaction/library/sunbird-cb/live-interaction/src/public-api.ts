@@ -32,5 +32,7 @@ export * from './lib/live-interaction-play/ui/li-countdown/li-countdown.componen
 export * from './lib/live-interaction-play/ui/li-timer-control/li-timer-control.component'
 export * from './lib/live-interaction-play/ui/li-live-results-card/li-live-results-card.component'
 export * from './lib/live-interaction-play/ui/li-question-list/li-question-list.component'
+export * from './lib/live-interaction-play/ui/li-report-question/li-report-question.component'
+export * from './lib/live-interaction-play/ui/li-reports/li-reports.component'
 export * from './lib/live-interaction-play/containers/li-coordinator/li-coordinator.component'
 export * from './lib/live-interaction-play/containers/li-stage/li-stage.component'

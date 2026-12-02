@@ -3,7 +3,7 @@ import { EventService, WsEvents } from '@sunbird-cb/utils-v2'
 import { LiContext, LiCoordinatorTab } from '../models/li-play.model'
 
 /** the screen an action is on: edata.subType */
-export type LiTelemetryScreen = 'lobby' | 'question-deck' | 'stage' | 'leave-dialog' | 'header'
+export type LiTelemetryScreen = 'lobby' | 'question-deck' | 'stage' | 'leave-dialog' | 'header' | 'reports'
 
 /** pageContext.module of every Live Interaction event */
 export const LI_TELEMETRY_MODULE = 'Live Interaction'
@@ -30,6 +30,13 @@ export const LI_TELEMETRY_ACTIONS = {
   timerOff: 'li-timer-off',
   timerChange: 'li-timer-change',
   closeSession: 'li-close-session',
+  // Reports (target: the question, 'Q3')
+  reportRespondentsOpen: 'li-report-respondents-open',
+  reportRespondentsClose: 'li-report-respondents-close',
+  /** pageid: the option id */
+  reportOption: 'li-report-option',
+  /** the report, or one question's respondents (with its target, and pageid: the option id when there is one) */
+  reportRetry: 'li-report-retry',
   // Leave dialog
   leaveStay: 'li-leave-stay',
   leave: 'li-leave',

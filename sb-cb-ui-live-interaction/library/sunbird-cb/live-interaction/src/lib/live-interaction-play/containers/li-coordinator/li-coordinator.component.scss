@@ -137,21 +137,6 @@
   }
 }
 
-.li-coming-soon {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 320px;
-  border: 1px dashed li('border');
-  border-radius: li('radius');
-  background: li('surface');
-  font-size: 15px;
-  font-weight: 600;
-  color: li('text-muted');
-}
-
 // Question Deck
 
 .li-deck {

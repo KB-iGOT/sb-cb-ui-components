@@ -1,7 +1,7 @@
 import { InjectionToken } from '@angular/core'
 import { Observable } from 'rxjs'
 import { LI_DEFAULT_API_BASE } from '../constants/li-play.constants'
-import { LiContext, LiQuestionGroupDetail, RtsJoinResult } from '../models/li-play.model'
+import { LiContext, LiPerson, LiQuestionGroupDetail, LiReport, RtsJoinResult } from '../models/li-play.model'
 import type { RtsConnection } from '../services/rts-connection'
 
 /** Every display string of the play screens, so a host can localize them */
@@ -17,7 +17,6 @@ export interface LiPlayLabels {
   tabLobby: string
   tabDeck: string
   tabReports: string
-  comingSoon: string
   /** the card's label for a selected question that is not live */
   preview: string
   /** {live}: the question learners see; {n}: the selected one */
@@ -143,6 +142,33 @@ export interface LiPlayLabels {
   stageLearnersJoined: string
   /** "1 learner joined" */
   stageLearnerJoined: string
+  // Reports
+  /** the heading over the cards */
+  reportsHeading: string
+  /** before the run ends (WAITING, or no status) */
+  reportsBeforeEnd: string
+  /** while the run is live; {deck} becomes the Question Deck link */
+  reportsLive: string
+  reportsLoading: string
+  reportsFailed: string
+  /** the host has no report API (no getReport) */
+  reportsUnavailable: string
+  /** "{n} responses" */
+  reportResponses: string
+  /** "1 response" */
+  reportResponse: string
+  /** "{n}% correct" */
+  reportCorrect: string
+  /** a question nobody answered */
+  reportNoResponses: string
+  /** read out for a correct option */
+  correctAnswer: string
+  whoResponded: string
+  hideRespondents: string
+  /** the respondents panel's heading */
+  respondentsHint: string
+  respondentsLoading: string
+  respondentsFailed: string
 }
 
 /**
@@ -214,7 +240,6 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   tabLobby: 'View Lobby',
   tabDeck: 'Question Deck',
   tabReports: 'Reports',
-  comingSoon: 'Coming soon',
   preview: 'Preview',
   previewHint: 'Learners still see Q{live}. Press Start to show Q{n}.',
   completedHint: 'Q{n} is completed. Learners still see Q{live}.',
@@ -312,6 +337,22 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   stageQuestionRun: '{n} question run',
   stageLearnersJoined: '{n} learners joined',
   stageLearnerJoined: '{n} learner joined',
+  reportsHeading: 'QUESTION BY QUESTION',
+  reportsBeforeEnd: 'Reports appear here after the live interaction ends',
+  reportsLive: 'Live now: see {deck}',
+  reportsLoading: 'Loading report…',
+  reportsFailed: 'Couldn\'t load the report',
+  reportsUnavailable: 'Reports aren\'t available yet',
+  reportResponses: '{n} responses',
+  reportResponse: '{n} response',
+  reportCorrect: '{n}% correct',
+  reportNoResponses: 'No responses',
+  correctAnswer: 'Correct answer',
+  whoResponded: 'Who responded',
+  hideRespondents: 'Hide respondents',
+  respondentsHint: 'Coordinator only — tap an answer to see who chose it',
+  respondentsLoading: 'Loading respondents…',
+  respondentsFailed: 'Couldn\'t load who responded',
 }
 
 /** Every feature off: the client follows the RTS doc as it stands */
@@ -385,7 +426,8 @@ export const LIVE_INTERACTION_PLAY_CONFIG = new InjectionToken<LiPlayConfigInput
 
 /**
  * The host's data source (screens spec §4.2). Each portal provides one, so the library makes no portal calls.
- * Reports, respondents and the status lookup are added with the screens that need them.
+ * The status lookup is added with the screen that needs it. getReport and getRespondents are optional, so a host
+ * without them still compiles: Reports then says it is not available yet, and Who responded is hidden.
  */
 export interface LiPlayHost {
   /** the form with its questions; the coordinator needs it before launch */
@@ -396,6 +438,13 @@ export interface LiPlayHost {
   join(rtsCode: string): Observable<RtsJoinResult>
   /** the QR image for the code (B23) */
   getQrImageUrl(rtsCode: string): Observable<string>
+  /** the finished run's results, question by question (B16); roomId names the run when the page knows it */
+  getReport?(ctx: LiContext, roomId?: string): Observable<LiReport>
+  /**
+   * who responded to a question (B8): with optionId, the people who chose that option; without it, everyone who
+   * responded (word cloud, open-ended)
+   */
+  getRespondents?(ctx: LiContext, questionIndex: number, optionId?: string): Observable<LiPerson[]>
 }
 
 export const LI_PLAY_HOST = new InjectionToken<LiPlayHost>('LI_PLAY_HOST')

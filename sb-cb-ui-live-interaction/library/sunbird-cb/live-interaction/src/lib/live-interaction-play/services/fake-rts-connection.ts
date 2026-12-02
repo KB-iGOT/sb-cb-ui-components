@@ -4,6 +4,8 @@ import { LiQuestionType } from '../models/li-question.model'
 import {
   LiConnectionState,
   LiPerson,
+  LiReport,
+  LiReportQuestion,
   LiRole,
   LiRunStatus,
   RTS_CLOSE_NORMAL,
@@ -105,7 +107,20 @@ const DEMO_TEXTS = [
   'Keep the pace steady and check in often.',
 ]
 
-/** what the fake keeps for the live question */
+/** one learner's answer as the fake keeps it: who, when, and what (choice positions, words or text) */
+interface FakeAnswer {
+  userId: string
+  name: string
+  answeredAt: number
+  /** SINGLE / MULTI: the option positions chosen */
+  choice?: number[]
+  /** WORD_CLOUD: the words, trimmed and lower-cased */
+  words?: string[]
+  /** TEXT */
+  text?: string
+}
+
+/** what the fake keeps for a pushed question (the live one, and every one before it for the report) */
 interface FakePush {
   pushId: string
   questionId: string
@@ -122,8 +137,8 @@ interface FakePush {
   revealed: boolean
   counts: number[]
   words: Record<string, number>
-  /** who answered, in order */
-  answered: { userId: string, name: string, answeredAt: number }[]
+  /** who answered and what, in order */
+  answered: FakeAnswer[]
   textAnswers: { userId: string, name: string, text: string, answeredAt: number }[]
 }
 
@@ -174,6 +189,10 @@ export class FakeRtsConnection implements RtsConnection {
   private autoJoinTimer: any = null
   private autoJoined = 0
   private current: FakePush | null = null
+  /** every pushed question, oldest first, kept with its answers after it closes and after END_SESSION (report) */
+  private readonly runs: FakePush[] = []
+  /** when END_SESSION ended the run */
+  private endedAt: number | null = null
   /** the questions that closed, oldest first (B14) */
   private readonly done: { pushId: string, questionId: string, questionIndex: number | null, closedAt: number, total: number }[] = []
   private expiryTimer: any = null
@@ -300,17 +319,24 @@ export class FakeRtsConnection implements RtsConnection {
     const person = this.participants.find(item => item.userId === userId)
     const name = person ? person.name : userId
     const answeredAt = Date.now()
-    push.answered.push({ userId, name, answeredAt })
+    const kept: FakeAnswer = { userId, name, answeredAt }
     if (push.type === 'SINGLE' || push.type === 'MULTI') {
-      const choice = (answer.choice || []).filter(at => at >= 0 && at < push.counts.length)
-      ;(push.type === 'SINGLE' ? choice.slice(0, 1) : choice).forEach(at => push.counts[at] += 1)
+      const valid = (answer.choice || []).filter(at => at >= 0 && at < push.counts.length)
+        .filter((at, position, list) => list.indexOf(at) === position)
+      const choice = push.type === 'SINGLE' ? valid.slice(0, 1) : valid
+      choice.forEach(at => push.counts[at] += 1)
+      kept.choice = choice
     } else if (push.type === 'WORD_CLOUD') {
-      (answer.words || []).slice(0, 3).map(word => word.trim().toLowerCase()).filter(Boolean).forEach(word => {
+      const words = (answer.words || []).slice(0, 3).map(word => word.trim().toLowerCase()).filter(Boolean)
+      words.forEach(word => {
         push.words[word] = (push.words[word] || 0) + 1
       })
+      kept.words = words
     } else {
       push.textAnswers.push({ userId, name, text: answer.text || '', answeredAt })
+      kept.text = answer.text || ''
     }
+    push.answered.push(kept)
     this.emit({ event: 'LIVE_STATS', data: { pushId: push.pushId, connected: this.connected, answered: push.answered.length } })
     if (push.type === 'TEXT') {
       this.emit({ event: 'LIVE_TEXT_ANSWERS', data: { pushId: push.pushId, items: [{ name, text: answer.text || '', answeredAt }] } })
@@ -365,6 +391,50 @@ export class FakeRtsConnection implements RtsConnection {
     })
   }
 
+  /**
+   * The run's report (B16), as the demo host serves it: one entry per pushed question (the latest push of a
+   * question), in form order, with the responses, the counts / top 30 words / open-ended answers (no names), and for
+   * a graded choice question how many answered correctly by the answer key (MULTI: exactly the correct set).
+   */
+  report(): LiReport {
+    const latest = this.latestRuns()
+    const questions = Array.from(latest.keys()).sort((a, b) => a - b)
+      .map(index => this.reportQuestion(index, latest.get(index) as FakePush))
+    const report: LiReport = { roomId: this.roomId, questions }
+    if (this.endedAt !== null) {
+      report.endedAt = this.endedAt
+    }
+    return report
+  }
+
+  /**
+   * Who responded to a question (B8), in answer order: with optionPosition, only who chose that option (choice
+   * questions); without it, everyone. Empty for a question that was not pushed.
+   */
+  respondents(questionIndex: number, optionPosition?: number): LiPerson[] {
+    const push = this.latestRuns().get(questionIndex)
+    if (!push) {
+      return []
+    }
+    return push.answered
+      .filter(item => optionPosition === undefined || optionPosition === null
+        || (item.choice || []).indexOf(optionPosition) >= 0)
+      .map(item => {
+        const person = this.participants.find(candidate => candidate.userId === item.userId)
+        const row: LiPerson = { userId: item.userId, name: item.name, joinedAt: item.answeredAt, connected: !!person && person.connected }
+        if (person && person.avatarUrl) {
+          row.avatarUrl = person.avatarUrl
+        }
+        if (person && person.designation) {
+          row.designation = person.designation
+        }
+        if (person && person.code) {
+          row.code = person.code
+        }
+        return row
+      })
+  }
+
   /** the full state, as sent after every connect */
   sessionState(): RtsFrame {
     const data: any = {
@@ -394,9 +464,41 @@ export class FakeRtsConnection implements RtsConnection {
       delete state.correct
     }
     if (this.features.respondents) {
-      state.respondents = push.answered.map(item => ({ ...item }))
+      state.respondents = push.answered.map(item => ({ userId: item.userId, name: item.name, answeredAt: item.answeredAt }))
     }
     return state
+  }
+
+  /** by question index, the latest push of each question */
+  private latestRuns(): Map<number, FakePush> {
+    const latest = new Map<number, FakePush>()
+    this.runs.forEach(push => {
+      const index = push.questionIndex !== null && isFinite(push.questionIndex)
+        ? push.questionIndex : liQuestionIndexFromId(push.questionId)
+      if (index !== null) {
+        latest.set(index, push)
+      }
+    })
+    return latest
+  }
+
+  private reportQuestion(questionIndex: number, push: FakePush): LiReportQuestion {
+    const question: LiReportQuestion = { questionIndex, total: push.answered.length }
+    if (push.type === 'SINGLE' || push.type === 'MULTI') {
+      question.counts = push.counts.slice()
+      if (push.correct && push.correct.length) {
+        const key = push.correct.map(Number).sort((a, b) => a - b)
+        question.correctCount = push.answered.filter(item => {
+          const chosen = (item.choice || []).slice().sort((a, b) => a - b)
+          return chosen.length === key.length && chosen.every((at, position) => at === key[position])
+        }).length
+      }
+    } else if (push.type === 'WORD_CLOUD') {
+      question.words = (this.resultsOf(push).top as { word: string, count: number }[]).map(item => [item.word, item.count])
+    } else {
+      question.textAnswers = push.answered.map(item => ({ text: item.text || '', answeredAt: item.answeredAt }))
+    }
+    return question
   }
 
   /** the push as QUESTION_PUSHED carries it; the answer key only for a coordinator */
@@ -570,6 +672,7 @@ export class FakeRtsConnection implements RtsConnection {
       case 'END_SESSION':
         this.closeCurrent()
         this.status = 'ENDED'
+        this.endedAt = Date.now()
         result = { pushed: this.pushSeq, participants: this.participants.length }
         after.push(() => {
           this.emit({ event: 'SESSION_ENDED', data: { reason: 'COORDINATOR_ENDED' } })
@@ -623,6 +726,7 @@ export class FakeRtsConnection implements RtsConnection {
       push.maxChars = question.maxChars
     }
     this.current = push
+    this.runs.push(push)
     this.setTimer(push, this.timerFrom(data, null))
     return push
   }

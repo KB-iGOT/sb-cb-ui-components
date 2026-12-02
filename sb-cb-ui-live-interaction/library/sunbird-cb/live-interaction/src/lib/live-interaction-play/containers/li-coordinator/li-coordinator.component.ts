@@ -29,6 +29,7 @@ import {
   LiPushSummary,
   LiQuestionGroupDetail,
   LiQuestionRunStatus,
+  LiReport,
   RtsFrame,
 } from '../../models/li-play.model'
 import { LiClock } from '../../services/li-clock'
@@ -78,6 +79,7 @@ import {
   LiConfirmDialogType,
 } from '../../ui/li-confirm-dialog/li-confirm-dialog.component'
 import { LiLiveResultsCardState } from '../../ui/li-live-results-card/li-live-results-card.component'
+import { LiReportAction, LiRespondentsLoader } from '../../ui/li-report-question/li-report-question.component'
 import { LiStatusPillKind } from '../../ui/li-status-pill/li-status-pill.component'
 
 export interface LiLobbyRow {
@@ -136,7 +138,8 @@ const LI_DECK_TICK_MS = 1000
 /**
  * The Program Coordinator's run-time page (screens spec §2, §3.4): header with the Coordinator | Stage View
  * switch, the View Lobby | Question Deck | Reports tabs, the View Lobby (QR panel, launch, people joining) and the
- * Question Deck (control bar, show results, live results, the question list and the participants panel).
+ * Question Deck (control bar, show results, live results, the question list and the participants panel), and
+ * Reports (sb-uic-li-reports), whose report this container loads through LI_PLAY_HOST.getReport once the run ENDED.
  * The deck keeps a cursor, separate from the live question: Prev / Next / a list row move it, Start pushes it.
  * It owns its connection and store; on init it joins and connects, on destroy it sends LEAVE and closes.
  * The host provides LI_PLAY_HOST, and may provide LIVE_INTERACTION_PLAY_CONFIG and LI_RTS_CONNECTION_FACTORY.
@@ -155,6 +158,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   /** the open tab, e.g. from ?tab=; anything else opens the lobby */
   @Input() set tab(value: LiCoordinatorTab | string | null) {
     this.activeTab.set(LI_COORDINATOR_TABS.indexOf(value as LiCoordinatorTab) >= 0 ? value as LiCoordinatorTab : 'lobby')
+    this.syncReport()
   }
 
   /** a tab was picked; the host may sync ?tab= */
@@ -190,6 +194,18 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   readonly pending = signal<string | null>(null)
   /** the timer changed while answers were open and the backend cannot change it (no B7): it applies next time */
   readonly timerHint = signal(false)
+
+  // Reports
+  /** getReport is in flight */
+  readonly reportLoading = signal(false)
+  /** the last getReport failed */
+  readonly reportError = signal(false)
+  /** the ended run's report, once loaded */
+  readonly report = signal<LiReport | null>(null)
+  /** the host has a report API (getReport); without it, ENDED shows "Reports aren't available yet" */
+  readonly reportsAvailable: boolean
+  /** who responded, through the host (getRespondents); null hides Who responded */
+  readonly respondentsLoader: LiRespondentsLoader | null
 
   /** the form's questions as the deck shows them */
   readonly questions = computed<LiPlayQuestion[]>(() => {
@@ -428,6 +444,9 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
 
   private lastPushId: string | null = null
   private deckTimer: any = null
+  /** Reports is open on an ENDED run: the report loads when this turns true */
+  private reportWanted = false
+  private reportSub: Subscription | null = null
 
   constructor(
     readonly store: RtsSessionStore,
@@ -450,11 +469,18 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       { key: 'reports', label: this.labels.tabReports },
     ]
     this.timerSec.set(this.config.timer.defaultSec)
+    this.reportsAvailable = !!host && typeof host.getReport === 'function'
+    this.respondentsLoader = host && typeof host.getRespondents === 'function'
+      ? (questionIndex: number, optionId?: string) => this.loadRespondents(questionIndex, optionId)
+      : null
     this.connection = (connectionFactory || liSocketConnectionFactory)({ host, config: this.config })
     this.store.attach(this.connection)
     this.subs.add(this.store.errors$.subscribe(error => this.toast(error.message || error.code)))
     // after the store's own subscription, so the state already has the frame
-    this.subs.add(this.connection.events$.subscribe(frame => this.followLivePush(frame)))
+    this.subs.add(this.connection.events$.subscribe(frame => {
+      this.followLivePush(frame)
+      this.syncReport()
+    }))
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -493,6 +519,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     }
     this.subs.unsubscribe()
     this.runSubs.unsubscribe()
+    this.dropReportLoad()
     this.connection.leave()
     this.store.detach()
     this.stageChannel.close()
@@ -509,6 +536,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       this.telemetry.interact(from, liTabAction(tab))
       this.activeTab.set(tab)
       this.tabChange.emit(tab)
+      this.syncReport()
     }
   }
 
@@ -605,6 +633,34 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
 
   viewReport(): void {
     this.selectTab('reports', 'lobby')
+  }
+
+  /** Retry after "Couldn't load the report" */
+  retryReport(): void {
+    this.telemetry.interact('reports', LI_TELEMETRY_ACTIONS.reportRetry)
+    this.loadReport()
+  }
+
+  /** a report card's Who responded drill-down: telemetry only, the card loads its own respondents */
+  onReportAction(event: LiReportAction): void {
+    if (!event || typeof event.questionIndex !== 'number') {
+      return
+    }
+    const target = liQuestionTarget(event.questionIndex)
+    switch (event.action) {
+      case 'open':
+        this.telemetry.interact('reports', LI_TELEMETRY_ACTIONS.reportRespondentsOpen, { target })
+        break
+      case 'close':
+        this.telemetry.interact('reports', LI_TELEMETRY_ACTIONS.reportRespondentsClose, { target })
+        break
+      case 'option':
+        this.telemetry.interact('reports', LI_TELEMETRY_ACTIONS.reportOption, { target, pageid: event.optionId })
+        break
+      case 'retry':
+        this.telemetry.interact('reports', LI_TELEMETRY_ACTIONS.reportRetry, { target, pageid: event.optionId })
+        break
+    }
   }
 
   /** Retry after "Can't reach live service" */
@@ -785,6 +841,78 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.timerHint.set(false)
     this.lastPushId = null
     this.leaveApproved = false
+    this.dropReportLoad()
+    this.reportWanted = false
+    this.report.set(null)
+    this.reportError.set(false)
+    this.reportLoading.set(false)
+  }
+
+  /**
+   * The report loads once each time Reports is open on an ENDED run: when the PC opens the tab after the end, or
+   * when the run ends while the tab is open. Nothing is asked before the end.
+   */
+  private syncReport(): void {
+    if (!this.store) {
+      return
+    }
+    const wanted = this.activeTab() === 'reports' && this.store.status() === 'ENDED'
+    const turnedOn = wanted && !this.reportWanted
+    this.reportWanted = wanted
+    if (turnedOn) {
+      this.loadReport()
+    }
+  }
+
+  /** getReport for this run; a newer load replaces one in flight */
+  private loadReport(): void {
+    const context = this.context
+    const host = this.host
+    if (this.destroyed || !context || !host || typeof host.getReport !== 'function') {
+      return
+    }
+    this.dropReportLoad()
+    const run = this.run
+    this.report.set(null)
+    this.reportError.set(false)
+    this.reportLoading.set(true)
+    const done = (report: LiReport | null, failed: boolean) => {
+      if (run !== this.run || this.destroyed || !this.reportLoading()) {
+        return
+      }
+      this.reportLoading.set(false)
+      this.reportError.set(failed)
+      this.report.set(failed ? null : report || { questions: [] })
+    }
+    try {
+      const roomId = this.store.state().roomId
+      const source = roomId ? host.getReport(context, roomId) : host.getReport(context)
+      this.reportSub = source.pipe(take(1)).subscribe({
+        next: report => done(report && Array.isArray(report.questions) ? report : { ...(report || {}), questions: [] }, false),
+        error: () => done(null, true),
+        // completed without a report: an empty one
+        complete: () => done({ questions: [] }, false),
+      })
+    } catch {
+      done(null, true)
+    }
+  }
+
+  private dropReportLoad(): void {
+    if (this.reportSub) {
+      this.reportSub.unsubscribe()
+      this.reportSub = null
+    }
+  }
+
+  /** the host's respondents for this run's context */
+  private loadRespondents(questionIndex: number, optionId?: string): Observable<LiPerson[]> {
+    const context = this.context
+    const host = this.host
+    if (!context || !host || typeof host.getRespondents !== 'function') {
+      return of([])
+    }
+    return optionId === undefined ? host.getRespondents(context, questionIndex) : host.getRespondents(context, questionIndex, optionId)
   }
 
   /** PUSH_QUESTION for the cursor question, with the timer when it is on */

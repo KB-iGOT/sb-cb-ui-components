@@ -1,0 +1,76 @@
+<article class="li-rq" [attr.data-index]="question?.index">
+  <header class="li-rq-head">
+    <span class="li-rq-badge" aria-hidden="true">{{ number }}</span>
+    <div class="li-rq-title">
+      <div class="li-rq-text" [innerHTML]="question?.text || ''"></div>
+      <p class="li-rq-type">
+        <mat-icon *ngIf="typeIcon" aria-hidden="true">{{ typeIcon }}</mat-icon>
+        <span>{{ typeLine }}</span>
+      </p>
+    </div>
+    <div class="li-rq-stats">
+      <span class="li-rq-responses">{{ responsesText }}</span>
+      <span *ngIf="correctText" class="li-rq-correct">{{ correctText }}</span>
+    </div>
+  </header>
+
+  <div class="li-rq-body">
+    <p *ngIf="!total" class="li-rq-empty">{{ labels.reportNoResponses }}</p>
+    <sb-uic-li-results *ngIf="total" [question]="question" [results]="results" [total]="total" variant="report"
+      [columns]="3" [showNames]="false" [textItems]="textItems" [anonymousLabel]="labels.anonymous"
+      [emptyLabel]="labels.reportNoResponses" [correctLabel]="labels.correctAnswer">
+    </sb-uic-li-results>
+  </div>
+
+  <ng-container *ngIf="respondentsLoader && total > 0">
+    <button type="button" class="li-rq-toggle" [attr.aria-expanded]="open()" [attr.aria-controls]="uid + '-panel'"
+      (click)="toggle()">
+      <mat-icon aria-hidden="true">{{ open() ? 'expand_less' : 'expand_more' }}</mat-icon>
+      <span>{{ open() ? labels.hideRespondents : labels.whoResponded }}</span>
+    </button>
+
+    <section *ngIf="open()" class="li-rq-panel" [id]="uid + '-panel'">
+      <p class="li-rq-panel-hint">
+        <mat-icon aria-hidden="true">lock</mat-icon>
+        <span>{{ labels.respondentsHint }}</span>
+      </p>
+      <div class="li-rq-panel-body" [class.li-rq-panel-body--choice]="isChoice">
+        <ul *ngIf="isChoice" class="li-rq-options">
+          <li *ngFor="let row of optionRows; trackBy: trackByOption">
+            <button type="button" class="li-rq-option" [class.li-rq-option--selected]="selected() === row.id"
+              [class.li-rq-option--correct]="row.correct" [attr.aria-pressed]="selected() === row.id"
+              [attr.data-option-id]="row.id" (click)="selectOption(row.id)">
+              <span *ngIf="row.correct" class="li-rq-check" aria-hidden="true">✓</span>
+              <span class="li-rq-option-text" [innerHTML]="row.text"></span>
+              <span *ngIf="row.correct" class="li-sr-only">({{ labels.correctAnswer }})</span>
+              <span class="li-rq-option-count">{{ row.count }}</span>
+            </button>
+          </li>
+        </ul>
+
+        <div class="li-rq-people" aria-live="polite">
+          <ng-container [ngSwitch]="current().status">
+            <p *ngSwitchCase="'loading'" class="li-rq-people-loading" role="status">
+              <span class="li-rq-spinner" aria-hidden="true"></span>{{ labels.respondentsLoading }}
+            </p>
+            <div *ngSwitchCase="'error'" class="li-rq-people-error" role="alert">
+              <span>{{ labels.respondentsFailed }}</span>
+              <button type="button" class="li-btn li-rq-retry" (click)="retry()">{{ labels.retry }}</button>
+            </div>
+            <ng-container *ngSwitchDefault>
+              <p *ngIf="!current().people.length" class="li-rq-people-empty">{{ labels.reportNoResponses }}</p>
+              <ul *ngIf="current().people.length" class="li-rq-people-list">
+                <li *ngFor="let person of current().people; trackBy: trackByUser" class="li-rq-person"
+                  [attr.data-user-id]="person.userId">
+                  <sb-uic-li-person-row [name]="person.name" [avatarUrl]="person.avatarUrl || null"
+                    [idText]="person.code || null">
+                  </sb-uic-li-person-row>
+                </li>
+              </ul>
+            </ng-container>
+          </ng-container>
+        </div>
+      </div>
+    </section>
+  </ng-container>
+</article>

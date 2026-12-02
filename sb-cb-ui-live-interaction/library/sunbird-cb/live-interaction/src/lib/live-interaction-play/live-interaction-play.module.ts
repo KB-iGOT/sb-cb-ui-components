@@ -16,6 +16,8 @@ import { LiPlayHeaderComponent } from './ui/li-play-header/li-play-header.compon
 import { LiQrPanelComponent } from './ui/li-qr-panel/li-qr-panel.component'
 import { LiQuestionCardComponent } from './ui/li-question-card/li-question-card.component'
 import { LiQuestionListComponent } from './ui/li-question-list/li-question-list.component'
+import { LiReportQuestionComponent } from './ui/li-report-question/li-report-question.component'
+import { LiReportsComponent } from './ui/li-reports/li-reports.component'
 import { LiResultsComponent } from './ui/li-results/li-results.component'
 import { LiStatusPillComponent } from './ui/li-status-pill/li-status-pill.component'
 import { LiTextAnswersComponent } from './ui/li-text-answers/li-text-answers.component'
@@ -39,6 +41,8 @@ const LI_PLAY_PIECES = [
   LiTimerControlComponent,
   LiLiveResultsCardComponent,
   LiQuestionListComponent,
+  LiReportQuestionComponent,
+  LiReportsComponent,
   LiCoordinatorComponent,
   LiStageComponent,
 ]

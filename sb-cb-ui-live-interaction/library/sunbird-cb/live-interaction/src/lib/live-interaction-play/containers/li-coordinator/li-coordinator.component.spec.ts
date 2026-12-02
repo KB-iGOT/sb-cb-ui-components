@@ -425,7 +425,7 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     ;(element.querySelector('.li-qr-overlay--message button') as HTMLButtonElement).click()
     render()
     expect(tabs).toEqual(['reports'])
-    expect(text('.li-coming-soon')).toContain('Coming soon')
+    expect(text('.li-reports-unavailable')).toContain('Reports aren\'t available yet')
   })
 
   it('emits openStage and posts SHOW_QR on BroadcastChannel("li-<rtsCode>") for Display QR in Stage View', () => {
@@ -455,7 +455,7 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(opened).toEqual([{ rtsCode: 'ABC123', reason: 'switch' }])
   })
 
-  it('shows the Question Deck and Coming soon on Reports, and emits tabChange', () => {
+  it('shows the Question Deck and the Reports empty state, and emits tabChange', () => {
     setup()
     const tabs: string[] = []
     component.tabChange.subscribe((tab: string) => tabs.push(tab))
@@ -465,7 +465,7 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(element.querySelector('.li-lobby')).toBeNull()
     all('.li-tab')[2].click()
     render()
-    expect(text('.li-coming-soon')).toContain('Coming soon')
+    expect(text('.li-reports-waiting')).toContain('Reports appear here after the live interaction ends')
     expect(tabs).toEqual(['deck', 'reports'])
   })
 

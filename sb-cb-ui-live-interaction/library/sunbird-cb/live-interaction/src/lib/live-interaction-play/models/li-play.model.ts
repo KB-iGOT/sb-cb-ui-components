@@ -37,6 +37,8 @@ export interface LiPerson {
   joinedAt?: number | string
   /** false after PARTICIPANT_LEFT: the row stays with a grey Left chip */
   connected: boolean
+  /** B22: the person's ID, e.g. "KY-31077" (screens spec D10); a respondent row shows it when present */
+  code?: string
 }
 
 /**
@@ -97,6 +99,33 @@ export interface LiTextAnswer {
   name?: string
   /** B20 */
   answeredAt?: number | string
+}
+
+/**
+ * One question of a run's report (B16). counts and words take the shapes of LiResults; a question the run never
+ * pushed is simply missing from the report.
+ */
+export interface LiReportQuestion {
+  /** 0-based position in the form */
+  questionIndex: number
+  /** how many responded */
+  total: number
+  /** graded questions: how many answered correctly; absent when the server does not say */
+  correctCount?: number
+  /** choice questions: by option position or option id */
+  counts?: LiResults['counts']
+  /** word cloud: [word, count], heaviest first */
+  words?: [string, number][]
+  /** open-ended answers; the report shows them without names */
+  textAnswers?: LiTextAnswer[]
+}
+
+/** A finished run's results, question by question (B16) */
+export interface LiReport {
+  roomId?: string
+  /** epoch ms or ISO */
+  endedAt?: number | string
+  questions: LiReportQuestion[]
 }
 
 export interface LiMyAnswer {
