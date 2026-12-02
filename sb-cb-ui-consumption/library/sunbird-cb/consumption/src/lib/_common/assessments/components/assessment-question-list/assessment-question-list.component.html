@@ -2,6 +2,10 @@
 <div class="question-list-item" [class.expanded]="isExpanded">
   <div class="question-header" (click)="onExpandQuestion()">
     <div class="question-info">
+      <!-- Clicking it picks the question without opening it -->
+      <mat-checkbox *ngIf="selectable && !isReadOnly" class="select-question" [checked]="selected"
+        (change)="selectedChange.emit($event.checked)" (click)="$event.stopPropagation()"
+        [aria-label]="'Select question ' + questionIndex"></mat-checkbox>
       <span class="question-number">Q{{ questionIndex }}</span>
       <span class="question-type">{{ getQuestionTypeName() }}</span>
     </div>

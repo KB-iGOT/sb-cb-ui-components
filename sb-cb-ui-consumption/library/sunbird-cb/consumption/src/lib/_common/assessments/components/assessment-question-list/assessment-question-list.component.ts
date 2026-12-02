@@ -18,9 +18,13 @@ export class AssessmentQuestionListComponent implements OnInit, OnChanges {
   @Input() isExpanded: boolean = false
   @Input() sectionLevelDefinition: any = null
   @Input() assessmentData: any = null
+  /** Shows a checkbox, so the question can be picked for deleting along with others. */
+  @Input() selectable = false
+  @Input() selected = false
   @Output() questionUpdated = new EventEmitter<any>()
   @Output() questionDeleted = new EventEmitter<any>()
   @Output() questionExpanded = new EventEmitter<number>()
+  @Output() selectedChange = new EventEmitter<boolean>()
 
   @ViewChild('mcqComponent') mcqComponent?: MultipleChoiceQuestionComponent
   @ViewChild('mtfComponent') mtfComponent?: MatchTheFollowingComponent

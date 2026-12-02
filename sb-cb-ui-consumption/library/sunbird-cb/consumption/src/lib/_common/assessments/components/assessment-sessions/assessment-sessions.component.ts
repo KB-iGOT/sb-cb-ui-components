@@ -11,6 +11,7 @@ import {
   AiQuestionsModalComponent, IAiQuestionsGenConfig, IAiQuestionsModalData, IAiQuestionsResult
 } from '../ai-questions-modal/ai-questions-modal.component'
 import { buildAiQuestionNodes, questionPlainText, questionTextKey } from '../../service/ai-question-nodes'
+import { ConfirmationDialogComponent } from '../../../dialog-components/confirmation-dialog/confirmation-dialog.component'
 import {
   AiQuestionsPreviewComponent, IAiDuplicateQuestion, IAiQuestionsPreviewData, IAiQuestionsPreviewResult
 } from '../ai-questions-preview/ai-questions-preview.component'
@@ -52,6 +53,8 @@ export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges
   maxSectionWeightage = 100
   questionsList: Array<{ qType: string; identifier: string }> = []
   expandedQuestionIndex: number | null = null
+  /** The questions picked in the list to delete together. Cleared whenever the list is loaded. */
+  private selectedQuestions = new Set<any>()
   private subscriptions: Subscription[] = []
 
   constructor(
@@ -526,6 +529,7 @@ export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges
 
   loadQuestionsForSection(sectionIndex: number): void {
     this.questionsList = []
+    this.selectedQuestions.clear()
     if (this.assessmentData?.children && this.assessmentData.children[sectionIndex]) {
       const section = this.assessmentData.children[sectionIndex]
       if (section.children && section.children.length > 0) {
@@ -956,6 +960,93 @@ export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges
       this.questionsList.splice(questionIndex, 1)
       this.revalidateTotalQuestions()
       this.snackBar.open('Question removed')
+    }
+  }
+
+  /** The questions in the list, in order, picked to be deleted together. */
+  get selectedQuestionsInList(): any[] {
+    return this.questionsList.filter(question => this.selectedQuestions.has(question))
+  }
+
+  get allQuestionsSelected(): boolean {
+    return this.questionsList.length > 0 && this.selectedQuestionsInList.length === this.questionsList.length
+  }
+
+  get someQuestionsSelected(): boolean {
+    const count = this.selectedQuestionsInList.length
+    return count > 0 && count < this.questionsList.length
+  }
+
+  isQuestionSelected(question: any): boolean {
+    return this.selectedQuestions.has(question)
+  }
+
+  onQuestionSelectionChange(question: any, selected: boolean): void {
+    if (selected) {
+      this.selectedQuestions.add(question)
+    } else {
+      this.selectedQuestions.delete(question)
+    }
+  }
+
+  selectAllQuestions(selected: boolean): void {
+    this.selectedQuestions = new Set(selected ? this.questionsList : [])
+  }
+
+  /** Deletes every picked question once the author confirms, saved ones in a single update. */
+  deleteSelectedQuestions(): void {
+    const questions = this.selectedQuestionsInList
+    if (!questions.length || this.isReadOnly) {
+      return
+    }
+    const what = questions.length === 1 ? 'the selected question' : `the ${questions.length} selected questions`
+    this.dialog.open(ConfirmationDialogComponent, {
+      width: '500px',
+      data: {
+        planeDescription: `Are you sure you want to delete ${what}? This action cannot be undone.`,
+        iconName: 'delete',
+        type: 'warning',
+        buttonsPositionClass: 'justify-center items-center',
+        buttons: [
+          { text: 'Cancel', classes: 'btn-out-line', response: false },
+          { text: 'Delete', classes: 'succes-button', response: true },
+        ],
+      },
+      autoFocus: false,
+    }).afterClosed().subscribe((confirmed: boolean) => {
+      if (confirmed === true) {
+        this.deleteQuestions(questions)
+      }
+    })
+  }
+
+  /** Drafts only live in the list, so they go at once; saved questions go from the section, and the list reloads. */
+  private deleteQuestions(questions: any[]): void {
+    const saved = questions.filter(question => question.identifier?.startsWith('do_'))
+    const drafts = questions.filter(question => !saved.includes(question))
+    const deletedMessage = questions.length === 1 ? 'Question deleted successfully'
+      : `${questions.length} questions deleted successfully`
+    this.selectedQuestions.clear()
+    // The cards below a deleted one move up, so none is left open on a different question
+    this.expandedQuestionIndex = null
+
+    if (drafts.length) {
+      this.questionsList = this.questionsList.filter(question => !drafts.includes(question))
+      this.revalidateTotalQuestions()
+    }
+    if (!saved.length) {
+      this.snackBar.open(drafts.length === 1 ? 'Question removed' : `${drafts.length} questions removed`)
+      return
+    }
+    const sectionIndex = this.isBasicAssessmentWithSections() || !this.isBasicAssessment() ? this.selectedSectionIndex : 0
+    const sectionIdentifier = this.assessmentData.children?.[sectionIndex]?.identifier
+    if (sectionIdentifier) {
+      this.updateQuestion.emit({
+        sectionIdentifier,
+        questionIdentifiers: saved.map(question => question.identifier),
+        isDelete: true,
+        deletedMessage,
+      })
     }
   }
 
