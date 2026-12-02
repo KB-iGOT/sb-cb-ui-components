@@ -181,22 +181,7 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
         const data = new Uint8Array(arrayBuffer)
         // Improved UTF-8 decoding
         const decoder = new TextDecoder('utf-8')
-        const bstr = decoder.decode(data)
-        const workbook = XLSX.read(bstr, { type: 'binary', raw: true })
-        const firstSheetName = workbook.SheetNames[0]
-        const worksheet = workbook.Sheets[firstSheetName]
-        const rawData = XLSX.utils.sheet_to_json(worksheet, { raw: true })
-
-        // Filter and clean data
-        const validValues = rawData.filter((row: any) => row.Question).map((row: any) => {
-          // Clean string values
-          Object.keys(row).forEach(key => {
-            if (typeof row[key] === 'string') {
-              row[key] = row[key].replace(/[\t\n\r]/gm, '').trim()
-            }
-          })
-          return row
-        })
+        const validValues = this.readRows(decoder.decode(data))
 
         if (!this.validateTemplate(validValues)) {
           this.file = null
@@ -215,6 +200,24 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
     }
 
     fileReader.readAsArrayBuffer(this.file)
+  }
+
+  /** The rows of the decoded CSV that have a question, with their text cleaned. */
+  readRows(text: string): any[] {
+    const workbook = XLSX.read(text, { type: 'binary', raw: true })
+    const worksheet = workbook.Sheets[workbook.SheetNames[0]]
+    const rawData = XLSX.utils.sheet_to_json(worksheet, { raw: true })
+
+    // Filter and clean data
+    return rawData.filter((row: any) => row.Question).map((row: any) => {
+      // Clean string values
+      Object.keys(row).forEach(key => {
+        if (typeof row[key] === 'string') {
+          row[key] = row[key].replace(/[\t\n\r]/gm, '').trim()
+        }
+      })
+      return row
+    })
   }
 
   validateTemplate(data: any[]): boolean {

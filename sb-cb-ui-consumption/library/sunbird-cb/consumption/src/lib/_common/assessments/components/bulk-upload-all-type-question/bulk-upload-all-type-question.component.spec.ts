@@ -6,6 +6,8 @@ import { NO_ERRORS_SCHEMA } from '@angular/core'
 
 import { BulkUploadAllTypeQuestionComponent } from './bulk-upload-all-type-question.component';
 import { NsAssessment } from '../../service/assessment.model'
+import { buildAiQuestionNodes, questionPlainText } from '../../service/ai-question-nodes'
+import { buildQuestionsCsv } from '../../service/ai-questions-csv'
 
 const FTB_TEXT = 'What is <blank> name of first prime minister of India. What is the <blank> of current Prime Minister of India? ' +
   'Indira Gandhi <blank> the first woman Prime Minister of India <blank>.'
@@ -174,6 +176,83 @@ describe('BulkUploadAllTypeQuestionComponent', () => {
       component.convertToQuestionFormat([ftbRow(['the', 'Blank2'], ['name', 'Blank1'], ['was', 'Blank3'], ['and', 'Blank4'])])
       component.onCreateQuestions()
       expect(dialogRef.close).toHaveBeenCalledWith(expect.objectContaining({ isOldTemplate: false }))
+    })
+  })
+
+  describe('a CSV downloaded from the AI questions review', () => {
+    const aiResponse = {
+      assessment_data: {
+        questions: {
+          'Multiple Choice Question': [{
+            question_id: 'MCQ_001', question_type: 'MCQ', question_text: 'चंद्रमा का आकार क्या है?',
+            options: [{ text: 'चौकोर', index: 0 }, { text: 'गोल, लगभग', index: 1 }], correct_option_index: 1,
+            difficulty_level: 'intermediate',
+          }],
+          'Multi-Choice Question': [{
+            question_id: 'MCA_001', question_type: 'MULTICHOICE', question_text: 'Which are "planets"?',
+            options: [{ text: 'Mars', index: 0 }, { text: 'Moon', index: 1 }, { text: 'Venus', index: 2 }],
+            correct_option_index: [0, 2],
+          }],
+          'FTB Question': [{
+            question_id: 'FTB_001', question_type: 'FTB', question_text: 'The ____ rises in the ____.',
+            options: [{ text: 'east', index: 0 }, { text: 'west', index: 1 }, { text: 'sun', index: 2 }],
+            correct_option_index: [2, 0],
+          }],
+          'MTF Question': [{
+            question_id: 'MTF_001', question_type: 'MTF', matching_context: 'Match the planet with its colour.',
+            pairs: [{ left: 'Mars', right: 'Red' }, { left: 'Neptune', right: 'Blue' }],
+          }],
+          'True/False Question': [{
+            question_id: 'TF_001', question_type: 'TRUE_FALSE', question_text: 'The moon has light of its own.',
+            correct_answer: 'false',
+          }],
+        },
+        question_order: ['MCQ_001', 'MCA_001', 'FTB_001', 'MTF_001', 'TF_001'],
+      },
+    }
+
+    function aiQuestions(compatibilityLevel: number): any[] {
+      let count = 0
+      const { nodes, skipped } = buildAiQuestionNodes(aiResponse, { compatibilityLevel }, () => `q${++count}`)
+      expect(skipped).toEqual([])
+      return Object.values(nodes).map(node => node.metadata)
+    }
+
+    /** What a question asks and answers, whichever way it was made. */
+    const content = (question: any) => [
+      question.qType,
+      question.editorState.options.map((option: any) => [
+        questionPlainText(option.value.body), typeof option.answer === 'string' ? questionPlainText(option.answer) : option.answer,
+      ]),
+    ]
+
+    it('is accepted by a basic assessment, with the same questions and answers', () => {
+      const generated = aiQuestions(NsAssessment.ECompatibilityLevel.BASIC).filter(question => question.qType !== 'MCQ-SCA-TF')
+      const rows = component.readRows(buildQuestionsCsv(generated))
+
+      expect(component.validateTemplate(rows)).toBe(true)
+      component.convertToQuestionFormat(rows)
+
+      expect(component.validUploadedValues.map(content)).toEqual(generated.map(content))
+      expect(component.validUploadedValues.map(question => question.answer)).toEqual(generated.map(question => question.answer))
+      expect(component.validUploadedValues[0].name).toBe('चंद्रमा का आकार क्या है?')
+      expect(component.validUploadedValues[2].name).toBe('The <blank> rises in the <blank>.')
+    })
+
+    it('is accepted by a question weightage assessment, with each question\'s level', () => {
+      component.compatibilityLevel = NsAssessment.ECompatibilityLevel.ADVANCED
+      component.assessmentData = {
+        compatibilityLevel: NsAssessment.ECompatibilityLevel.ADVANCED, assessmentType: NsAssessment.EAssessmentType.QUESTION_WEIGHTAGE,
+      }
+      const generated = aiQuestions(NsAssessment.ECompatibilityLevel.ADVANCED)
+      const rows = component.readRows(buildQuestionsCsv(generated, { withTagging: true }))
+
+      expect(component.validateTemplate(rows)).toBe(true)
+      component.convertToQuestionFormat(rows)
+
+      // Read back, a True/False question's options are plain text, as the AI's were
+      expect(component.validUploadedValues.map(content)).toEqual(generated.map(content))
+      expect(component.validUploadedValues.map(question => question.questionLevel)).toEqual(['Medium', 'Easy', 'Easy', 'Easy', 'Easy'])
     })
   })
 });

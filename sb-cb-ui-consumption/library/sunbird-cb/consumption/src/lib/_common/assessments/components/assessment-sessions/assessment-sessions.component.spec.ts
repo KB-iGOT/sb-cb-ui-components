@@ -11,7 +11,7 @@ import { of } from 'rxjs'
 
 import { AssessmentSessionsComponent } from './assessment-sessions.component';
 import { NsAssessment } from '../../service/assessment.model'
-import { AiDuplicateQuestionsModalComponent } from '../ai-duplicate-questions-modal/ai-duplicate-questions-modal.component'
+import { AiQuestionsPreviewComponent, IAiQuestionsPreviewResult } from '../ai-questions-preview/ai-questions-preview.component'
 
 describe('AssessmentSessionsComponent', () => {
   let component: AssessmentSessionsComponent;
@@ -100,15 +100,76 @@ describe('AssessmentSessionsComponent', () => {
       }
     }
 
-    function generate(assessmentData: any, response: any = generated) {
+    /** Generates the questions, then makes the given choice in the review: adding them unless told otherwise. */
+    function generate(assessmentData: any, response: any = generated, choice: IAiQuestionsPreviewResult | null = { action: 'ADD' }) {
       component.assessmentData = assessmentData
       component.questionsList = []
-      jest.spyOn((component as any).dialog, 'open').mockReturnValue({ afterClosed: () => of({ request: {}, response }) } as any)
+      jest.spyOn((component as any).dialog, 'open').mockImplementation(((dialog: any) => ({
+        afterClosed: () => of(dialog === AiQuestionsPreviewComponent ? choice : { request: {}, response })
+      })) as any)
       jest.spyOn((component as any).snackBar, 'open').mockReturnValue(undefined)
       const emit = jest.spyOn(component.updateQuestion, 'emit')
       component.onGenerateAIQuestions()
       return emit
     }
+    const previewDialog = () => ((component as any).dialog.open as jest.Mock).mock.calls
+      .find(([dialog]) => dialog === AiQuestionsPreviewComponent)
+    const previewBodies = () => previewDialog()[1].data.questions.map((question: any) => question.body)
+
+    it('should show the questions for review before adding any, and not let them be dismissed by accident', () => {
+      generate({ compatibilityLevel: 5, children: [{ identifier: 'do_section' }] })
+
+      const [, config] = previewDialog()
+      expect(previewBodies()).toEqual(['<p>Question 1</p>', '<p>Question 2</p>'])
+      expect(config.data).toEqual(expect.objectContaining({ duplicates: [], skipped: [], overLimitCount: 0, isQuestionWeightage: false }))
+      expect(config.disableClose).toBe(true)
+    })
+
+    it('should tag the questions with their level for a question weightage assessment', () => {
+      generate({
+        compatibilityLevel: NsAssessment.ECompatibilityLevel.ADVANCED, assessmentType: NsAssessment.EAssessmentType.QUESTION_WEIGHTAGE,
+        children: [{ identifier: 'do_section' }]
+      })
+
+      expect(previewDialog()[1].data.isQuestionWeightage).toBe(true)
+    })
+
+    it('should say why a generated question could not be used, apart from those the section has no room for', () => {
+      component.basicAssessmentForm.patchValue({ totalQuestions: 1 })
+      const withInvalid = {
+        assessment_data: {
+          questions: {
+            ...generated.assessment_data.questions,
+            'Multi-Choice Question': [{
+              question_id: 'MCA_001', question_type: 'MULTICHOICE', question_text: 'Pick two',
+              options: [{ text: 'a', index: 0 }, { text: 'b', index: 1 }], correct_option_index: [0],
+            }],
+          }
+        }
+      }
+
+      const emit = generate({ compatibilityLevel: NsAssessment.ECompatibilityLevel.BASIC, children: [{ identifier: 'do_section' }] }, withInvalid)
+
+      expect(previewDialog()[1].data).toEqual(expect.objectContaining({
+        skipped: [{ text: 'Pick two', reason: 'It needs at least two correct options.' }],
+        overLimitCount: 1,
+      }))
+      expect((emit.mock.calls[0][0] as any).savedMessage).toBe('1 question saved successfully. 2 could not be added.')
+    })
+
+    it('should add nothing when only the CSV is downloaded', () => {
+      const emit = generate({ compatibilityLevel: 5, children: [{ identifier: 'do_section' }] }, generated, { action: 'DOWNLOAD' })
+
+      expect(previewDialog()).toBeDefined()
+      expect(emit).not.toHaveBeenCalled()
+    })
+
+    it('should add nothing when the review is cancelled', () => {
+      // A cancelled dialog closes with nothing
+      const emit = generate({ compatibilityLevel: 5, children: [{ identifier: 'do_section' }] }, generated, null)
+
+      expect(emit).not.toHaveBeenCalled()
+    })
 
     it('should save the generated questions to the section the way a single question is saved', () => {
       const emit = generate({ compatibilityLevel: 5, children: [{ identifier: 'do_section' }] })
@@ -132,10 +193,8 @@ describe('AssessmentSessionsComponent', () => {
 
     describe('questions the assessment already has', () => {
       const savedBodies = (emit: jest.SpyInstance) => Object.values((emit.mock.calls[0][0] as any).changedData).map((node: any) => node.metadata.body)
-      const duplicatesDialog = () => ((component as any).dialog.open as jest.Mock).mock.calls
-        .find(([dialog]) => dialog === AiDuplicateQuestionsModalComponent)
 
-      it('should list them instead of adding them again, whichever section holds them', () => {
+      it('should list them in the review instead of adding them again, whichever section holds them', () => {
         const emit = generate({
           compatibilityLevel: 5, children: [
             { identifier: 'do_section', children: [] },
@@ -144,7 +203,8 @@ describe('AssessmentSessionsComponent', () => {
         })
 
         expect(savedBodies(emit)).toEqual(['<p>Question 2</p>'])
-        expect(duplicatesDialog()[1].data).toEqual({ questions: [{ text: 'Question 1', qType: 'MCQ-SCA' }], addedCount: 1 })
+        expect(previewBodies()).toEqual(['<p>Question 2</p>'])
+        expect(previewDialog()[1].data.duplicates).toEqual([{ text: 'Question 1', qType: 'MCQ-SCA' }])
       })
 
       it('should not let them use up the room the section has for new questions', () => {
@@ -176,10 +236,10 @@ describe('AssessmentSessionsComponent', () => {
         const emit = generate({ compatibilityLevel: 5, children: [{ identifier: 'do_section' }] }, twice)
 
         expect(savedBodies(emit)).toEqual(['<p>Question 1</p>'])
-        expect(duplicatesDialog()[1].data.questions).toEqual([{ text: 'Question 1', qType: 'MCQ-SCA' }])
+        expect(previewDialog()[1].data.duplicates).toEqual([{ text: 'Question 1', qType: 'MCQ-SCA' }])
       })
 
-      it('should save nothing and only show the list when every question is already added', () => {
+      it('should save nothing and only list them in the review when every question is already added', () => {
         const emit = generate({
           compatibilityLevel: 5, children: [{
             identifier: 'do_section', children: [
@@ -189,14 +249,15 @@ describe('AssessmentSessionsComponent', () => {
         })
 
         expect(emit).not.toHaveBeenCalled()
-        expect(duplicatesDialog()[1].data.addedCount).toBe(0)
+        expect(previewDialog()[1].data.questions).toEqual([])
+        expect(previewDialog()[1].data.duplicates.length).toBe(2)
         expect((component as any).snackBar.open).not.toHaveBeenCalled()
       })
 
-      it('should not open the list when nothing repeats', () => {
+      it('should list none when nothing repeats', () => {
         generate({ compatibilityLevel: 5, children: [{ identifier: 'do_section', children: ['do_q1'] }] })
 
-        expect(duplicatesDialog()).toBeUndefined()
+        expect(previewDialog()[1].data.duplicates).toEqual([])
       })
     })
 

@@ -170,9 +170,9 @@ describe('buildAiQuestionNodes', () => {
 
     expect(nodes).toEqual({});
     expect(skipped).toEqual([
-      { questionId: 'F1', reason: 'Its text has no blank.' },
-      { questionId: 'M1', reason: 'It needs at least two correct options.' },
-      { questionId: 'W1', reason: 'Question type "MCQ_WEIGHTAGE" is not supported.' },
+      { questionId: 'F1', text: 'No blank here', reason: 'Its text has no blank.' },
+      { questionId: 'M1', text: 'Pick', reason: 'It needs at least two correct options.' },
+      { questionId: 'W1', text: 'Rate', reason: 'Question type "MCQ_WEIGHTAGE" is not supported.' },
     ]);
   });
 });

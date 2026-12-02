@@ -12,8 +12,8 @@ import {
 } from '../ai-questions-modal/ai-questions-modal.component'
 import { buildAiQuestionNodes, questionPlainText, questionTextKey } from '../../service/ai-question-nodes'
 import {
-  AiDuplicateQuestionsModalComponent, IAiDuplicateQuestion, IAiDuplicateQuestionsModalData
-} from '../ai-duplicate-questions-modal/ai-duplicate-questions-modal.component'
+  AiQuestionsPreviewComponent, IAiDuplicateQuestion, IAiQuestionsPreviewData, IAiQuestionsPreviewResult
+} from '../ai-questions-preview/ai-questions-preview.component'
 
 /** The most questions one section can be authored with. */
 const MAX_TOTAL_QUESTIONS = 500
@@ -1027,13 +1027,16 @@ export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges
 
     dialogRef.afterClosed().subscribe((result: IAiQuestionsResult) => {
       if (result) {
-        this.saveAiQuestions(result.response, sectionIdentifier)
+        this.reviewAiQuestions(result.response, sectionIdentifier)
       }
     })
   }
 
-  /** Adds the generated questions to the section, saved through the same hierarchy update as questions written by hand. */
-  private saveAiQuestions(response: any, sectionIdentifier: string): void {
+  /**
+   * Shows the generated questions for review. They are added to the section only when the author
+   * chooses to, saved through the same hierarchy update as questions written by hand.
+   */
+  private reviewAiQuestions(response: any, sectionIdentifier: string): void {
     const { nodes, skipped } = buildAiQuestionNodes(response, {
       compatibilityLevel: this.assessmentData?.compatibilityLevel,
       sectionLevelDefinition: this.getCurrentSectionLevelDefinition(),
@@ -1057,29 +1060,39 @@ export class AssessmentSessionsComponent implements OnInit, OnDestroy, OnChanges
     const identifiers = fresh.slice(0, remaining === null ? undefined : remaining)
     const leftOut = skipped.length + fresh.length - identifiers.length
 
-    if (duplicates.length) {
-      this.dialog.open(AiDuplicateQuestionsModalComponent, {
-        width: '720px',
-        maxWidth: '95vw',
-        panelClass: 'ai-duplicate-questions-panel',
-        data: { questions: duplicates, addedCount: identifiers.length } as IAiDuplicateQuestionsModalData,
-        autoFocus: false
-      })
-    }
-    if (!identifiers.length) {
-      // The dialog already says why when every question was a repeat
-      if (!duplicates.length) {
-        this.snackBar.open('None of the generated questions could be added. Try generating them again.')
-      }
+    // When every question was a repeat, the preview still opens to list them
+    if (!identifiers.length && !duplicates.length) {
+      this.snackBar.open('None of the generated questions could be added. Try generating them again.')
       return
     }
-    const changedData: Record<string, any> = {}
-    identifiers.forEach(identifier => changedData[identifier] = nodes[identifier])
-    const saved = `${identifiers.length} ${identifiers.length === 1 ? 'question' : 'questions'} saved successfully`
-    this.updateQuestion.emit({
-      changedData,
-      sectionIdentifier,
-      savedMessage: leftOut ? `${saved}. ${leftOut} could not be added.` : saved,
+    const data: IAiQuestionsPreviewData = {
+      questions: identifiers.map(identifier => nodes[identifier].metadata),
+      duplicates,
+      skipped: skipped.map(({ text, reason }) => ({ text, reason })),
+      overLimitCount: fresh.length - identifiers.length,
+      isQuestionWeightage: this.isAdvancedAssessmentQuestionWeightage(),
+    }
+    this.dialog.open(AiQuestionsPreviewComponent, {
+      width: '1000px',
+      maxWidth: '95vw',
+      maxHeight: '90vh',
+      panelClass: 'ai-questions-preview-panel',
+      data,
+      // Only Cancel, which asks first, may throw the generated questions away
+      disableClose: true,
+      autoFocus: false
+    }).afterClosed().subscribe((result?: IAiQuestionsPreviewResult) => {
+      if (result?.action !== 'ADD' || !identifiers.length) {
+        return
+      }
+      const changedData: Record<string, any> = {}
+      identifiers.forEach(identifier => changedData[identifier] = nodes[identifier])
+      const saved = `${identifiers.length} ${identifiers.length === 1 ? 'question' : 'questions'} saved successfully`
+      this.updateQuestion.emit({
+        changedData,
+        sectionIdentifier,
+        savedMessage: leftOut ? `${saved}. ${leftOut} could not be added.` : saved,
+      })
     })
   }
 
