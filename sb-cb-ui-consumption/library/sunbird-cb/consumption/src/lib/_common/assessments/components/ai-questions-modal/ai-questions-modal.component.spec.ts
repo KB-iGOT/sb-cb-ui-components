@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { NoopAnimationsModule } from '@angular/platform-browser/animations'
 import { MatDialog, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog'
 import { MatSnackBar } from '@angular/material/snack-bar'
+import { MatCheckboxModule } from '@angular/material/checkbox'
 import { NO_ERRORS_SCHEMA } from '@angular/core'
 import { of } from 'rxjs'
 
@@ -39,15 +40,16 @@ describe('AiQuestionsModalComponent', () => {
     return dialog.open.mock.calls[0][1].data.formData
   }
 
-  beforeEach(() => {
-    jest.clearAllMocks()
-    progressResult = completed
+  /** Renders the modal, opened with the test data and any overrides. */
+  function render(overrides: Partial<IAiQuestionsModalData> = {}): HTMLElement {
+    TestBed.resetTestingModule()
     TestBed.configureTestingModule({
       declarations: [AiQuestionsModalComponent],
-      imports: [NoopAnimationsModule],
+      // The real checkbox, so a test can tick and clear courses as the author does
+      imports: [NoopAnimationsModule, MatCheckboxModule],
       providers: [
         { provide: MatDialogRef, useValue: dialogRef },
-        { provide: MAT_DIALOG_DATA, useValue: data },
+        { provide: MAT_DIALOG_DATA, useValue: { ...data, ...overrides } },
         { provide: MatDialog, useValue: dialog },
         { provide: MatSnackBar, useValue: { open: jest.fn() } },
         { provide: AssessmentService, useValue: assessmentService },
@@ -57,6 +59,13 @@ describe('AiQuestionsModalComponent', () => {
     fixture = TestBed.createComponent(AiQuestionsModalComponent)
     component = fixture.componentInstance
     fixture.detectChanges()
+    return fixture.nativeElement
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks()
+    progressResult = completed
+    render()
   })
 
   it('should create', () => {
@@ -178,5 +187,80 @@ describe('AiQuestionsModalComponent', () => {
     component.generate()
     expect(dialogRef.close).not.toHaveBeenCalled()
     expect(component.generating).toBe(false)
+  })
+
+  describe('courses from the linked plan', () => {
+    const courses = [
+      { identifier: 'do_1', name: 'Cervical Cancer Screening', language: 'English' },
+      { identifier: 'do_2', name: 'Oral Cancer Screening' },
+      { identifier: 'do_3', name: 'Breast Cancer Screening', language: 'Hindi' },
+    ]
+    let element: HTMLElement
+
+    const checkboxes = () => Array.from(element.querySelectorAll('.course-check input')) as HTMLInputElement[]
+    const text = (selector: string) => (element.querySelector(selector)?.textContent || '').replace(/\s+/g, ' ').trim()
+    const generateButton = () => element.querySelector('.modal-foot .btn-primary') as HTMLButtonElement
+    /** Clicks the course's checkbox, as the author does. */
+    function toggle(index: number): void {
+      checkboxes()[index].click()
+      fixture.detectChanges()
+    }
+
+    beforeEach(() => {
+      element = render({ courses })
+    })
+
+    it('should start with every course selected, and generate from all of them', () => {
+      expect(checkboxes().map(checkbox => checkbox.checked)).toEqual([true, true, true])
+      expect(text('.ctx + .hint')).toBe('3 of 3 selected. Questions are generated from the selected courses only.')
+
+      component.generate()
+
+      expect(sentFormData().get('course_ids')).toBe('do_1,do_2,do_3')
+    })
+
+    it('should generate from only the courses left selected', () => {
+      toggle(1)
+
+      expect(checkboxes().map(checkbox => checkbox.checked)).toEqual([true, false, true])
+      expect(element.querySelectorAll('.ctx-item')[1].classList).toContain('unselected')
+      expect(text('.ctx + .hint')).toBe('2 of 3 selected. Questions are generated from the selected courses only.')
+
+      component.generate()
+
+      expect(sentFormData().get('course_ids')).toBe('do_1,do_3')
+      expect(sentFormData().get('course_names')).toBe('Cervical Cancer Screening (English),Breast Cancer Screening (Hindi)')
+      expect(dialogRef.close).toHaveBeenCalledWith(expect.objectContaining({
+        request: expect.objectContaining({ courses: [courses[0], courses[2]] }),
+      }))
+    })
+
+    it('should not generate until at least one course is selected', () => {
+      [0, 1, 2].forEach(toggle)
+
+      const message = 'Select at least one course to generate questions from.'
+      expect(component.errorMessage).toBe(message)
+      expect(text('.course-error')).toBe(message)
+      expect(text('.foot-msg')).toBe(message)
+      expect(generateButton().disabled).toBe(true)
+      component.generate()
+      expect(dialog.open).not.toHaveBeenCalled()
+
+      toggle(2)
+
+      expect(component.errorMessage).toBe('')
+      expect(element.querySelector('.course-error')).toBeNull()
+      expect(generateButton().disabled).toBe(false)
+      component.generate()
+      expect(sentFormData().get('course_ids')).toBe('do_3')
+    })
+
+    it('should keep the selection in the order the courses are linked', () => {
+      [0, 1, 2].forEach(toggle)
+      toggle(2)
+      toggle(0)
+
+      expect(component.selectedCourses.map(course => course.identifier)).toEqual(['do_1', 'do_3'])
+    })
   })
 })
