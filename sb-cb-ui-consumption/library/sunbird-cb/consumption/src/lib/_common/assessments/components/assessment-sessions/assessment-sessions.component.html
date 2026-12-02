@@ -218,6 +218,11 @@
           <mat-error *ngIf="currentBasicSectionGroup?.get('totalQuestions')?.hasError('max')">
             Cannot add more than {{ maxTotalQuestions }} questions
           </mat-error>
+          <mat-error *ngIf="currentBasicSectionGroup?.get('totalQuestions')?.hasError('totalBelowAdded')">
+            Cannot be less than the
+            {{ currentBasicSectionGroup?.get('totalQuestions')?.getError('totalBelowAdded')?.added }}
+            questions already added
+          </mat-error>
         </mat-form-field>
       </div>
 
@@ -328,6 +333,11 @@
           </mat-error>
           <mat-error *ngIf="basicAssessmentForm?.get('totalQuestions')?.hasError('max')">
             Cannot add more than {{ maxTotalQuestions }} questions
+          </mat-error>
+          <mat-error *ngIf="basicAssessmentForm?.get('totalQuestions')?.hasError('totalBelowAdded')">
+            Cannot be less than the
+            {{ basicAssessmentForm?.get('totalQuestions')?.getError('totalBelowAdded')?.added }}
+            questions already added
           </mat-error>
         </mat-form-field>
       </div>

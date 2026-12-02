@@ -44,6 +44,23 @@
   font-size: 16px;
 }
 
+.question-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ai-generated-tag {
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  color: #1B4CA1;
+  background-color: #e7eefa;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
 .question-actions {
   display: flex;
   gap: 4px;
