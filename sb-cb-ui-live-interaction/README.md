@@ -11,7 +11,7 @@ Run these from this folder:
 | Command | What it does |
 |---|---|
 | `yarn install` | Installs the workspace. |
-| `yarn test` (or `npx jest`) | Runs the unit tests. |
+| `yarn test` (or `npx jest`) | Runs the unit tests. `@sunbird-cb/utils-v2` imports `moment`, which this workspace does not install: jest maps it to `library/sunbird-cb/live-interaction/moment.jest.js`, a stand-in built on `dayjs`. |
 | `yarn build` | Builds `dist/sunbird-cb/live-interaction` in **full** compilation mode, for the dist linked into a portal's dev server (that server does not run the Angular linker on it). |
 | `yarn build-watch` | The same build, rebuilt on every change. |
 | `yarn build:prod` | Builds in **partial** compilation mode, for publishing. ng-packagr refuses to publish a full build. |

@@ -16,6 +16,9 @@
     "setupFilesAfterEnv": [
       "<rootDir>/library/sunbird-cb/live-interaction/setup.jest.ts"
     ],
+    "moduleNameMapper": {
+      "^moment$": "<rootDir>/library/sunbird-cb/live-interaction/moment.jest.js"
+    },
     "testPathIgnorePatterns": [
       "<rootDir>/node_modules/",
       "<rootDir>/dist/"
@@ -56,10 +59,10 @@
     "@types/jest": "^29.5.14",
     "@types/lodash": "^4.14.168",
     "@types/node": "^12.11.1",
+    "dayjs": "^1.9.7",
     "jest": "^29.7.0",
     "jest-preset-angular": "^14.5.1",
     "lodash": "^4.17.21",
-    "moment": "^2.29.1",
     "ng-packagr": "^20.3.2",
     "ngx-image-cropper": "^6.3.4",
     "typescript": "~5.8.3"
