@@ -51,7 +51,7 @@
       <div class="li-deck-main">
         <sb-uic-li-banner *ngIf="deckNotLaunched()" class="li-deck-banner li-deck-banner--waiting" tone="info">
           <strong>{{ labels.deckNotLaunched }}</strong> {{ lobbyHint().before }}<button type="button"
-            class="li-deck-link" (click)="selectTab('lobby')">{{ labels.tabLobby }}</button>{{ lobbyHint().after }}
+            class="li-deck-link" (click)="selectTab('lobby', 'question-deck')">{{ labels.tabLobby }}</button>{{ lobbyHint().after }}
         </sb-uic-li-banner>
         <sb-uic-li-banner *ngIf="ended()" class="li-deck-banner li-deck-banner--closed" tone="ended"
           [text]="labels.sessionClosed">

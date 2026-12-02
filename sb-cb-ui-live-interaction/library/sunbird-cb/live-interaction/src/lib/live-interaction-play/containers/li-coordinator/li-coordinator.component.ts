@@ -32,6 +32,7 @@ import {
   RtsFrame,
 } from '../../models/li-play.model'
 import { LiClock } from '../../services/li-clock'
+import { LiCurrentUser, LiPlayUser } from '../../services/li-current-user'
 import {
   LiLiveCardOptions,
   liCardMeta,
@@ -51,6 +52,14 @@ import {
 } from '../../services/rts-adapter'
 import { RTS_ERROR_TIMEOUT, RtsConnection, RtsRequestError, liSocketConnectionFactory } from '../../services/rts-connection'
 import { RtsSessionStore } from '../../services/rts-session.store'
+import {
+  LI_TELEMETRY_ACTIONS,
+  LiTelemetry,
+  LiTelemetryAction,
+  LiTelemetryScreen,
+  liQuestionTarget,
+  liTabAction,
+} from '../../services/li-telemetry'
 import {
   LIVE_INTERACTION_PLAY_CONFIG,
   LI_PLAY_HOST,
@@ -137,7 +146,7 @@ const LI_DECK_TICK_MS = 1000
   templateUrl: './li-coordinator.component.html',
   styleUrls: ['./li-coordinator.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [LiClock, RtsSessionStore, LiStageChannel],
+  providers: [LiClock, RtsSessionStore, LiStageChannel, LiTelemetry, LiCurrentUser],
   standalone: false,
 })
 export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
@@ -427,6 +436,8 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     private readonly dialog: MatDialog,
     private readonly snackBar: MatSnackBar,
     private readonly zone: NgZone,
+    private readonly telemetry: LiTelemetry,
+    private readonly user: LiCurrentUser,
     @Inject(LI_PLAY_HOST) private readonly host: LiPlayHost,
     @Optional() @Inject(LIVE_INTERACTION_PLAY_CONFIG) configInput: LiPlayConfigInput | null,
     @Optional() @Inject(LI_RTS_CONNECTION_FACTORY) connectionFactory: LiRtsConnectionFactory | null,
@@ -487,8 +498,15 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.stageChannel.close()
   }
 
-  selectTab(tab: LiCoordinatorTab): void {
+  /** a tab was picked: the header's tabs, or a link to one from the lobby or the deck (`from`, for telemetry) */
+  /** the signed-in user (utils-v2 ConfigurationsService), read when asked; null without a profile. Not shown yet */
+  currentUser(): LiPlayUser | null {
+    return this.user.get()
+  }
+
+  selectTab(tab: LiCoordinatorTab, from: LiTelemetryScreen = 'header'): void {
     if (tab !== this.activeTab()) {
+      this.telemetry.interact(from, liTabAction(tab))
       this.activeTab.set(tab)
       this.tabChange.emit(tab)
     }
@@ -496,12 +514,14 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
 
   onViewChange(view: LiPlayView): void {
     if (view === 'stage') {
+      this.telemetry.interact('header', LI_TELEMETRY_ACTIONS.viewStage)
       this.openStage.emit({ rtsCode: this.rtsCode(), reason: 'switch' })
     }
   }
 
   /** Display QR in Stage View: the host opens or focuses the stage tab, which is told to show the QR */
   displayQrInStage(): void {
+    this.telemetry.interact('lobby', LI_TELEMETRY_ACTIONS.displayQrStage)
     this.openStage.emit({ rtsCode: this.rtsCode(), reason: 'qr' })
     this.stageChannel.post('SHOW_QR')
   }
@@ -549,6 +569,9 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
         cancelLabel: this.labels.leaveStay,
         extraLabel: this.labels.leaveEndForAll,
       }).subscribe(result => {
+        // Escape or a backdrop click stays, as Stay does
+        this.telemetry.interact('leave-dialog', result === true ? LI_TELEMETRY_ACTIONS.leave
+          : result === 'extra' ? LI_TELEMETRY_ACTIONS.leaveEndAll : LI_TELEMETRY_ACTIONS.leaveStay)
         if (result !== 'extra') {
           done(result === true)
           return
@@ -574,13 +597,14 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     }
     this.confirm(this.labels.launchConfirm, this.labels.launchConfirmYes, 'primary', 'play_circle').subscribe(confirmed => {
       if (confirmed && this.canLaunch()) {
+        this.telemetry.interact('lobby', LI_TELEMETRY_ACTIONS.launch)
         this.startSession()
       }
     })
   }
 
   viewReport(): void {
-    this.selectTab('reports')
+    this.selectTab('reports', 'lobby')
   }
 
   /** Retry after "Can't reach live service" */
@@ -597,19 +621,16 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   // Question Deck
 
   prev(): void {
-    this.selectQuestion(this.cursor() - 1)
+    this.moveCursor(this.cursor() - 1, LI_TELEMETRY_ACTIONS.prev)
   }
 
   next(): void {
-    this.selectQuestion(this.cursor() + 1)
+    this.moveCursor(this.cursor() + 1, LI_TELEMETRY_ACTIONS.next)
   }
 
   /** moves the cursor only; nothing is sent */
   selectQuestion(index: number): void {
-    const total = this.questions().length
-    if (total && index >= 0 && index < total) {
-      this.cursor.set(index)
-    }
+    this.moveCursor(index, LI_TELEMETRY_ACTIONS.selectQuestion)
   }
 
   /** Start pushes the cursor question; on the live question the same button stops and resumes its answers */
@@ -626,6 +647,8 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     if (!push) {
       return
     }
+    this.telemetry.interact('question-deck', primary.action === 'stop' ? LI_TELEMETRY_ACTIONS.stopAnswers
+      : LI_TELEMETRY_ACTIONS.resumeAnswers, { target: liQuestionTarget(this.cursor()) })
     if (primary.action === 'stop') {
       this.deckRequest('STOP_ANSWERS', { pushId: push.pushId })
     } else {
@@ -644,6 +667,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   reveal(): void {
     const push = this.store.push()
     if (this.canReveal() && push) {
+      this.telemetry.interact('question-deck', LI_TELEMETRY_ACTIONS.revealAnswer)
       this.deckRequest('REVEAL_ANSWER', { pushId: push.pushId })
     }
   }
@@ -655,20 +679,29 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       return
     }
     if (!this.store.resultsShown()) {
+      this.telemetry.interact('question-deck', LI_TELEMETRY_ACTIONS.showResults)
       this.deckRequest('SHOW_RESULTS', { pushId: push.pushId })
     } else if (this.config.features.hideResults) {
+      this.telemetry.interact('question-deck', LI_TELEMETRY_ACTIONS.hideResults)
       this.deckRequest('HIDE_RESULTS', { pushId: push.pushId })
     }
   }
 
   onTimerEnabled(enabled: boolean): void {
+    if (enabled !== this.timerOn()) {
+      this.telemetry.interact('question-deck', enabled ? LI_TELEMETRY_ACTIONS.timerOn : LI_TELEMETRY_ACTIONS.timerOff)
+    }
     this.timerOn.set(enabled)
     this.timerChanged()
   }
 
   onTimerSeconds(seconds: number): void {
     const { minSec, maxSec } = this.config.timer
-    this.timerSec.set(Math.min(maxSec, Math.max(minSec, seconds)))
+    const value = Math.min(maxSec, Math.max(minSec, seconds))
+    if (value !== this.timerSec()) {
+      this.telemetry.interact('question-deck', LI_TELEMETRY_ACTIONS.timerChange, { pageid: String(value) })
+    }
+    this.timerSec.set(value)
     this.timerChanged()
   }
 
@@ -682,6 +715,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       .subscribe(confirmed => {
         // the room may have changed while the dialog was open
         if (confirmed && run === this.run && !this.ended()) {
+          this.telemetry.interact('question-deck', LI_TELEMETRY_ACTIONS.closeSession)
           this.deckRequest('END_SESSION', {})
         }
       })
@@ -705,6 +739,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       return
     }
     this.started = true
+    this.telemetry.setContext(context)
     if (!this.group()) {
       this.runSubs.add(this.host.getQuestionGroup(context.programId, context.groupId).pipe(take(1)).subscribe({
         next: group => this.group.set(group || null),
@@ -743,6 +778,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.setupFailed.set(false)
     this.launching.set(false)
     this.store.reset()
+    this.telemetry.setContext(null)
     this.started = false
     this.cursor.set(0)
     this.pending.set(null)
@@ -759,6 +795,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     if (!question) {
       return
     }
+    this.telemetry.interact('question-deck', LI_TELEMETRY_ACTIONS.pushQuestion, { target: liQuestionTarget(index) })
     const view = this.questions()[index]
     const timerSec = this.timerOn() ? this.timerSec() : null
     const body = liPushQuestionBody(question, index, timerSec)
@@ -781,6 +818,17 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
         this.cursor.set(index)
       }
     })
+  }
+
+  /** Prev / Next / a list row: the cursor moves (nothing is sent), and the move is raised with its new question */
+  private moveCursor(index: number, action: LiTelemetryAction): void {
+    const total = this.questions().length
+    if (total && index >= 0 && index < total) {
+      if (index !== this.cursor()) {
+        this.telemetry.interact('question-deck', action, { target: liQuestionTarget(index) })
+      }
+      this.cursor.set(index)
+    }
   }
 
   /** a timer change while answers are open: UPDATE_TIMER (B7), or a hint that it applies to the next push */

@@ -3,6 +3,7 @@ import { MatDialog } from '@angular/material/dialog'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { NoopAnimationsModule } from '@angular/platform-browser/animations'
 import { of, throwError } from 'rxjs'
+import { ConfigurationsService, EventService } from '@sunbird-cb/utils-v2'
 import { LiveInteractionPlayModule } from '../../live-interaction-play.module'
 import { LiConfirmDialogComponent } from '../../ui/li-confirm-dialog/li-confirm-dialog.component'
 import { LiContext, LiOpenStage } from '../../models/li-play.model'
@@ -64,6 +65,8 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
       providers: [
         { provide: LI_PLAY_HOST, useValue: host },
         { provide: LI_RTS_CONNECTION_FACTORY, useValue: () => fake },
+        { provide: EventService, useValue: { raiseInteractTelemetry: jest.fn() } },
+        { provide: ConfigurationsService, useValue: { userProfile: null } },
         ...extraProviders,
       ],
     })

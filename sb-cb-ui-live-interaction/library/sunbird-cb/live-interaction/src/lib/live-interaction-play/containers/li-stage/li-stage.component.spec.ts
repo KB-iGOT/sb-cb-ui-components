@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { NoopAnimationsModule } from '@angular/platform-browser/animations'
 import { of } from 'rxjs'
+import { ConfigurationsService, EventService } from '@sunbird-cb/utils-v2'
 import { LiveInteractionPlayModule } from '../../live-interaction-play.module'
 import { LiQuestion } from '../../models/li-question.model'
 import { LiContext, LiOpenCoordinator, LiPerson } from '../../models/li-play.model'
@@ -79,6 +80,7 @@ describe('LiStageComponent', () => {
     qrUrl?: string
     questions?: LiQuestion[]
     getRtsCode?: jest.Mock
+    userProfile?: any
   }
 
   function setup(options: SetupOptions = {}): void {
@@ -99,6 +101,8 @@ describe('LiStageComponent', () => {
       providers: [
         { provide: LI_PLAY_HOST, useValue: host },
         { provide: LI_RTS_CONNECTION_FACTORY, useValue: () => fake },
+        { provide: EventService, useValue: { raiseInteractTelemetry: jest.fn() } },
+        { provide: ConfigurationsService, useValue: { userProfile: options.userProfile || null } },
       ],
     })
     fixture = TestBed.createComponent(LiStageComponent)
@@ -514,6 +518,73 @@ describe('LiStageComponent', () => {
       expect(text('.li-stage-end-questions')).toBe('1 question run')
       expect(follower.sent).toEqual([])
       room.close()
+    })
+  })
+
+  describe('telemetry and the current user', () => {
+    function raiseMock(): jest.Mock {
+      return (TestBed.inject(EventService) as any).raiseInteractTelemetry
+    }
+
+    it('raises only li-view-coordinator, once, from the Coordinator side of the switch', () => {
+      setup()
+      emit(pushedFrame(0, 'p1', 30))
+      emit({ event: 'ANSWERS_STOPPED', data: { pushId: 'p1' } })
+      emit({ event: 'SESSION_ENDED', data: {} })
+      const options = all('.li-view-option')
+      options[1].click()
+      expect(raiseMock()).not.toHaveBeenCalled()
+      options[0].click()
+      expect(raiseMock().mock.calls).toEqual([[
+        { type: 'click', subType: 'header', id: 'li-view-coordinator' },
+        { id: 'group-1', type: 'LiveInteraction', rollup: { l1: 'do_program', l2: 'batch-1', l3: 'session-1' } },
+        { module: 'Live Interaction' },
+      ]])
+    })
+
+    it('raises with the new object and rollup after a context change', () => {
+      setup()
+      fixture.componentRef.setInput('context', { ...context, sessionId: 'session-2', groupId: 'group-2' })
+      render()
+      all('.li-view-option')[0].click()
+      expect(raiseMock()).toHaveBeenCalledTimes(1)
+      expect(raiseMock().mock.calls[0][1]).toEqual(
+        { id: 'group-2', type: 'LiveInteraction', rollup: { l1: 'do_program', l2: 'batch-1', l3: 'session-2' } })
+    })
+
+    it('drops the old context when the context becomes null', () => {
+      setup()
+      fixture.componentRef.setInput('context', null)
+      render()
+      component.onViewChange('coordinator')
+      expect(raiseMock().mock.calls[0][1]).toEqual({ id: '', type: 'LiveInteraction', rollup: { l1: '', l2: '', l3: '' } })
+    })
+
+    it('still opens the coordinator when telemetry throws', () => {
+      setup({ fake: { status: 'WAITING' } })
+      raiseMock().mockImplementation(() => {
+        throw new Error('telemetry down')
+      })
+      const opened: LiOpenCoordinator[] = []
+      component.openCoordinator.subscribe((event: LiOpenCoordinator) => opened.push(event))
+      all('.li-view-option')[0].click()
+      expect(opened).toEqual([{ rtsCode: 'ABC123' }])
+    })
+
+    it('exposes currentUser: null without a profile', () => {
+      setup()
+      expect(component.currentUser()).toBeNull()
+    })
+
+    it('reads a profile loaded after the stage was created', () => {
+      setup()
+      ;(TestBed.inject(ConfigurationsService) as any).userProfile = { userId: 'u-3', firstName: 'Priya', lastName: 'Nair' }
+      expect(component.currentUser()).toEqual({ userId: 'u-3', name: 'Priya Nair' })
+    })
+
+    it('exposes currentUser from the profile', () => {
+      setup({ userProfile: { userId: 'u-9', givenName: 'Meera', profileImage: 'm.png' } })
+      expect(component.currentUser()).toEqual({ userId: 'u-9', name: 'Meera', avatarUrl: 'm.png' })
     })
   })
 })

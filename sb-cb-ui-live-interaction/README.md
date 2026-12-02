@@ -2,7 +2,7 @@
 
 The Live Interaction run time, `LiveInteractionPlayModule`: the Program Coordinator's lobby, question deck and stage, the shared question and result pieces the learner player reuses, and the RTS socket layer (`RtsConnection`, `RtsSessionStore`, `FakeRtsConnection`).
 
-It is a package of its own, so socket fixes ship without a `@sunbird-cb/consumption` release. It depends only on Angular, Angular Material and rxjs. Authoring (the form builder, the picker, session resources) stays in `@sunbird-cb/consumption`.
+It is a package of its own, so socket fixes ship without a `@sunbird-cb/consumption` release. It depends on Angular, Angular Material, rxjs and `@sunbird-cb/utils-v2` (for telemetry and the current user). Authoring (the form builder, the picker, session resources) stays in `@sunbird-cb/consumption`.
 
 ## Commands
 
@@ -15,6 +15,29 @@ Run these from this folder:
 | `yarn build` | Builds `dist/sunbird-cb/live-interaction` in **full** compilation mode, for the dist linked into a portal's dev server (that server does not run the Angular linker on it). |
 | `yarn build-watch` | The same build, rebuilt on every change. |
 | `yarn build:prod` | Builds in **partial** compilation mode, for publishing. ng-packagr refuses to publish a full build. |
+
+## Telemetry and the current user
+
+The coordinator and stage raise interact telemetry through `@sunbird-cb/utils-v2`'s root `EventService`, and read the signed-in user from its root `ConfigurationsService.userProfile`. The host must provide both, with what they need (the `environment` token for `EventService`, `HttpClient` for `ConfigurationsService`). Both portals already do. If either is missing or fails, events are dropped silently and `currentUser()` is `null`; no feature breaks.
+
+Every event is `raiseInteractTelemetry(edata, object, pageContext)`:
+
+| Argument | Value |
+|---|---|
+| `edata` | `{ type: 'click', subType: 'lobby' \| 'question-deck' \| 'leave-dialog' \| 'header', id: <action id>, target?: 'Q<n>', pageid?: <string> }` |
+| `object` | `{ id: <groupId>, type: 'LiveInteraction', rollup: { l1: <programId>, l2: <batchId>, l3: <sessionId> } }` |
+| `pageContext` | `{ module: 'Live Interaction' }` |
+
+The action ids (`LI_TELEMETRY_ACTIONS`) are raised when the user acts, not when a reply arrives, and only when something changes:
+
+| Screen | Action ids |
+|---|---|
+| Lobby | `li-launch` (once confirmed), `li-display-qr-stage` |
+| Question Deck | `li-push-question`, `li-stop-answers`, `li-resume-answers` (target: the question); `li-next`, `li-prev`, `li-select-question` (target: the question moved to); `li-reveal-answer`; `li-show-results`, `li-hide-results`; `li-timer-on`, `li-timer-off`; `li-timer-change` (`pageid`: the new seconds); `li-close-session` (once confirmed) |
+| Leave dialog | `li-leave-stay` (Stay, Escape or backdrop), `li-leave`, `li-leave-end-all` |
+| Header | `li-view-stage` (coordinator), `li-view-coordinator` (stage), `li-tab-lobby`, `li-tab-deck`, `li-tab-reports` |
+
+The stage raises only `li-view-coordinator`. Page impressions are not raised here: the portal shell raises them from the route data.
 
 ## Using it in the creation portal before it is published
 

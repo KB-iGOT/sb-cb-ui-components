@@ -4,6 +4,7 @@ import { MatDialog } from '@angular/material/dialog'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { NoopAnimationsModule } from '@angular/platform-browser/animations'
 import { Subject, of } from 'rxjs'
+import { ConfigurationsService, EventService } from '@sunbird-cb/utils-v2'
 import { LiQuestion } from '../../models/li-question.model'
 import { LiveInteractionPlayModule } from '../../live-interaction-play.module'
 import { LiConfirmDialogComponent } from '../../ui/li-confirm-dialog/li-confirm-dialog.component'
@@ -67,6 +68,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       providers: [
         { provide: LI_PLAY_HOST, useValue: host },
         { provide: LI_RTS_CONNECTION_FACTORY, useValue: () => fake },
+        { provide: EventService, useValue: { raiseInteractTelemetry: jest.fn() } },
+        { provide: ConfigurationsService, useValue: { userProfile: null } },
         ...(config ? [{ provide: LIVE_INTERACTION_PLAY_CONFIG, useValue: config }] : []),
       ],
     })

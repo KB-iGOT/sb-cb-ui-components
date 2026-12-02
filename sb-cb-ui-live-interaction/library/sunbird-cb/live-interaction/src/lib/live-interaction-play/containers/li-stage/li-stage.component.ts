@@ -26,11 +26,13 @@ import {
   LiStageScreen,
 } from '../../models/li-play.model'
 import { LiClock } from '../../services/li-clock'
+import { LiCurrentUser, LiPlayUser } from '../../services/li-current-user'
 import { liLiveCardState, liLiveCardValues } from '../../services/li-live-card'
 import { LiStageChannel } from '../../services/li-stage-channel'
 import { liPlayQuestionFrom, liPlayQuestionFromPush } from '../../services/rts-adapter'
 import { RtsConnection, liSocketConnectionFactory } from '../../services/rts-connection'
 import { RtsSessionStore } from '../../services/rts-session.store'
+import { LI_TELEMETRY_ACTIONS, LiTelemetry } from '../../services/li-telemetry'
 import {
   LIVE_INTERACTION_PLAY_CONFIG,
   LI_PLAY_HOST,
@@ -56,8 +58,9 @@ export const LI_STAGE_MAX_TEXT_ANSWERS = 12
  * before the first question or after Display QR in Stage View; the live results card for the live question, large
  * and without names; the end screen once the run ends.
  * It is read-only: its own coordinator socket sends no requests, and it closes the socket on destroy without LEAVE.
- * It never shows names, the participant list or respondents (R3). It listens on LiStageChannel for SHOW_QR (the QR
- * until the next question is pushed) and SHOW_LIVE (back at once).
+ * It never shows names, the participant list or respondents (R3). Its only telemetry is the switch to the
+ * coordinator. It listens on LiStageChannel for SHOW_QR (the QR until the next question is pushed) and SHOW_LIVE
+ * (back at once).
  * The host provides LI_PLAY_HOST, and may provide LIVE_INTERACTION_PLAY_CONFIG and LI_RTS_CONNECTION_FACTORY.
  */
 @Component({
@@ -65,7 +68,7 @@ export const LI_STAGE_MAX_TEXT_ANSWERS = 12
   templateUrl: './li-stage.component.html',
   styleUrls: ['./li-stage.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [LiClock, RtsSessionStore, LiStageChannel],
+  providers: [LiClock, RtsSessionStore, LiStageChannel, LiTelemetry, LiCurrentUser],
   standalone: false,
 })
 export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
@@ -212,6 +215,8 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
     private readonly clock: LiClock,
     private readonly stageChannel: LiStageChannel,
     private readonly zone: NgZone,
+    private readonly telemetry: LiTelemetry,
+    private readonly user: LiCurrentUser,
     @Inject(LI_PLAY_HOST) private readonly host: LiPlayHost,
     @Optional() @Inject(LIVE_INTERACTION_PLAY_CONFIG) configInput: LiPlayConfigInput | null,
     @Optional() @Inject(LI_RTS_CONNECTION_FACTORY) connectionFactory: LiRtsConnectionFactory | null,
@@ -262,8 +267,14 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
     this.stageChannel.close()
   }
 
+  /** the signed-in user (utils-v2 ConfigurationsService), read when asked; null without a profile. Not shown yet */
+  currentUser(): LiPlayUser | null {
+    return this.user.get()
+  }
+
   onViewChange(view: LiPlayView): void {
     if (view === 'coordinator') {
+      this.telemetry.interact('header', LI_TELEMETRY_ACTIONS.viewCoordinator)
       this.openCoordinator.emit({ rtsCode: this.rtsCode() })
     }
   }
@@ -285,6 +296,7 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
       return
     }
     this.started = true
+    this.telemetry.setContext(context)
     if (!this.group()) {
       this.runSubs.add(this.host.getQuestionGroup(context.programId, context.groupId).pipe(take(1)).subscribe({
         next: group => this.group.set(group || null),
@@ -321,6 +333,7 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
     this.qrUrl.set(null)
     this.setupFailed.set(false)
     this.store.reset()
+    this.telemetry.setContext(null)
     this.qrMode.set(false)
     this.qrBaseline = undefined
     this.started = false

@@ -49,11 +49,19 @@
     "@angular/cli": "^20.3.15",
     "@angular/compiler-cli": "^20.3.16",
     "@angular/language-service": "^20.3.16",
+    "@angular/router": "^20.3.16",
+    "@ngx-translate/core": "^15.0.0",
+    "@project-sunbird/telemetry-sdk": "^2.0.1",
+    "@sunbird-cb/utils-v2": "0.1.1-cbrelease-4.8.42",
     "@types/jest": "^29.5.14",
+    "@types/lodash": "^4.14.168",
     "@types/node": "^12.11.1",
     "jest": "^29.7.0",
     "jest-preset-angular": "^14.5.1",
+    "lodash": "^4.17.21",
+    "moment": "^2.29.1",
     "ng-packagr": "^20.3.2",
+    "ngx-image-cropper": "^6.3.4",
     "typescript": "~5.8.3"
   }
 }
