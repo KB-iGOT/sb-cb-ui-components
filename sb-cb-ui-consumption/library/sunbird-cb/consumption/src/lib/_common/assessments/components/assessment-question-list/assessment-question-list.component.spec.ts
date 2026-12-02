@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core'
 import { MatDialog } from '@angular/material/dialog'
+import { MatCheckboxModule } from '@angular/material/checkbox'
 
 import { AssessmentQuestionListComponent } from './assessment-question-list.component';
 import { AssessmentService } from '../../service/assessment.service'
@@ -14,6 +15,8 @@ describe('AssessmentQuestionListComponent', () => {
     readOnly = false;
     TestBed.configureTestingModule({
       declarations: [AssessmentQuestionListComponent],
+      // The real checkbox, so a test can click it as the author does
+      imports: [MatCheckboxModule],
       providers: [
         { provide: AssessmentService, useValue: { getReadOnly: () => readOnly, generateUUID: () => 'uuid' } },
         { provide: MatDialog, useValue: {} },
@@ -60,6 +63,38 @@ describe('AssessmentQuestionListComponent', () => {
 
       expect(element.querySelector('.question-actions')).toBeNull();
       expect(label(element)).not.toBeNull();
+    });
+  });
+
+  describe('picking the question to delete along with others', () => {
+    const checkbox = (element: HTMLElement) => element.querySelector('.select-question input') as HTMLInputElement | null;
+
+    it('should report the pick without opening the question', () => {
+      component.selectable = true;
+      const element = render({ qType: 'MCQ-SCA', identifier: 'do_1' });
+      const picks: boolean[] = [];
+      component.selectedChange.subscribe((selected: boolean) => picks.push(selected));
+      const expand = jest.spyOn(component.questionExpanded, 'emit');
+
+      checkbox(element)?.click();
+
+      expect(picks).toEqual([true]);
+      expect(expand).not.toHaveBeenCalled();
+    });
+
+    it('should show whether the question is picked', () => {
+      component.selectable = true;
+      component.selected = true;
+
+      expect(checkbox(render({ qType: 'MCQ-SCA', identifier: 'do_1' }))?.checked).toBe(true);
+    });
+
+    it('should only offer the pick where the list asks for it, and never when the assessment is read only', () => {
+      expect(checkbox(render({ qType: 'MCQ-SCA', identifier: 'do_1' }))).toBeNull();
+
+      readOnly = true;
+      component.selectable = true;
+      expect(checkbox(render({ qType: 'MCQ-SCA', identifier: 'do_1' }))).toBeNull();
     });
   });
 });

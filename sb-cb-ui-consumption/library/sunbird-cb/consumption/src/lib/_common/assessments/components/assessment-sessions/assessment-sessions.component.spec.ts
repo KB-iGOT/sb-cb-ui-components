@@ -88,6 +88,132 @@ describe('AssessmentSessionsComponent', () => {
     });
   });
 
+  describe('deleting several questions at once', () => {
+    let emit: jest.SpyInstance;
+    let snackBar: jest.SpyInstance;
+
+    /** Opens a basic assessment whose section holds saved questions do_q0, do_q1 and do_q2. */
+    beforeEach(() => {
+      jest.spyOn((component as any).assessmentService, 'getAssessmentHierarchyData').mockReturnValue({
+        compatibilityLevel: NsAssessment.ECompatibilityLevel.BASIC,
+        children: [{ identifier: 'do_section', totalQuestions: 10, children: [0, 1, 2].map(n => ({ identifier: `do_q${n}`, qType: 'MCQ-SCA' })) }],
+      });
+      component.loadAssessmentData();
+      emit = jest.spyOn(component.updateQuestion, 'emit');
+      snackBar = jest.spyOn((component as any).snackBar, 'open').mockReturnValue(undefined);
+    });
+
+    /** Answers "are you sure" with the given choice, and hands back what it asked. */
+    function confirmWith(answer: boolean): () => string {
+      const open = jest.spyOn((component as any).dialog, 'open').mockReturnValue({ afterClosed: () => of(answer) } as any);
+      return () => (open.mock.calls[0][1] as any).data.planeDescription;
+    }
+    const pick = (...indexes: number[]) => indexes.forEach(index => component.onQuestionSelectionChange(component.questionsList[index], true));
+    const identifiers = () => component.questionsList.map(question => question.identifier);
+
+    it('should delete the picked questions from the section in one update, once confirmed', () => {
+      const asked = confirmWith(true);
+      pick(0, 2);
+
+      component.deleteSelectedQuestions();
+
+      expect(asked()).toBe('Are you sure you want to delete the 2 selected questions? This action cannot be undone.');
+      expect(emit).toHaveBeenCalledTimes(1);
+      expect(emit).toHaveBeenCalledWith({
+        sectionIdentifier: 'do_section', questionIdentifiers: ['do_q0', 'do_q2'], isDelete: true,
+        deletedMessage: '2 questions deleted successfully',
+      });
+      expect(component.selectedQuestionsInList).toEqual([]);
+    });
+
+    it('should keep the questions, and the pick, when the author cancels', () => {
+      confirmWith(false);
+      pick(1);
+
+      component.deleteSelectedQuestions();
+
+      expect(emit).not.toHaveBeenCalled();
+      expect(component.selectedQuestionsInList.map(question => question.identifier)).toEqual(['do_q1']);
+    });
+
+    it('should remove questions not yet saved from the list alone', () => {
+      confirmWith(true);
+      component.questionsList.push({ identifier: 'draft-1', qType: 'FTB' }, { identifier: 'draft-2', qType: 'MTF' });
+      pick(3, 4);
+
+      component.deleteSelectedQuestions();
+
+      expect(emit).not.toHaveBeenCalled();
+      expect(identifiers()).toEqual(['do_q0', 'do_q1', 'do_q2']);
+      expect(snackBar).toHaveBeenCalledWith('2 questions removed');
+    });
+
+    it('should count questions not yet saved in the message when saved ones go with them', () => {
+      confirmWith(true);
+      component.questionsList.push({ identifier: 'draft-1', qType: 'FTB' });
+      pick(1, 3);
+
+      component.deleteSelectedQuestions();
+
+      expect(identifiers()).toEqual(['do_q0', 'do_q1', 'do_q2']);
+      expect(emit).toHaveBeenCalledWith(expect.objectContaining({
+        questionIdentifiers: ['do_q1'], deletedMessage: '2 questions deleted successfully',
+      }));
+    });
+
+    it('should close an open question, as the ones below a deleted question move up', () => {
+      confirmWith(true);
+      component.onQuestionExpanded(2);
+      pick(0);
+
+      component.deleteSelectedQuestions();
+
+      expect(component.expandedQuestionIndex).toBeNull();
+    });
+
+    it('should pick every question, or none, and tell when only some are picked', () => {
+      component.selectAllQuestions(true);
+      expect([component.allQuestionsSelected, component.someQuestionsSelected]).toEqual([true, false]);
+
+      component.onQuestionSelectionChange(component.questionsList[0], false);
+      expect([component.allQuestionsSelected, component.someQuestionsSelected]).toEqual([false, true]);
+
+      component.selectAllQuestions(false);
+      expect([component.allQuestionsSelected, component.someQuestionsSelected]).toEqual([false, false]);
+    });
+
+    it('should forget the pick when the section\'s questions load again', () => {
+      pick(0, 1);
+
+      component.reloadAssessmentData();
+
+      expect(component.selectedQuestionsInList).toEqual([]);
+    });
+
+    it('should do nothing until a question is picked', () => {
+      const open = jest.spyOn((component as any).dialog, 'open');
+
+      component.deleteSelectedQuestions();
+
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('should offer the bulk delete above the list, counting the picked questions', () => {
+      fixture.detectChanges();
+      const element: HTMLElement = fixture.nativeElement;
+      const button = () => element.querySelector('.questions-list-head .delete-selected-btn') as HTMLButtonElement;
+      const label = () => (button().textContent || '').replace(/\s+/g, ' ').trim();
+
+      expect(element.querySelector('.questions-list-head .questions-title')?.textContent).toBe('Questions (3)');
+      expect([label(), button().disabled]).toEqual(['delete Delete selected', true]);
+
+      pick(0, 2);
+      fixture.detectChanges();
+
+      expect([label(), button().disabled]).toEqual(['delete Delete selected (2)', false]);
+    });
+  });
+
   describe('generating questions with AI', () => {
     const generated = {
       assessment_data: {

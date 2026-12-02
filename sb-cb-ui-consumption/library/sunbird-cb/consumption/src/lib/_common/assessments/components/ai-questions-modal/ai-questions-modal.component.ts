@@ -137,6 +137,8 @@ export class AiQuestionsModalComponent {
   referenceSheet: IReferenceSheet | null = null
   dragTarget: UploadKind | null = null
   generating = false
+  /** The linked courses the questions are drafted from. All of them start selected. */
+  private courseSelection: Set<IAiQuestionsCourse>
 
   constructor(
     public dialogRef: MatDialogRef<AiQuestionsModalComponent>,
@@ -145,8 +147,26 @@ export class AiQuestionsModalComponent {
     private assessmentService: AssessmentService,
     private dialog: MatDialog
   ) {
+    this.courseSelection = new Set(data.courses || [])
     this.questionTypes = this.getQuestionTypes()
     this.splitAcrossTypes()
+  }
+
+  /** The selected courses, in the order they are linked. */
+  get selectedCourses(): IAiQuestionsCourse[] {
+    return (this.data.courses || []).filter(course => this.courseSelection.has(course))
+  }
+
+  isCourseSelected(course: IAiQuestionsCourse): boolean {
+    return this.courseSelection.has(course)
+  }
+
+  onCourseToggle(course: IAiQuestionsCourse, selected: boolean): void {
+    if (selected) {
+      this.courseSelection.add(course)
+    } else {
+      this.courseSelection.delete(course)
+    }
   }
 
   /** The questions still needed to reach the planned count, or null when nothing caps them. */
@@ -223,6 +243,9 @@ export class AiQuestionsModalComponent {
     const needed = this.questionsNeeded
     if (!this.data.courses?.length) {
       return 'Link at least one course in Basic Details.'
+    }
+    if (!this.selectedCourses.length) {
+      return 'Select at least one course to generate questions from.'
     }
     if (needed === 0) {
       return `The bank already has ${this.data.existingCount} questions, which meets the ${this.data.plannedCount} set `
@@ -443,7 +466,7 @@ export class AiQuestionsModalComponent {
 
   private buildRequest(): IAiQuestionsRequest {
     return {
-      courses: this.data.courses,
+      courses: this.selectedCourses,
       language: this.language,
       notes: this.notes.trim(),
       questionTypes: this.questionTypes
