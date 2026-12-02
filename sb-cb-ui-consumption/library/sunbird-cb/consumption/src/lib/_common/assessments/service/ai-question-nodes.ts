@@ -14,7 +14,14 @@ export interface IAiQuestionNodes {
   /** New question nodes keyed by their generated identifier, in the job's question order: the shape nodesModified takes. */
   nodes: Record<string, any>
   /** Questions that fail the checks a question written by hand must pass before it can be saved. */
-  skipped: Array<{ questionId: string, reason: string }>
+  skipped: IAiSkippedQuestion[]
+}
+
+export interface IAiSkippedQuestion {
+  questionId: string
+  /** The question as the AI wrote it, so the author can tell which one it was. */
+  text: string
+  reason: string
 }
 
 interface IQuestionContent {
@@ -68,7 +75,11 @@ export function buildAiQuestionNodes(
       const metadata = buildMetadata(question, qType, context)
       result.nodes[generateId()] = { isNew: true, root: false, metadata, objectType: 'Question' }
     } catch (error) {
-      result.skipped.push({ questionId: question?.question_id || '', reason: (error as Error).message })
+      result.skipped.push({
+        questionId: question?.question_id || '',
+        text: String(question?.question_text || question?.matching_context || '').trim(),
+        reason: (error as Error).message,
+      })
     }
   })
   return result

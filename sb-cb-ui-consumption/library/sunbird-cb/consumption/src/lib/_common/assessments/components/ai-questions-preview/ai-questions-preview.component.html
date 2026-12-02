@@ -1,0 +1,122 @@
+<div class="ai-questions-preview">
+  <!-- Header -->
+  <div class="modal-head flex">
+    <div class="head-text">
+      <h2 mat-dialog-title class="modal-title flex flex-middle">
+        <mat-icon class="title-icon">auto_awesome</mat-icon>
+        Review AI Generated Questions
+      </h2>
+      <p class="modal-subtitle">{{ subtitle }}</p>
+    </div>
+    <button type="button" mat-icon-button aria-label="Close" (click)="cancel()" [disabled]="downloading">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <div class="modal-body">
+    <div class="notice flex flex-middle" *ngIf="data.duplicates.length || data.skipped.length || data.overLimitCount"
+      role="status">
+      <mat-icon>info</mat-icon>
+      <div>
+        <div *ngIf="data.duplicates.length">
+          {{ countOf(data.duplicates.length, 'question is', 'questions are') }} already in this assessment, so
+          {{ data.duplicates.length === 1 ? 'it is' : 'they are' }} not included.
+        </div>
+        <div *ngIf="data.skipped.length">
+          {{ countOf(data.skipped.length, 'question is', 'questions are') }} incomplete or invalid, so
+          {{ data.skipped.length === 1 ? 'it' : 'they' }} cannot be added. The reasons are listed below.
+        </div>
+        <div *ngIf="data.overLimitCount">
+          {{ countOf(data.overLimitCount, 'question was', 'questions were') }} left out, as the section has no room
+          for {{ data.overLimitCount === 1 ? 'it' : 'them' }}. Increase the number of questions in Add Questions to
+          make room.
+        </div>
+      </div>
+    </div>
+
+    <!-- Questions to add -->
+    <mat-accordion multi class="question-list" *ngIf="questions.length">
+      <mat-expansion-panel *ngFor="let question of questions; let i = index" class="question-panel">
+        <mat-expansion-panel-header>
+          <mat-panel-title class="question-title">
+            <span class="question-number">Q{{ i + 1 }}</span>
+            <span class="question-text">{{ question.text }}</span>
+            <span class="type-tag">{{ question.typeName }}</span>
+          </mat-panel-title>
+        </mat-expansion-panel-header>
+
+        <div class="question-meta flex" *ngIf="question.level">
+          <span>Level: <b>{{ question.level }}</b></span>
+          <span>Marks: <b>{{ question.marks || 0 }}</b></span>
+        </div>
+        <div class="options-list">
+          <div class="option-item flex flex-middle" *ngFor="let option of question.options; let optIndex = index"
+            [class.correct-option]="option.correct === true">
+            <span class="option-indicator flex flex-middle">
+              <mat-icon *ngIf="option.correct === true" class="correct-icon" aria-label="Correct">check_circle</mat-icon>
+              <mat-icon *ngIf="option.correct === false" class="other-icon" aria-hidden="true">radio_button_unchecked
+              </mat-icon>
+              <span *ngIf="option.correct === undefined" class="option-number">{{ optIndex + 1 }}</span>
+            </span>
+            <span class="option-text">{{ option.text }}</span>
+            <span class="option-tag" *ngIf="option.tag">{{ option.tag }}</span>
+          </div>
+        </div>
+      </mat-expansion-panel>
+    </mat-accordion>
+
+    <!-- Incomplete or invalid -->
+    <section class="left-out skipped" *ngIf="data.skipped.length">
+      <h3 class="section-title">Could not be used ({{ data.skipped.length }})</h3>
+      <p class="hint">These fail the checks a question written by hand must pass. They are not added and are not
+        included in the CSV.</p>
+      <ol class="duplicate-list">
+        <li *ngFor="let question of data.skipped" class="duplicate-row">
+          <span class="question-text">
+            {{ question.text || 'Question with no text' }}
+            <span class="reason">{{ question.reason }}</span>
+          </span>
+        </li>
+      </ol>
+    </section>
+
+    <!-- Already in the assessment -->
+    <section class="left-out duplicates" *ngIf="data.duplicates.length">
+      <h3 class="section-title">Already in this assessment ({{ data.duplicates.length }})</h3>
+      <p class="hint">These are not added again and are not included in the CSV.</p>
+      <ol class="duplicate-list">
+        <li *ngFor="let question of data.duplicates" class="duplicate-row">
+          <span class="question-text">{{ question.text }}</span>
+          <span class="type-tag">{{ typeName(question.qType) }}</span>
+        </li>
+      </ol>
+    </section>
+  </div>
+
+  <!-- Footer -->
+  <div class="modal-foot flex flex-middle">
+    <button type="button" mat-button class="btn-common btn-secondary" (click)="cancel()" [disabled]="downloading">
+      {{ questions.length ? 'Cancel' : 'Close' }}
+    </button>
+    <div class="foot-msg" role="status">
+      <ng-container *ngIf="downloading; else formatHint">Preparing the CSV. Your browser may ask where to save
+        it.</ng-container>
+      <ng-template #formatHint>
+        <ng-container *ngIf="questions.length">The CSV uses the bulk upload format, so it can be edited and uploaded
+          later.</ng-container>
+      </ng-template>
+    </div>
+    <button type="button" mat-button class="btn-common btn-secondary download-btn" (click)="downloadOnly()"
+      [disabled]="!questions.length || downloading" [attr.aria-busy]="downloading">
+      <!-- Directly in the button, so it places them in its icon slot -->
+      <mat-icon *ngIf="!downloading">file_download</mat-icon>
+      <mat-spinner *ngIf="downloading" matButtonIcon diameter="18" class="btn-spinner"></mat-spinner>
+      {{ downloading ? 'Preparing CSV…' : 'Download CSV' }}
+    </button>
+    <button type="button" mat-button class="btn-common btn-primary" (click)="addAndDownload()"
+      [disabled]="!questions.length || downloading" [ngClass]="{'btn-disable': !questions.length || downloading}">
+      <mat-icon>playlist_add</mat-icon>
+      {{ addLabel }}
+    </button>
+  </div>
+</div>
