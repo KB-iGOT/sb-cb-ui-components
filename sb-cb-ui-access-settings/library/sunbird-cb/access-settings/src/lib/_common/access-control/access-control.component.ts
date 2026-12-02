@@ -2982,6 +2982,10 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     return (this.spvOverAllLimit ? (this.spvUnauditedCount / this.spvOverAllLimit) * 100 : 0).toFixed(1);
   }
 
+  get spvUnallocatedPercent(): string {
+    return (this.spvOverAllLimit ? (this.spvUnallocatedCount / this.spvOverAllLimit) * 100 : 0).toFixed(1);
+  }
+
   // "all 20 SIMPLILEARN courses", without the number while the courses are not counted
   get spvProviderCourses(): string {
     const courses = (word: string) => (this.spvProviderName ? `${this.spvProviderName} ${word}` : `${word} of this provider`);
