@@ -1086,7 +1086,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
               };
 
               const hasAIS = result.selected.some((s: string) => isAllIndiaService(s));
-              if (hasAIS) {
+              if (hasAIS && !this.isSpvPortal) {
                 this.accessControlService.enableDeputation(true);
               } else {
                 this.accessControlService.enableDeputation(false);
@@ -2980,6 +2980,10 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
 
   get spvUnauditedPercent(): string {
     return (this.spvOverAllLimit ? (this.spvUnauditedCount / this.spvOverAllLimit) * 100 : 0).toFixed(1);
+  }
+
+  get spvUnallocatedPercent(): string {
+    return (this.spvOverAllLimit ? (this.spvUnallocatedCount / this.spvOverAllLimit) * 100 : 0).toFixed(1);
   }
 
   // "all 20 SIMPLILEARN courses", without the number while the courses are not counted
