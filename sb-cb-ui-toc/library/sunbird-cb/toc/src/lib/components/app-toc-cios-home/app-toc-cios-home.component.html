@@ -297,9 +297,11 @@
                 </ng-container>
                 <ng-container *ngIf="!skeletonLoader">
                     <div class="flex flex-col image-div"
-                        [ngStyle]="{
-            'background-image': 'url(' + extContentReadData?.appIcon + ')', 'background-repeat': 'no-repeat', 'background-size': 'cover'}"
                         [ngClass]="{'image-backdrop': scrolled}">
+                        <div class="image-div__blur"
+                            [ngStyle]="{'background-image': 'url(' + extContentReadData?.appIcon + ')'}"></div>
+                        <div class="image-div__img"
+                            [ngStyle]="{'background-image': 'url(' + extContentReadData?.appIcon + ')'}"></div>
                         <div class="flex flex-col justify-between text-container">
                             <div class="flex items-center gap-4 justify-end">
                                 <div (click)="onClickOfShare()"
