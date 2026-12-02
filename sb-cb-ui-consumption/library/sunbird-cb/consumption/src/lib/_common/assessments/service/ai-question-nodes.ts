@@ -112,6 +112,9 @@ function buildMetadata(question: any, qType: string, context: IAiQuestionsContex
     compatibilityLevel: context.compatibilityLevel,
     questionLevel: level,
     totalMarks: context.sectionLevelDefinition?.[level]?.marksForQuestion || 0,
+    // Marks the question as drafted by AI. Questions written or uploaded by hand leave it out, and
+    // editing a question later does not send it, so the edit leaves the stored mark as it is.
+    isAiGenerated: true,
   }
 }
 
@@ -229,6 +232,37 @@ function toHtml(text: any): string {
     throw new Error('It has no question or option text.')
   }
   return `<p>${escapeHtml(trimmed)}</p>`
+}
+
+const ENTITIES: Record<string, string> = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'' }
+
+/**
+ * A question's stored HTML as the text a learner reads, with each blank shown as a line.
+ * Questions keep this HTML in body and in name, whichever way they were added.
+ */
+export function questionPlainText(html: any): string {
+  return String(html || '')
+    .replace(/<input[^>]*>/gi, ' ____ ')
+    // Blocks and line breaks part words; inline formatting can sit inside one, so it just goes
+    .replace(/<\/?(p|div|br|hr|li|ul|ol|h[1-6]|table|thead|tbody|tr|td|th|blockquote|pre|section)\b[^>]*>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, code: string) => {
+      if (code[0] !== '#') {
+        return ENTITIES[code.toLowerCase()] ?? entity
+      }
+      const point = code[1].toLowerCase() === 'x' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10)
+      return point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : entity
+    })
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * What two questions are compared by to tell whether one repeats the other: their text,
+ * ignoring markup, case, spacing and punctuation. Marks stay, as Indic scripts spell with them.
+ */
+export function questionTextKey(html: any): string {
+  return questionPlainText(html).toLowerCase().replace(/[^\p{L}\p{M}\p{N}_]+/gu, ' ').trim()
 }
 
 function escapeHtml(text: string): string {
