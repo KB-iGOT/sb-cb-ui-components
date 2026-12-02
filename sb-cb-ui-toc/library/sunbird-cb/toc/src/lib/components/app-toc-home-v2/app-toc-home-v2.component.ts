@@ -1734,8 +1734,7 @@ export class AppTocHomeV2Component implements OnInit, OnDestroy, AfterViewChecke
       }, {},
       {
         module: 'Landing Page',
-      },
-      this.getSearchJourneyCdata())
+      })
 
     if (shouldPreventNavigation) {
       // Prepare navigation details
@@ -3310,7 +3309,6 @@ export class AppTocHomeV2Component implements OnInit, OnDestroy, AfterViewChecke
           relativeTo: this.route,
           queryParams: queryParams,
           queryParamsHandling: 'merge',
-          info: { skipImpression: true },
         }
       )
     }

@@ -234,37 +234,6 @@ describe('AppTocHomeV2Component', () => {
       expect(component.events.raiseInteractTelemetry.mock.calls[0][3]).toBeUndefined()
     })
 
-    it('attaches the journey cdata to the re-enrol event', () => {
-      const component = createTelemetryComponent('do_1')
-
-      component.raiseEnrollmentTelemetry('reenroll')
-
-      expect(component.events.raiseInteractTelemetry).toHaveBeenCalledWith(
-        { type: 'click', subType: 'reenroll', id: 'do_1' },
-        { id: 'do_1', type: 'Course' },
-        expect.objectContaining({ pageIdExt: 'btn-reenroll' }),
-        [journeyCdata]
-      )
-    })
-
-    it('attaches the journey cdata to the resume click event', () => {
-      const component = createTelemetryComponent('do_1')
-      component.shouldShowSurveyPopup = jest.fn(() => false)
-
-      component.raiseTelemetryForPublic({ preventDefault: jest.fn(), stopPropagation: jest.fn() })
-
-      expect(component.events.raiseInteractTelemetry.mock.calls[0][3]).toEqual([journeyCdata])
-    })
-
-    it('sends the resume click event without cdata for content not clicked from search', () => {
-      const component = createTelemetryComponent('do_other')
-      component.shouldShowSurveyPopup = jest.fn(() => false)
-
-      component.raiseTelemetryForPublic({ preventDefault: jest.fn(), stopPropagation: jest.fn() })
-
-      expect(component.events.raiseInteractTelemetry.mock.calls[0][3]).toBeUndefined()
-    })
-
     it('attaches the journey cdata to the AI-recommended enrol event', () => {
       const component = createTelemetryComponent('do_1')
       component.recommendedCoursesId = 'rec-1'
@@ -288,37 +257,6 @@ describe('AppTocHomeV2Component', () => {
         [journeyCdata]
       )
       expect(component.autoEnrollCuratedProgram).toHaveBeenCalledWith('Moderated Program', batchData)
-    })
-  })
-
-  describe('routerChangeHandler', () => {
-    it('adds the batch id to the url without raising another page impression', () => {
-      const component = createComponent({
-        getBatchId: jest.fn(() => 'batch-1'),
-        route: { snapshot: { queryParamMap: convertToParamMap({}) } },
-        router: { navigate: jest.fn() },
-      })
-
-      component.routerChangeHandler(true)
-
-      expect(component.router.navigate).toHaveBeenCalledWith([], {
-        relativeTo: component.route,
-        queryParams: { batchId: 'batch-1' },
-        queryParamsHandling: 'merge',
-        info: { skipImpression: true },
-      })
-    })
-
-    it('does not navigate when the params are already in the url', () => {
-      const component = createComponent({
-        getBatchId: jest.fn(() => 'batch-1'),
-        route: { snapshot: { queryParamMap: convertToParamMap({ batchId: 'batch-1' }) } },
-        router: { navigate: jest.fn() },
-      })
-
-      component.routerChangeHandler(true)
-
-      expect(component.router.navigate).not.toHaveBeenCalled()
     })
   })
 
