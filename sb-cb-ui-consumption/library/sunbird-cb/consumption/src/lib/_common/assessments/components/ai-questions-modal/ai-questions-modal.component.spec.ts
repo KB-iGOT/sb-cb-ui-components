@@ -97,28 +97,28 @@ describe('AiQuestionsModalComponent', () => {
     expect(component.errorMessage).toBe('Choose how many questions of each type to generate.')
   })
 
-  it('limits one run to 200 questions when more are still needed', () => {
+  it('limits one run to 125 questions when more are still needed', () => {
     const modal = createWith({ plannedCount: 500, existingCount: 1 })
     expect(modal.questionsNeeded).toBe(499)
-    expect(modal.maxQuestions).toBe(200)
-    expect(modal.typesTotal).toBe(200)
+    expect(modal.maxQuestions).toBe(125)
+    expect(modal.typesTotal).toBe(125)
     expect(modal.errorMessage).toBe('')
 
     modal.questionTypes[0].count += 1
-    expect(modal.errorMessage).toBe('Question types add up to 201. AI can generate at most 200 at a time.')
+    expect(modal.errorMessage).toBe('Question types add up to 126. AI can generate at most 125 at a time.')
 
     modal.questionTypes.forEach(type => type.count = 0)
     modal.questionTypes[0].count = 10
     expect(modal.errorMessage).toBe('')
   })
 
-  it('limits one run to 200 questions when the assessment type sets no count', () => {
+  it('limits one run to 125 questions when the assessment type sets no count', () => {
     const modal = createWith({ plannedCount: null })
-    expect(modal.maxQuestions).toBe(200)
+    expect(modal.maxQuestions).toBe(125)
     expect(modal.typesTotal).toBe(10)
 
     modal.questionTypes[0].count = 250
-    expect(modal.errorMessage).toContain('at most 200')
+    expect(modal.errorMessage).toContain('at most 125')
   })
 
   it('tops a type switched back on up to the run limit', () => {
@@ -127,7 +127,7 @@ describe('AiQuestionsModalComponent', () => {
     mtf.count = 0
     modal.onTypeToggle(mtf, false)
     modal.onTypeToggle(mtf, true)
-    expect(modal.typesTotal).toBe(200)
+    expect(modal.typesTotal).toBe(125)
   })
 
   it('opens the progress dialog with the multipart form the AI service takes', () => {

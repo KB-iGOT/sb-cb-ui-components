@@ -49,7 +49,7 @@ function readBack(csv: string): { header: string[], rows: any[] } {
   }
 }
 
-const options = (count: number) => Array.from({ length: count }, (_, i) => [`Option${i + 1}`, `isOption${i + 1}Correct`]).flat()
+const options = (count: number) => ([] as string[]).concat(...Array.from({ length: count }, (_, i) => [`Option${i + 1}`, `isOption${i + 1}Correct`]))
 
 describe('buildQuestionsCsv', () => {
   it('should write a basic assessment in the basic bulk upload template, filling FTB blanks in order', () => {
