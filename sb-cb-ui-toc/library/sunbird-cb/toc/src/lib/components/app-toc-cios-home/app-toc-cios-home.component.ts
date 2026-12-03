@@ -562,16 +562,16 @@ export class AppTocCiosHomeComponent implements OnInit, AfterViewInit {
   }
 
   captureRedirectTelemetry(content: any) {
-    if (content?.redirectUrl) {
+    if (content?.providerCustomClaim && content?.contentId && (content?.partnerId || content?.contentPartner?.id)) {
+      const queryParams = {
+        id: content.contentId,
+        partnerId: content.partnerId || content.contentPartner?.id,
+      }
+      this.router.navigate([`viewer/lti-course`], { queryParams })
+    } else {
       const queryParams = {
         id: content.contentId,
         redirectUrl: content.redirectUrl,
-      }
-      this.router.navigate([`viewer/lti-course`], { queryParams })
-    } else if (content?.providerCustomClaim && content?.contentId && content?.partnerId) {
-      const queryParams = {
-        id: content.contentId,
-        partnerId: content.partnerId,
       }
       this.router.navigate([`viewer/lti-course`], { queryParams })
     }
