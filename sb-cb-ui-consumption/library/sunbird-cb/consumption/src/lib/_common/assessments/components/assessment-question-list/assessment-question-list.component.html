@@ -2,16 +2,24 @@
 <div class="question-list-item" [class.expanded]="isExpanded">
   <div class="question-header" (click)="onExpandQuestion()">
     <div class="question-info">
+      <!-- Clicking it picks the question without opening it -->
+      <mat-checkbox *ngIf="selectable && !isReadOnly" class="select-question" [checked]="selected"
+        (change)="selectedChange.emit($event.checked)" (click)="$event.stopPropagation()"
+        [aria-label]="'Select question ' + questionIndex"></mat-checkbox>
       <span class="question-number">Q{{ questionIndex }}</span>
       <span class="question-type">{{ getQuestionTypeName() }}</span>
     </div>
-    <div class="question-actions" (click)="$event.stopPropagation()" *ngIf="!isReadOnly">
-      <button mat-icon-button (click)="onEditQuestion()" class="edit-btn" matTooltip="Edit Question">
-        <mat-icon>edit</mat-icon>
-      </button>
-      <button mat-icon-button (click)="onDeleteQuestion()" class="delete-btn" matTooltip="Delete Question">
-        <mat-icon>delete</mat-icon>
-      </button>
+    <div class="question-meta">
+      <!-- Outside the actions, which read-only viewers do not get, so they still see where it came from -->
+      <span class="ai-generated-tag" *ngIf="isAiGenerated">AI Generated</span>
+      <div class="question-actions" (click)="$event.stopPropagation()" *ngIf="!isReadOnly">
+        <button mat-icon-button (click)="onEditQuestion()" class="edit-btn" matTooltip="Edit Question">
+          <mat-icon>edit</mat-icon>
+        </button>
+        <button mat-icon-button (click)="onDeleteQuestion()" class="delete-btn" matTooltip="Delete Question">
+          <mat-icon>delete</mat-icon>
+        </button>
+      </div>
     </div>
   </div>
 
