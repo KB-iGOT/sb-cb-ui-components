@@ -169,6 +169,93 @@ export interface LiPlayLabels {
   respondentsHint: string
   respondentsLoading: string
   respondentsFailed: string
+  // Learner: the answer form
+  answerPickOne: string
+  answerPickMany: string
+  answerTextPlaceholder: string
+  /** "{n}/{max}" characters */
+  answerCharCount: string
+  answerWordPlaceholder: string
+  answerAddWord: string
+  /** read out for a word chip's ×; {word} */
+  answerRemoveWord: string
+  /** "Up to 3 words" */
+  answerWordsHint: string
+  answerSubmit: string
+  answerSending: string
+  /** marks the learner's own choice in review */
+  answerYours: string
+  /** the learner's choice was not a correct one (revealed) */
+  answerNotCorrect: string
+  // Learner: the stage (learner spec §3.3)
+  learnerNotStartedTitle: string
+  learnerNotStartedBody: string
+  learnerNotStartedPill: string
+  learnerStartedTitle: string
+  learnerStartedBody: string
+  learnerStartedPill: string
+  learnerJoin: string
+  learnerWaitingTitle: string
+  learnerWaitingBody: string
+  learnerWaitingPill: string
+  learnerLeave: string
+  /** "Question {n}" when the total is not known (B14) */
+  learnerQuestionN: string
+  learnerRecordedTitle: string
+  learnerRecordedBody: string
+  learnerResultsTitle: string
+  learnerRevealedTitle: string
+  /** {n}: the question's number */
+  learnerTimesUpTitle: string
+  /** the same, when the number is not known */
+  learnerTimesUp: string
+  learnerTimesUpBody: string
+  learnerTooLate: string
+  learnerSendFailed: string
+  learnerPaused: string
+  learnerEndedTitle: string
+  learnerEndedBody: string
+  learnerReconnecting: string
+  learnerLostTitle: string
+  learnerLostBody: string
+  learnerRejoin: string
+  learnerNotEnrolled: string
+  learnerSwitchPrompt: string
+  learnerSwitchYes: string
+  learnerMinimize: string
+  learnerMinimized: string
+  learnerRestore: string
+  // Learner: the leave dialog (§3.5)
+  leaveDialogTitle: string
+  leaveDialogBody: string
+  leaveDialogLeave: string
+  leaveDialogStay: string
+  leaveDialogClose: string
+  // Learner: the PiP (§3.4); recorded, time's up, reconnecting, lost and rejoin reuse the stage's labels
+  pipLive: string
+  pipNotStarted: string
+  pipReconnecting: string
+  pipOffline: string
+  pipEnded: string
+  /** the header when the form has no title */
+  pipDefaultTitle: string
+  pipGenericTitle: string
+  pipNotStartedTitle: string
+  pipNotStartedBody: string
+  /** {n}: the question's number */
+  pipQuestionTitle: string
+  /** the same, without a number */
+  pipQuestionOpen: string
+  pipQuestionBody: string
+  /** "0:25 left"; {t} */
+  pipTimeLeft: string
+  pipEndedTitle: string
+  pipExpand: string
+  pipClose: string
+  /** the drag handle, read out */
+  pipMove: string
+  /** the PiP region, read out */
+  pipRegion: string
 }
 
 /**
@@ -216,6 +303,8 @@ export interface LiPlayConfig {
   timer: LiPlayTimerConfig
   /** the countdown reads "ending soon" under this many seconds */
   endingSoonSec: number
+  /** learner: how often to ask for the run's status (B10) before Join */
+  statusPollMs: number
 }
 
 /** What a host may provide; anything left out takes the default */
@@ -228,6 +317,7 @@ export interface LiPlayConfigInput {
   features?: Partial<LiPlayFeatures>
   timer?: Partial<LiPlayTimerConfig>
   endingSoonSec?: number
+  statusPollMs?: number
 }
 
 export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
@@ -353,6 +443,75 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   respondentsHint: 'Coordinator only — tap an answer to see who chose it',
   respondentsLoading: 'Loading respondents…',
   respondentsFailed: 'Couldn\'t load who responded',
+  answerPickOne: 'Choose one',
+  answerPickMany: 'Choose all that apply',
+  answerTextPlaceholder: 'Type your answer',
+  answerCharCount: '{n}/{max}',
+  answerWordPlaceholder: 'Type a word and press Enter',
+  answerAddWord: 'Add',
+  answerRemoveWord: 'Remove {word}',
+  answerWordsHint: 'Up to 3 words',
+  answerSubmit: 'Submit',
+  answerSending: 'Sending…',
+  answerYours: 'Your answer',
+  answerNotCorrect: 'Not correct',
+  learnerNotStartedTitle: 'This live interaction hasn\'t started yet',
+  learnerNotStartedBody: 'Your program coordinator hasn\'t opened this activity yet. When they begin the session it will open here automatically.',
+  learnerNotStartedPill: 'Waiting for the coordinator to begin',
+  learnerStartedTitle: 'Your coordinator has started the activity',
+  learnerStartedBody: 'The live room is now open. Tap Join to enter and wait for the first question.',
+  learnerStartedPill: 'Live now · you can join',
+  learnerJoin: 'Join live interaction',
+  learnerWaitingTitle: 'Waiting for the first question',
+  learnerWaitingBody: 'You\'re in the live room. Your coordinator will push the first question shortly — it appears here automatically.',
+  learnerWaitingPill: 'Connected · waiting for first question',
+  learnerLeave: 'Leave session',
+  learnerQuestionN: 'Question {n}',
+  learnerRecordedTitle: 'Response recorded',
+  learnerRecordedBody: 'Waiting for the next question…',
+  learnerResultsTitle: 'Results',
+  learnerRevealedTitle: 'Answer revealed',
+  learnerTimesUpTitle: 'Time\'s up for Question {n}',
+  learnerTimesUp: 'Time\'s up',
+  learnerTimesUpBody: 'The next question will open shortly',
+  learnerTooLate: 'Answers closed before your response was sent',
+  learnerSendFailed: 'Your response didn\'t go through. Please try again.',
+  learnerPaused: 'Connection to the coordinator was lost. They\'ll be back shortly.',
+  learnerEndedTitle: 'This live interaction has ended',
+  learnerEndedBody: 'Thank you for taking part. Your answers are saved.',
+  learnerReconnecting: 'Trying to reconnect…',
+  learnerLostTitle: 'Connection lost',
+  learnerLostBody: 'We couldn\'t reach the live session.',
+  learnerRejoin: 'Rejoin',
+  learnerNotEnrolled: 'You\'re not enrolled in this batch.',
+  learnerSwitchPrompt: 'You\'re in another live session. Leave it to open this one?',
+  learnerSwitchYes: 'Leave and open this one',
+  learnerMinimize: 'Minimize',
+  learnerMinimized: 'This live interaction is playing in the mini player.',
+  learnerRestore: 'Restore',
+  leaveDialogTitle: 'Leave the live session?',
+  leaveDialogBody: 'You\'ll stop receiving questions. Answers you\'ve already submitted are saved, and you can rejoin from the program page while the session is live.',
+  leaveDialogLeave: 'Leave session',
+  leaveDialogStay: 'Stay in session',
+  leaveDialogClose: 'Close',
+  pipLive: 'LIVE',
+  pipNotStarted: 'NOT STARTED',
+  pipReconnecting: 'RECONNECTING',
+  pipOffline: 'OFFLINE',
+  pipEnded: 'ENDED',
+  pipDefaultTitle: 'Live session',
+  pipGenericTitle: 'Expand to view and respond',
+  pipNotStartedTitle: 'Session starting soon',
+  pipNotStartedBody: 'Waiting for the coordinator to begin…',
+  pipQuestionTitle: 'Question {n} is open',
+  pipQuestionOpen: 'A question is open',
+  pipQuestionBody: 'Expand to answer',
+  pipTimeLeft: '{t} left',
+  pipEndedTitle: 'Session ended',
+  pipExpand: 'Expand',
+  pipClose: 'Leave live session',
+  pipMove: 'Move. Drag, or use the arrow keys',
+  pipRegion: 'Live interaction',
 }
 
 /** Every feature off: the client follows the RTS doc as it stands */
@@ -381,6 +540,8 @@ export const LI_PLAY_DEFAULT_RECONNECT: LiPlayReconnectConfig = {
 
 export const LI_PLAY_DEFAULT_REQUEST_TIMEOUT_MS = 10000
 
+export const LI_PLAY_DEFAULT_STATUS_POLL_MS = 10000
+
 export const LI_PLAY_DEFAULT_CONFIG: LiPlayConfig = {
   socketUrl: '',
   joinPath: `${LI_DEFAULT_API_BASE}/join`,
@@ -390,6 +551,7 @@ export const LI_PLAY_DEFAULT_CONFIG: LiPlayConfig = {
   features: LI_PLAY_DEFAULT_FEATURES,
   timer: LI_PLAY_DEFAULT_TIMER,
   endingSoonSec: LI_PLAY_DEFAULT_ENDING_SOON_SEC,
+  statusPollMs: LI_PLAY_DEFAULT_STATUS_POLL_MS,
 }
 
 function positive(value: number | undefined, fallback: number): number {
@@ -418,6 +580,7 @@ export function resolveLiPlayConfig(input?: LiPlayConfigInput | null): LiPlayCon
     features: { ...LI_PLAY_DEFAULT_FEATURES, ...(given.features || {}) },
     timer: resolveTimer(given.timer),
     endingSoonSec: positive(given.endingSoonSec, LI_PLAY_DEFAULT_ENDING_SOON_SEC),
+    statusPollMs: positive(given.statusPollMs, LI_PLAY_DEFAULT_STATUS_POLL_MS),
   }
 }
 
@@ -450,7 +613,8 @@ export interface LiPlayHost {
 export const LI_PLAY_HOST = new InjectionToken<LiPlayHost>('LI_PLAY_HOST')
 
 export interface LiRtsConnectionDeps {
-  host: LiPlayHost
+  /** the socket only asks for join passes, so the learner's host fits too */
+  host: Pick<LiPlayHost, 'join'>
   config: LiPlayConfig
 }
 

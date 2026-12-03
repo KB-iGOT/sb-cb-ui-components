@@ -138,7 +138,7 @@ export class RtsSocketConnection implements RtsConnection {
   private readonly pending = new Map<string, PendingRequest>()
 
   constructor(
-    private readonly host: LiPlayHost,
+    private readonly host: Pick<LiPlayHost, 'join'>,
     private readonly config: LiPlayConfig,
     private readonly options: RtsSocketOptions = {},
   ) { }

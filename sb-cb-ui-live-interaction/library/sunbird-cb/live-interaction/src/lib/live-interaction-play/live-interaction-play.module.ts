@@ -4,12 +4,17 @@ import { MatDialogModule } from '@angular/material/dialog'
 import { MatIconModule } from '@angular/material/icon'
 import { MatSnackBarModule } from '@angular/material/snack-bar'
 import { LiCoordinatorComponent } from './containers/li-coordinator/li-coordinator.component'
+import { LiParticipantComponent } from './containers/li-participant/li-participant.component'
+import { LiPipComponent } from './containers/li-pip/li-pip.component'
 import { LiStageComponent } from './containers/li-stage/li-stage.component'
 import { LiCountUpDirective } from './directives/li-count-up.directive'
+import { LiAnswerInputComponent } from './ui/li-answer-input/li-answer-input.component'
 import { LiBannerComponent } from './ui/li-banner/li-banner.component'
 import { LiConfirmDialogComponent } from './ui/li-confirm-dialog/li-confirm-dialog.component'
 import { LiCountdownComponent } from './ui/li-countdown/li-countdown.component'
+import { LiLeaveDialogComponent } from './ui/li-leave-dialog/li-leave-dialog.component'
 import { LiLiveResultsCardComponent } from './ui/li-live-results-card/li-live-results-card.component'
+import { LiPipCardComponent } from './ui/li-pip-card/li-pip-card.component'
 import { LiOptionBarsComponent } from './ui/li-option-bars/li-option-bars.component'
 import { LiPersonRowComponent } from './ui/li-person-row/li-person-row.component'
 import { LiPlayHeaderComponent } from './ui/li-play-header/li-play-header.component'
@@ -43,8 +48,13 @@ const LI_PLAY_PIECES = [
   LiQuestionListComponent,
   LiReportQuestionComponent,
   LiReportsComponent,
+  LiAnswerInputComponent,
+  LiLeaveDialogComponent,
+  LiPipCardComponent,
   LiCoordinatorComponent,
   LiStageComponent,
+  LiParticipantComponent,
+  LiPipComponent,
 ]
 
 /**

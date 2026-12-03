@@ -1,0 +1,323 @@
+@use '../../styles/li-controls' as *;
+@use '../../styles/li-play-tokens' as *;
+
+:host {
+  display: block;
+}
+
+.li-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font-family: li('font-body');
+  color: li('text');
+}
+
+.li-answer-hint {
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: li('text-muted');
+}
+
+// ---- choices ----
+
+.li-answer-choices {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+// many options scroll inside a fixed area; the question above stays put (R10)
+.li-answer-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 320px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.li-answer-option {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid li('border');
+  border-radius: 8px;
+  background: li('surface');
+  font-size: 15px;
+  line-height: 22px;
+  cursor: pointer;
+  @include li-transition(border-color, background-color);
+
+  input {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    accent-color: li('primary');
+    cursor: inherit;
+  }
+
+  &:hover {
+    border-color: li('primary');
+  }
+
+  &:focus-within {
+    outline: 2px solid li('primary');
+    outline-offset: 2px;
+  }
+
+  &--on {
+    border-color: li('primary');
+    background: li('primary-soft');
+  }
+
+  &--review {
+    cursor: default;
+
+    &:hover {
+      border-color: li('border');
+    }
+  }
+
+  &--review.li-answer-option--on:hover {
+    border-color: li('primary');
+  }
+
+  &--correct,
+  &--correct:hover {
+    border-color: li('correct');
+    background: li('completed-bg');
+  }
+
+  &--wrong,
+  &--wrong:hover {
+    border-color: li('error');
+    background: li('error-bg');
+  }
+}
+
+.li-answer--disabled .li-answer-option {
+  cursor: default;
+  opacity: 0.6;
+
+  &:hover {
+    border-color: li('border');
+  }
+}
+
+.li-answer-option-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.li-answer-mark {
+  flex: 0 0 18px;
+  width: 18px;
+  font-weight: 700;
+  text-align: center;
+
+  .li-answer-option--correct & {
+    color: li('correct');
+  }
+
+  .li-answer-option--wrong & {
+    color: li('error');
+  }
+}
+
+.li-answer-tags {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.li-answer-tag {
+  padding: 2px 8px;
+  border-radius: li('radius-pill');
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+
+  &--mine {
+    background: li('primary-soft');
+    color: li('primary');
+  }
+
+  &--correct {
+    background: li('completed-bg');
+    color: li('correct');
+  }
+}
+
+// ---- text fields ----
+
+.li-answer-field {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid li('border');
+  border-radius: 8px;
+  background: li('surface');
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  color: li('text');
+
+  &:focus {
+    outline: 2px solid li('primary');
+    outline-offset: 1px;
+    border-color: li('primary');
+  }
+
+  &:disabled {
+    background: li('page-bg');
+    color: li('text-muted');
+  }
+}
+
+.li-answer-textarea {
+  min-height: 112px;
+  resize: vertical;
+}
+
+.li-answer-count {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: right;
+  color: li('text-muted');
+}
+
+.li-answer-review-text {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid li('border');
+  border-radius: 8px;
+  background: li('page-bg');
+  font-size: 15px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+// ---- word cloud ----
+
+.li-answer-word-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  .li-btn {
+    flex: 0 0 auto;
+    height: 40px;
+    border-radius: 20px;
+  }
+}
+
+.li-answer-hint[id] {
+  margin: 6px 0 0;
+}
+
+.li-answer-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.li-answer-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 4px 4px 4px 12px;
+  border-radius: li('radius-pill');
+  background: li('primary-soft');
+  font-size: 14px;
+  line-height: 20px;
+  color: li('primary');
+  @include li-fade-in;
+
+  &--review {
+    padding-right: 12px;
+  }
+}
+
+.li-answer-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.li-answer-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 16px;
+  line-height: 1;
+  color: inherit;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    background: rgba(27, 76, 161, 0.12);
+  }
+
+  &:focus-visible {
+    outline: 2px solid li('primary');
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+}
+
+// ---- submit ----
+
+.li-answer-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+button.li-btn.li-answer-submit {
+  height: 40px;
+  min-width: 120px;
+  padding: 0 24px;
+  border-radius: 20px;
+  font-size: 14px;
+}
+
+.li-answer-spinner {
+  @include li-spinner(14px, 2px);
+}
+
+@media only screen and (max-width: 599px) {
+  .li-answer-actions {
+    justify-content: stretch;
+
+    .li-answer-submit {
+      width: 100%;
+    }
+  }
+}

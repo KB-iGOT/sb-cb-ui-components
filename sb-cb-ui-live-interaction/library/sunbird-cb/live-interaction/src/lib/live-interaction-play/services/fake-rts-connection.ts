@@ -82,6 +82,8 @@ export interface FakeRtsOptions {
   bareReplies?: boolean
   /** link demo tabs: a source posts its frames, a follower plays them (see FakeRtsMirror) */
   mirror?: FakeRtsMirror
+  /** role PARTICIPANT: this socket's learner, for SUBMIT_ANSWER and myAnswer; default 'me' */
+  selfUserId?: string
 }
 
 const DEMO_NAMES = [
@@ -162,6 +164,11 @@ function seededRandom(seed: number): () => number {
  * RESUME_ANSWERS, SHOW_RESULTS, REVEAL_ANSWER and END_SESSION are answered, and HIDE_RESULTS / UPDATE_TIMER when
  * their feature is on; the timer closes answers; simulateAnswers plays the learners. emit() and simulateClose()
  * drive the rest. Swap it in with LI_RTS_CONNECTION_FACTORY. With mirror, demo tabs share one simulated room.
+ *
+ * With role PARTICIPANT it is a learner's socket in a simulated room: SUBMIT_ANSWER is answered (RECORDED or
+ * NOT_RECORDED with the reason), SESSION_STATE carries myAnswer, and drive() plays the coordinator (START_SESSION,
+ * PUSH_QUESTION, …), sending the learner the events the RTS doc sends participants. The room outlives the socket:
+ * close() (Leave) keeps it running, frames are only delivered while connected, and destroy() stops it.
  */
 export class FakeRtsConnection implements RtsConnection {
   private readonly eventsSubject = new Subject<RtsFrame>()
@@ -182,6 +189,8 @@ export class FakeRtsConnection implements RtsConnection {
   status: LiRunStatus
   participants: LiPerson[]
   readonly roomId: string
+  /** role PARTICIPANT: who this socket is */
+  readonly selfUserId: string
   readonly features: LiPlayFeatures
 
   private seq = 0
@@ -205,6 +214,7 @@ export class FakeRtsConnection implements RtsConnection {
   constructor(private readonly options: FakeRtsOptions = {}) {
     this.role = options.role || 'COORDINATOR'
     this.roomId = options.roomId || 'room-fake'
+    this.selfUserId = options.selfUserId || 'me'
     this.status = options.status || 'WAITING'
     this.participants = (options.participants || []).map(person => ({ ...person }))
     this.features = {
@@ -227,6 +237,11 @@ export class FakeRtsConnection implements RtsConnection {
   /** a mirror follower: it only plays what the source tab posts */
   get isFollower(): boolean {
     return !!this.options.mirror && this.options.mirror.role === 'follower'
+  }
+
+  /** a learner's socket */
+  get isParticipant(): boolean {
+    return this.role === 'PARTICIPANT'
   }
 
   /** the live question's id, or null */
@@ -276,12 +291,51 @@ export class FakeRtsConnection implements RtsConnection {
   }
 
   close(): void {
-    this.stopTimers()
+    // a learner's socket closes, the room carries on (its timers keep running until destroy)
+    if (!this.isParticipant) {
+      this.stopTimers()
+    }
     this.closeMirror()
     this.rejectHeld(RTS_ERROR_CLOSED)
     if (this.state !== 'idle') {
       this.stateSubject.next('closed')
     }
+  }
+
+  /** stop the simulated room for good: every timer, and the socket */
+  destroy(): void {
+    this.stopTimers()
+    this.close()
+  }
+
+  /**
+   * Play the coordinator in this room: the request runs as if a coordinator sent it (START_SESSION, PUSH_QUESTION,
+   * STOP_ANSWERS, RESUME_ANSWERS, SHOW_RESULTS, REVEAL_ANSWER, END_SESSION, …) and this socket gets the events, not the
+   * _RESULT. Returns the refusal code, or null when it went ahead.
+   */
+  drive(event: string, data?: any): string | null {
+    return this.answer(event, null, data === undefined ? {} : data, false)
+  }
+
+  /** the coordinator drops: PAUSED, COORDINATOR_AWAY */
+  coordinatorAway(): void {
+    if (this.status === 'LIVE') {
+      this.status = 'PAUSED'
+      this.emit({ event: 'COORDINATOR_AWAY', data: {} })
+    }
+  }
+
+  /** the coordinator is back: LIVE, COORDINATOR_BACK */
+  coordinatorBack(): void {
+    if (this.status === 'PAUSED') {
+      this.status = 'LIVE'
+      this.emit({ event: 'COORDINATOR_BACK', data: {} })
+    }
+  }
+
+  /** role PARTICIPANT: this learner has an answer for the live question */
+  get selfAnswered(): boolean {
+    return !!this.current && this.current.answered.some(item => item.userId === this.selfUserId)
   }
 
   /** send any server frame as it is (ts and roomId filled in) */
@@ -448,6 +502,10 @@ export class FakeRtsConnection implements RtsConnection {
     if (this.features.questionProgress) {
       data.pushes = this.done.map(item => ({ ...item }))
     }
+    if (this.isParticipant) {
+      // the RTS doc's myAnswer is only {status} (B11)
+      data.myAnswer = this.selfAnswered ? { status: 'RECORDED' } : null
+    }
     return { event: 'SESSION_STATE', roomId: this.roomId, ts: Date.now(), data }
   }
 
@@ -586,20 +644,25 @@ export class FakeRtsConnection implements RtsConnection {
     return null
   }
 
-  private answer(event: string, requestId: string, data: any): void {
-    const pending = this.held.get(requestId)
-    this.held.delete(requestId)
+  /** a request answered as the server would; sendReply false (drive): no _RESULT is sent. The refusal code, or null. */
+  private answer(event: string, requestId: string | null, data: any, sendReply = true): string | null {
+    const pending = requestId ? this.held.get(requestId) : undefined
+    if (requestId) {
+      this.held.delete(requestId)
+    }
     const code = this.refusal(event, data)
     if (code) {
       const failed: RtsFrame = {
-        event: `${event}_RESULT`, requestId, roomId: this.roomId, ts: Date.now(),
+        event: `${event}_RESULT`, requestId: requestId || undefined, roomId: this.roomId, ts: Date.now(),
         status: 'ERROR', error: { code, message: code },
       }
-      this.send(failed)
+      if (sendReply) {
+        this.send(failed)
+      }
       if (pending) {
         pending.reject(new RtsRequestError(code, code, failed))
       }
-      return
+      return code
     }
     let result: any = {}
     const after: (() => void)[] = []
@@ -608,7 +671,7 @@ export class FakeRtsConnection implements RtsConnection {
         this.status = 'LIVE'
         result = { status: 'LIVE' }
         after.push(() => {
-          if (this.options.coordinatorEvents) {
+          if (this.options.coordinatorEvents || this.isParticipant) {
             this.emit({ event: 'SESSION_STARTED', data: { status: 'LIVE' } })
           }
           this.startAutoJoin()
@@ -623,8 +686,9 @@ export class FakeRtsConnection implements RtsConnection {
           result.questionIndex = push.questionIndex
         }
         after.push(() => {
-          if (this.options.coordinatorEvents) {
-            this.emit({ event: 'QUESTION_PUSHED', data: this.pushPayload(push, true) })
+          if (this.options.coordinatorEvents || this.isParticipant) {
+            // a learner never gets the answer key with the question
+            this.emit({ event: 'QUESTION_PUSHED', data: this.pushPayload(push, !this.isParticipant) })
           }
           this.startAnswering()
         })
@@ -669,6 +733,9 @@ export class FakeRtsConnection implements RtsConnection {
         after.push(() => this.emit({ event: 'ANSWER_REVEALED', data: { pushId: push.pushId, correct: (push.correct || []).slice() } }))
         break
       }
+      case 'SUBMIT_ANSWER':
+        result = this.submitSelf(data)
+        break
       case 'END_SESSION':
         this.closeCurrent()
         this.status = 'ENDED'
@@ -680,12 +747,49 @@ export class FakeRtsConnection implements RtsConnection {
         })
         break
     }
-    const reply: RtsFrame = { event: `${event}_RESULT`, requestId, roomId: this.roomId, ts: Date.now(), status: 'OK', data: result }
-    this.send(reply)
+    const reply: RtsFrame = {
+      event: `${event}_RESULT`, requestId: requestId || undefined, roomId: this.roomId, ts: Date.now(), status: 'OK', data: result,
+    }
+    if (sendReply) {
+      this.send(reply)
+    }
     if (pending) {
       pending.resolve(reply)
     }
     after.forEach(run => run())
+    return null
+  }
+
+  /**
+   * This learner's SUBMIT_ANSWER: RECORDED, or NOT_RECORDED with the reason. choice holds option ids, which are the
+   * positions here (the fake pushes plain texts).
+   */
+  private submitSelf(data: any): { status: string, reason?: string } {
+    const push = this.current
+    if (this.status === 'PAUSED') {
+      return { status: 'NOT_RECORDED', reason: 'PAUSED' }
+    }
+    if (this.status !== 'LIVE') {
+      return { status: 'NOT_RECORDED', reason: 'NOT_LIVE' }
+    }
+    if (!push || (data && data.pushId && data.pushId !== push.pushId)) {
+      return { status: 'NOT_RECORDED', reason: 'NOT_CURRENT_QUESTION' }
+    }
+    if (push.answered.some(item => item.userId === this.selfUserId)) {
+      return { status: 'NOT_RECORDED', reason: 'ALREADY_ANSWERED' }
+    }
+    if (!push.answersOpen) {
+      return { status: 'NOT_RECORDED', reason: 'ANSWERS_STOPPED' }
+    }
+    const choice = Array.isArray(data && data.choice)
+      ? data.choice.map((id: any) => Number(id)).filter((at: number) => isFinite(at))
+      : undefined
+    this.submitAnswer(this.selfUserId, {
+      choice,
+      words: Array.isArray(data && data.words) ? data.words.map((word: any) => String(word)) : undefined,
+      text: data && typeof data.text === 'string' ? data.text : undefined,
+    })
+    return { status: 'RECORDED' }
   }
 
   /** a valid timer in seconds from a request, or the fallback; null means no limit */
@@ -874,6 +978,10 @@ export class FakeRtsConnection implements RtsConnection {
 
   /** a frame to this connection's listeners; a mirror source also posts it to the follower tabs */
   private send(frame: RtsFrame): void {
+    if (this.isParticipant && this.state !== 'open') {
+      // the room runs while the learner is out; they catch up from SESSION_STATE on the next connect
+      return
+    }
     this.eventsSubject.next(frame)
     if (this.options.mirror && !this.isFollower) {
       this.postMirror({ kind: 'li-fake-frame', frame })

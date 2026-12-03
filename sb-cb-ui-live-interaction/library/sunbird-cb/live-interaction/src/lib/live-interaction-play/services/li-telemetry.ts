@@ -3,7 +3,7 @@ import { EventService, WsEvents } from '@sunbird-cb/utils-v2'
 import { LiContext, LiCoordinatorTab } from '../models/li-play.model'
 
 /** the screen an action is on: edata.subType */
-export type LiTelemetryScreen = 'lobby' | 'question-deck' | 'stage' | 'leave-dialog' | 'header' | 'reports'
+export type LiTelemetryScreen = 'lobby' | 'question-deck' | 'stage' | 'leave-dialog' | 'header' | 'reports' | 'learner' | 'pip'
 
 /** pageContext.module of every Live Interaction event */
 export const LI_TELEMETRY_MODULE = 'Live Interaction'
@@ -47,6 +47,20 @@ export const LI_TELEMETRY_ACTIONS = {
   tabLobby: 'li-tab-lobby',
   tabDeck: 'li-tab-deck',
   tabReports: 'li-tab-reports',
+  // Learner (learner spec §5.4; subType 'learner' or 'pip')
+  learnerJoin: 'li-learner-join',
+  /** target: the question, 'Q2' */
+  learnerSubmit: 'li-learner-submit',
+  learnerLeave: 'li-learner-leave',
+  learnerStay: 'li-learner-stay',
+  learnerRejoin: 'li-learner-rejoin',
+  /** leave the joined one to open another */
+  learnerSwitch: 'li-learner-switch',
+  learnerMinimize: 'li-learner-minimize',
+  learnerRestore: 'li-learner-restore',
+  pipExpand: 'li-pip-expand',
+  pipClose: 'li-pip-close',
+  pipRejoin: 'li-pip-rejoin',
 } as const
 
 export type LiTelemetryAction = typeof LI_TELEMETRY_ACTIONS[keyof typeof LI_TELEMETRY_ACTIONS]
