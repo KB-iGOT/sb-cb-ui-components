@@ -1,4 +1,4 @@
-import { Inject, Injectable, OnDestroy, Optional, computed, signal } from '@angular/core'
+import { Inject, Injectable, Injector, OnDestroy, Optional, computed, signal } from '@angular/core'
 import { Observable, Subject, Subscription, throwError } from 'rxjs'
 import { catchError, take } from 'rxjs/operators'
 import {
@@ -21,6 +21,7 @@ import {
 } from '../tokens/li-play.tokens'
 import { liSameContext } from '../containers/li-coordinator/li-coordinator.component'
 import { LiClock } from './li-clock'
+import { LiCurrentUser } from './li-current-user'
 import {
   liAnswerValid,
   liCanAnswer,
@@ -121,6 +122,8 @@ export class LiLearnerSession implements OnDestroy {
   readonly expand$: Observable<LiExpandRequest> = this.expandSubject.asObservable()
 
   private readonly host: LiLearnerHost
+  /** the signed-in user, for query mode's socket URL */
+  private readonly user: LiCurrentUser | null
   private readonly connectionFactory: LiRtsConnectionFactory
   private connection: RtsConnection | null = null
   private pollTimer: any = null
@@ -131,7 +134,9 @@ export class LiLearnerSession implements OnDestroy {
     @Inject(LI_LEARNER_HOST) host: LiLearnerHost,
     @Optional() @Inject(LIVE_INTERACTION_PLAY_CONFIG) configInput: LiPlayConfigInput | null,
     @Optional() @Inject(LI_RTS_CONNECTION_FACTORY) connectionFactory: LiRtsConnectionFactory | null,
+    @Optional() injector?: Injector | null,
   ) {
+    this.user = injector ? new LiCurrentUser(injector) : null
     this.host = host
     this.config = resolveLiPlayConfig(configInput)
     this.connectionFactory = connectionFactory || liSocketConnectionFactory
@@ -334,7 +339,10 @@ export class LiLearnerSession implements OnDestroy {
         return throwError(error)
       })),
     }
-    const connection = this.connectionFactory({ host, config: this.config })
+    // a learner's socket: PARTICIPANT, as the signed-in user (query mode puts both in the URL)
+    const connection = this.connectionFactory({
+      host, config: this.config, role: 'PARTICIPANT', user: () => this.user ? this.user.get() : null,
+    })
     this.connection = connection
     this.store.attach(connection)
     connection.connect(code)

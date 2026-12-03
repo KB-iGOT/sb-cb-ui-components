@@ -475,7 +475,10 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.respondentsLoader = host && typeof host.getRespondents === 'function'
       ? (questionIndex: number, optionId?: string) => this.loadRespondents(questionIndex, optionId)
       : null
-    this.connection = (connectionFactory || liSocketConnectionFactory)({ host, config: this.config })
+    // the deck's socket: COORDINATOR, as the signed-in user (query mode puts both in the URL)
+    this.connection = (connectionFactory || liSocketConnectionFactory)({
+      host, config: this.config, role: 'COORDINATOR', view: 'DECK', user: () => this.user.get(),
+    })
     this.store.attach(this.connection)
     this.subs.add(this.store.errors$.subscribe(error => this.toast(error.message || error.code)))
     // after the store's own subscription, so the state already has the frame

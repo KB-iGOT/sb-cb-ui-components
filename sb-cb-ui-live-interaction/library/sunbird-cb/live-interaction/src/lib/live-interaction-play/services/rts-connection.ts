@@ -11,6 +11,7 @@ import {
   RtsJoinResult,
 } from '../models/li-play.model'
 import { LiPlayConfig, LiPlayHost, LiRtsConnectionDeps } from '../tokens/li-play.tokens'
+import { liQuerySocketUrl } from './li-room-key'
 
 /**
  * One RTS connection (runtime spec §3, §6): a new join pass for every connect, the socket, request / reply matching
@@ -62,6 +63,10 @@ export interface RtsSocketOptions {
   webSocketFactory?: (url: string) => WebSocketLike
   /** the page's location, for a socket on the page's own host */
   location?: { protocol: string, host: string } | null
+  /** query mode: the screen's role and view, and the signed-in user (see LiRtsConnectionDeps) */
+  role?: LiRole
+  view?: 'DECK' | 'STAGE'
+  user?: () => { userId: string, name?: string } | null
 }
 
 /** a socket path or URL as a ws(s) URL: an absolute one as it is, a relative one on the page's host */
@@ -160,7 +165,9 @@ export class RtsSocketConnection implements RtsConnection {
     private readonly host: Pick<LiPlayHost, 'join'>,
     private readonly config: LiPlayConfig,
     private readonly options: RtsSocketOptions = {},
-  ) { }
+  ) {
+    this.role = options.role || null
+  }
 
   get state(): LiConnectionState {
     return this.stateSubject.value
@@ -238,11 +245,15 @@ export class RtsSocketConnection implements RtsConnection {
     this.open()
   }
 
-  /** one attempt: a new pass, then the socket */
+  /** one attempt: a new pass, then the socket; in query mode the socket at once */
   private open(): void {
     this.cancelJoin()
     this.dropSocket()
     this.stateSubject.next(this.failures > 0 ? 'reconnecting' : 'connecting')
+    if (this.config.socketMode === 'query') {
+      this.openQuerySocket()
+      return
+    }
     let joined = false
     this.joinSub = this.host.join(this.rtsCode as string).pipe(take(1)).subscribe({
       next: result => {
@@ -269,13 +280,38 @@ export class RtsSocketConnection implements RtsConnection {
     })
   }
 
+  /**
+   * Query mode (RTS protocol §1.3): the room key (the connect code), the signed-in user and the screen's role in the
+   * socket URL; no pass. Without a user there is nothing to connect as: the attempt fails (and retries, then gives up).
+   */
+  private openQuerySocket(): void {
+    const user = this.options.user ? this.options.user() : null
+    if (!user || !user.userId || !this.rtsCode) {
+      this.onAttemptFailed(RTS_CLOSE_ABNORMAL)
+      return
+    }
+    const location = this.options.location !== undefined ? this.options.location : defaultLocation()
+    const base = liSocketUrl(this.config.socketUrl, null, location)
+    this.attachSocket(liQuerySocketUrl(base, {
+      roomKey: this.rtsCode,
+      userId: user.userId,
+      name: user.name,
+      role: this.options.role || 'PARTICIPANT',
+      view: this.options.view,
+    }))
+  }
+
   private openSocket(join: RtsJoinResult): void {
     if (!join || !join.pass) {
       this.onAttemptFailed(RTS_CLOSE_ABNORMAL)
       return
     }
     const location = this.options.location !== undefined ? this.options.location : defaultLocation()
-    const url = liSocketUrlWithPass(liSocketUrl(this.config.socketUrl, join, location), join.pass)
+    this.attachSocket(liSocketUrlWithPass(liSocketUrl(this.config.socketUrl, join, location), join.pass))
+  }
+
+  /** open the socket at this URL and follow it */
+  private attachSocket(url: string): void {
     const factory = this.options.webSocketFactory || ((target: string) => new WebSocket(target) as any as WebSocketLike)
     let socket: WebSocketLike
     try {
@@ -424,7 +460,7 @@ export class RtsSocketConnection implements RtsConnection {
   }
 }
 
-/** The default LI_RTS_CONNECTION_FACTORY: the real socket */
+/** The default LI_RTS_CONNECTION_FACTORY: the real socket, in the config's socketMode */
 export function liSocketConnectionFactory(deps: LiRtsConnectionDeps): RtsConnection {
-  return new RtsSocketConnection(deps.host, deps.config)
+  return new RtsSocketConnection(deps.host, deps.config, { role: deps.role, view: deps.view, user: deps.user })
 }

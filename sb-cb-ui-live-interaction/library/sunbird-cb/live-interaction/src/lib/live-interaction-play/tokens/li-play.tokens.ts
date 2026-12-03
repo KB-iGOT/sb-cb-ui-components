@@ -1,7 +1,7 @@
 import { InjectionToken } from '@angular/core'
 import { Observable } from 'rxjs'
 import { LI_DEFAULT_API_BASE } from '../constants/li-play.constants'
-import { LiContext, LiPerson, LiQuestionGroupDetail, LiReport, RtsJoinResult } from '../models/li-play.model'
+import { LiContext, LiPerson, LiQuestionGroupDetail, LiReport, LiRole, RtsJoinResult } from '../models/li-play.model'
 import type { RtsConnection } from '../services/rts-connection'
 
 /** Every display string of the play screens, so a host can localize them */
@@ -289,7 +289,15 @@ export interface LiPlayReconnectConfig {
   attempts: number
 }
 
+/**
+ * How a socket gets into its room. pass: validate first for a single-use pass, then /ws?pass= (RTS protocol §1.1).
+ * query: the room key, user and role in the socket URL, /ws?roomKey=&userId=&name=&role=[&view=STAGE] (§1.3).
+ */
+export type LiSocketMode = 'pass' | 'query'
+
 export interface LiPlayConfig {
+  /** pass (default) or query; see LiSocketMode */
+  socketMode: LiSocketMode
   /**
    * The RTS socket, e.g. wss://portal.<env>/rts/ws. Empty: the page's own host, wss://<location.host>/rts/ws.
    * A join result's socketUrl wins over both.
@@ -311,6 +319,7 @@ export interface LiPlayConfig {
 
 /** What a host may provide; anything left out takes the default */
 export interface LiPlayConfigInput {
+  socketMode?: LiSocketMode
   socketUrl?: string
   joinPath?: string
   reconnect?: Partial<LiPlayReconnectConfig>
@@ -546,6 +555,7 @@ export const LI_PLAY_DEFAULT_REQUEST_TIMEOUT_MS = 10000
 export const LI_PLAY_DEFAULT_STATUS_POLL_MS = 10000
 
 export const LI_PLAY_DEFAULT_CONFIG: LiPlayConfig = {
+  socketMode: 'pass',
   socketUrl: '',
   joinPath: `${LI_DEFAULT_API_BASE}/join`,
   reconnect: LI_PLAY_DEFAULT_RECONNECT,
@@ -574,6 +584,7 @@ function resolveTimer(input?: Partial<LiPlayTimerConfig>): LiPlayTimerConfig {
 export function resolveLiPlayConfig(input?: LiPlayConfigInput | null): LiPlayConfig {
   const given = input || {}
   return {
+    socketMode: given.socketMode === 'query' ? 'query' : 'pass',
     socketUrl: given.socketUrl !== undefined ? given.socketUrl : LI_PLAY_DEFAULT_CONFIG.socketUrl,
     joinPath: given.joinPath || LI_PLAY_DEFAULT_CONFIG.joinPath,
     reconnect: { ...LI_PLAY_DEFAULT_RECONNECT, ...(given.reconnect || {}) },
@@ -619,6 +630,12 @@ export interface LiRtsConnectionDeps {
   /** the socket only asks for join passes, so the learner's host fits too */
   host: Pick<LiPlayHost, 'join'>
   config: LiPlayConfig
+  /** the screen's role (query mode puts it in the socket URL): COORDINATOR for the deck and stage, PARTICIPANT for learners */
+  role?: LiRole
+  /** STAGE for the read-only stage view */
+  view?: 'DECK' | 'STAGE'
+  /** the signed-in user, read at each connect (query mode puts userId and name in the socket URL) */
+  user?: () => { userId: string, name?: string } | null
 }
 
 /** Makes the connection a container owns. One call per container instance. */

@@ -223,7 +223,10 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
   ) {
     this.config = resolveLiPlayConfig(configInput)
     this.labels = this.config.labels
-    this.connection = (connectionFactory || liSocketConnectionFactory)({ host, config: this.config })
+    // the stage's socket: a read-only COORDINATOR view (view=STAGE), as the signed-in user
+    this.connection = (connectionFactory || liSocketConnectionFactory)({
+      host, config: this.config, role: 'COORDINATOR', view: 'STAGE', user: () => this.user.get(),
+    })
     this.store.attach(this.connection)
     // after the store's own subscription, so the state already has the frame
     this.subs.add(this.connection.events$.subscribe(() => this.followPush()))

@@ -354,6 +354,64 @@ describe('RtsSocketConnection', () => {
   })
 })
 
+describe('RtsSocketConnection in query mode (protocol §1.3)', () => {
+  let sockets: MockSocket[]
+  let join: jest.Mock
+
+  function make(options: { role?: 'COORDINATOR' | 'PARTICIPANT', view?: 'DECK' | 'STAGE', user?: any }): RtsSocketConnection {
+    sockets = []
+    join = jest.fn()
+    return new RtsSocketConnection({ join } as any, resolveLiPlayConfig({ socketMode: 'query', socketUrl: '' }), {
+      location: { protocol: 'https:', host: 'portal.example.net' },
+      webSocketFactory: url => {
+        const socket = new MockSocket(url)
+        sockets.push(socket)
+        return socket
+      },
+      ...options,
+    })
+  }
+
+  afterEach(() => jest.useRealTimers())
+
+  it('a learner: the room key, the signed-in user and PARTICIPANT in the URL; no join pass', () => {
+    const connection = make({ role: 'PARTICIPANT', user: () => ({ userId: 'u1', name: 'Asha' }) })
+    connection.connect('fe-test-01')
+    expect(join).not.toHaveBeenCalled()
+    expect(sockets[0].url).toBe('wss://portal.example.net/rts/ws?roomKey=fe-test-01&userId=u1&name=Asha&role=PARTICIPANT')
+    expect(connection.role).toBe('PARTICIPANT')
+  })
+
+  it('the coordinator, and the stage with view=STAGE', () => {
+    make({ role: 'COORDINATOR', view: 'DECK', user: () => ({ userId: 'pc1', name: 'Trainer' }) }).connect('fe-test-01')
+    expect(sockets[0].url).toBe('wss://portal.example.net/rts/ws?roomKey=fe-test-01&userId=pc1&name=Trainer&role=COORDINATOR')
+    make({ role: 'COORDINATOR', view: 'STAGE', user: () => ({ userId: 'pc1' }) }).connect('fe-test-01')
+    expect(sockets[0].url).toBe('wss://portal.example.net/rts/ws?roomKey=fe-test-01&userId=pc1&role=COORDINATOR&view=STAGE')
+  })
+
+  it('reconnects to the same URL after a drop, reading the user again', () => {
+    jest.useFakeTimers()
+    const connection = make({ role: 'PARTICIPANT', user: () => ({ userId: 'u1', name: 'Asha' }) })
+    connection.connect('k')
+    sockets[0].open()
+    sockets[0].drop(1006)
+    jest.advanceTimersByTime(1000)
+    expect(sockets).toHaveLength(2)
+    expect(sockets[1].url).toBe(sockets[0].url)
+  })
+
+  it('without a signed-in user there is nothing to connect as: no socket, and it gives up after the retries', () => {
+    jest.useFakeTimers()
+    const connection = make({ role: 'PARTICIPANT', user: () => null })
+    const closes: RtsCloseInfo[] = []
+    connection.closed$.subscribe(info => closes.push(info))
+    connection.connect('k')
+    jest.advanceTimersByTime(120000)
+    expect(sockets).toHaveLength(0)
+    expect(closes[closes.length - 1]).toEqual(expect.objectContaining({ gaveUp: true }))
+  })
+})
+
 describe('liSocketUrl', () => {
   it('uses the validate result\'s wsUrl, a relative one on the page\'s host (protocol §1.1)', () => {
     const page = { protocol: 'https:', host: 'portal.qa.example.net' }
