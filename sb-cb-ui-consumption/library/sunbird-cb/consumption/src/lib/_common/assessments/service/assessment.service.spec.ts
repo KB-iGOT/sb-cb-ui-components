@@ -57,6 +57,34 @@ describe('AssessmentService', () => {
     expect(service.isComprehensiveAssessment()).toBe(false);
   });
 
+  describe('removing questions from the hierarchy', () => {
+    beforeEach(() => {
+      jest.spyOn(service, 'getAssessmentHierarchyData').mockReturnValue({
+        identifier: 'qs-1', name: 'Quiz',
+        children: [
+          { identifier: 'do_a', children: [{ identifier: 'do_q0' }, { identifier: 'do_q1' }, { identifier: 'do_q2' }] },
+          { identifier: 'do_b', children: [{ identifier: 'do_q3' }] },
+        ],
+      });
+    });
+
+    it('should leave out every question named, in one request', () => {
+      const hierarchy = service.deleteQuestionHierarchyRequest(['do_q0', 'do_q2'], 'do_a').request.data.hierarchy;
+
+      expect(hierarchy).toEqual({
+        'qs-1': { name: 'Quiz', root: true, children: ['do_a', 'do_b'] },
+        do_a: { children: ['do_q1'] },
+        do_b: { children: ['do_q3'] },
+      });
+    });
+
+    it('should still take a single question', () => {
+      const hierarchy = service.deleteQuestionHierarchyRequest('do_q1', 'do_a').request.data.hierarchy;
+
+      expect(hierarchy.do_a).toEqual({ children: ['do_q0', 'do_q2'] });
+    });
+  });
+
   describe('for a normal assessment', () => {
     it('should create through the question set create', () => {
       service.createAssessment(createReq).subscribe();

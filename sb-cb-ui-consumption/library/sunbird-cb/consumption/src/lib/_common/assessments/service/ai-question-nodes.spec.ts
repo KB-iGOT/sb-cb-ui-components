@@ -1,4 +1,4 @@
-import { buildAiQuestionNodes } from './ai-question-nodes';
+import { buildAiQuestionNodes, questionPlainText, questionTextKey } from './ai-question-nodes';
 
 const BLANK = '<input style="border-style:none none solid none;">';
 
@@ -54,8 +54,8 @@ describe('buildAiQuestionNodes', () => {
 
     expect(skipped).toEqual([]);
     expect(Object.keys(nodes)).toEqual(['q1', 'q2', 'q3', 'q4']);
-    expect(Object.values(nodes).map(node => [node.metadata.qType, node.metadata.answer])).toEqual([
-      ['FTB', '0'], ['MTF', '0,1'], ['MCQ-MCA', '0,1'], ['MCQ-SCA', '1'],
+    expect(Object.values(nodes).map(node => [node.metadata.qType, node.metadata.answer, node.metadata.isAiGenerated])).toEqual([
+      ['FTB', '0', true], ['MTF', '0,1', true], ['MCQ-MCA', '0,1', true], ['MCQ-SCA', '1', true],
     ]);
   });
 
@@ -80,6 +80,7 @@ describe('buildAiQuestionNodes', () => {
         compatibilityLevel: 6,
         questionLevel: 'Medium',
         totalMarks: 0,
+        isAiGenerated: true,
       },
       objectType: 'Question',
     });
@@ -169,9 +170,28 @@ describe('buildAiQuestionNodes', () => {
 
     expect(nodes).toEqual({});
     expect(skipped).toEqual([
-      { questionId: 'F1', reason: 'Its text has no blank.' },
-      { questionId: 'M1', reason: 'It needs at least two correct options.' },
-      { questionId: 'W1', reason: 'Question type "MCQ_WEIGHTAGE" is not supported.' },
+      { questionId: 'F1', text: 'No blank here', reason: 'Its text has no blank.' },
+      { questionId: 'M1', text: 'Pick', reason: 'It needs at least two correct options.' },
+      { questionId: 'W1', text: 'Rate', reason: 'Question type "MCQ_WEIGHTAGE" is not supported.' },
     ]);
+  });
+});
+
+describe('comparing question text', () => {
+  it('should read the stored HTML as plain text, with each blank as a line', () => {
+    expect(questionPlainText(`<p>Tom &amp; Jerry&nbsp;are <strong>cat</strong>&#39;s ${BLANK} and &#x2014; friends</p>`))
+      .toBe('Tom & Jerry are cat\'s ____ and \u2014 friends');
+    expect(questionPlainText('<p>Line one</p><p>Line two</p>')).toBe('Line one Line two');
+  });
+
+  it('should match questions that differ only in markup, case, spacing or punctuation', () => {
+    expect(questionTextKey('<p>What is  <em>Nginx</em>?</p>')).toBe(questionTextKey('what is nginx'));
+    expect(questionTextKey('<p>What is <strong>Ng</strong>inx?</p>')).toBe(questionTextKey('<p>What is Nginx?</p>'));
+    expect(questionTextKey('<p>The capital is ' + BLANK + '</p>')).not.toBe(questionTextKey('<p>The capital is</p>'));
+  });
+
+  it('should keep the vowel signs Indic scripts spell with', () => {
+    expect(questionTextKey('<p>काम</p>')).not.toBe(questionTextKey('<p>कम</p>'));
+    expect(questionTextKey('<p>काम?</p>')).toBe(questionTextKey('काम'));
   });
 });
