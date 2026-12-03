@@ -36,12 +36,13 @@
       </p>
       <div class="li-rq-panel-body" [class.li-rq-panel-body--choice]="isChoice">
         <ul *ngIf="isChoice" class="li-rq-options">
-          <li *ngFor="let row of optionRows; trackBy: trackByOption">
+          <li *ngFor="let row of optionRows; let i = index; trackBy: trackByOption">
             <button type="button" class="li-rq-option" [class.li-rq-option--selected]="selected() === row.id"
               [class.li-rq-option--correct]="row.correct" [attr.aria-pressed]="selected() === row.id"
               [attr.data-option-id]="row.id" (click)="selectOption(row.id)">
               <span *ngIf="row.correct" class="li-rq-check" aria-hidden="true">✓</span>
               <span class="li-rq-option-text" [innerHTML]="row.text"></span>
+              <img *ngIf="row.imageUrl" class="li-option-img" [src]="row.imageUrl" [alt]="imageAlt(row.text, i)" loading="lazy" />
               <span *ngIf="row.correct" class="li-sr-only">({{ labels.correctAnswer }})</span>
               <span class="li-rq-option-count">{{ row.count }}</span>
             </button>

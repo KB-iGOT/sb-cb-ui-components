@@ -84,6 +84,11 @@ export interface FakeRtsOptions {
   mirror?: FakeRtsMirror
   /** role PARTICIPANT: this socket's learner, for SUBMIT_ANSWER and myAnswer; default 'me' */
   selfUserId?: string
+  /**
+   * The fake closes a timed question itself when its time runs out (default true), standing in for the coordinator's
+   * STOP_ANSWERS TIMER. false behaves like the real server, which keeps no timer (protocol §8).
+   */
+  runTimer?: boolean
 }
 
 const DEMO_NAMES = [
@@ -129,7 +134,13 @@ interface FakePush {
   questionIndex: number | null
   type: LiQuestionType
   text: string
+  /** option texts, by position */
   options: string[]
+  /** option ids, by position (the push's own, else the position) */
+  optionIds: string[]
+  /** option images, by position (null: none) */
+  optionImages: (string | null)[]
+  /** the answer key as positions */
   correct: number[] | null
   maxChars?: number
   timerSec: number | null
@@ -511,15 +522,16 @@ export class FakeRtsConnection implements RtsConnection {
 
   private currentPushState(push: FakePush): any {
     const state: any = {
-      ...this.pushPayload(push, true),
+      ...this.pushPayload(push, !this.isParticipant || push.revealed),
       answered: push.answered.length,
       resultsShown: push.resultsShown,
-      revealed: push.revealed,
+      answerRevealed: push.revealed,
       results: this.resultsOf(push),
       textAnswers: push.textAnswers.map(item => ({ name: item.name, text: item.text, answeredAt: item.answeredAt })),
     }
-    if (!push.revealed) {
-      delete state.correct
+    if (this.isParticipant && !push.resultsShown) {
+      // a participant gets result data only once results were shown (§6.1)
+      delete state.results
     }
     if (this.features.respondents) {
       state.respondents = push.answered.map(item => ({ userId: item.userId, name: item.name, answeredAt: item.answeredAt }))
@@ -566,7 +578,7 @@ export class FakeRtsConnection implements RtsConnection {
       questionId: push.questionId,
       type: push.type,
       text: push.text,
-      options: push.options.slice(),
+      options: push.options.map((text, at) => ({ id: push.optionIds[at], text, imageUrl: push.optionImages[at] || null })),
       endsAt: push.endsAt,
       answersOpen: push.answersOpen,
     }
@@ -576,9 +588,11 @@ export class FakeRtsConnection implements RtsConnection {
     if (this.features.questionProgress && push.questionIndex !== null) {
       payload.questionIndex = push.questionIndex
     }
+    if (push.type === 'SINGLE' || push.type === 'MULTI') {
+      payload.mode = push.correct ? 'GRADED' : 'POLL'
+    }
     if (forCoordinator && push.correct) {
-      payload.correct = push.correct.slice()
-      payload.graded = true
+      payload.correctOptionIds = this.keyIds(push)
     }
     return payload
   }
@@ -594,7 +608,17 @@ export class FakeRtsConnection implements RtsConnection {
     if (push.type === 'TEXT') {
       return { total: push.answered.length }
     }
-    return { total: push.answered.length, counts: push.counts.slice() }
+    // choice counts keyed by option id (§6.2)
+    const counts: Record<string, number> = {}
+    push.optionIds.forEach((id, at) => {
+      counts[id] = push.counts[at]
+    })
+    return { total: push.answered.length, counts }
+  }
+
+  /** the answer key as option ids */
+  private keyIds(push: FakePush): string[] {
+    return (push.correct || []).map(at => push.optionIds[at]).filter(id => id !== undefined)
   }
 
   private open(): void {
@@ -694,9 +718,18 @@ export class FakeRtsConnection implements RtsConnection {
         })
         break
       }
-      case 'STOP_ANSWERS':
-        after.push(() => this.stopAnswers('COORDINATOR'))
+      case 'STOP_ANSWERS': {
+        const push = this.current as FakePush
+        result = { pushId: push.pushId, answered: push.answered.length }
+        const reason = data && data.reason === 'TIMER' ? 'TIMER' : 'BY_COORDINATOR'
+        // the first close wins; a later stop changes nothing (§5.3)
+        after.push(() => {
+          if (push.answersOpen) {
+            this.stopAnswers(reason)
+          }
+        })
         break
+      }
       case 'RESUME_ANSWERS': {
         const push = this.current as FakePush
         this.setTimer(push, this.timerFrom(data, null))
@@ -730,12 +763,27 @@ export class FakeRtsConnection implements RtsConnection {
       case 'REVEAL_ANSWER': {
         const push = this.current as FakePush
         push.revealed = true
-        after.push(() => this.emit({ event: 'ANSWER_REVEALED', data: { pushId: push.pushId, correct: (push.correct || []).slice() } }))
+        after.push(() => this.emit({ event: 'ANSWER_REVEALED', data: { pushId: push.pushId, correctOptionIds: this.keyIds(push) } }))
         break
       }
-      case 'SUBMIT_ANSWER':
-        result = this.submitSelf(data)
-        break
+      case 'SUBMIT_ANSWER': {
+        // the status is on the frame: RECORDED / NOT_RECORDED with error.code (§3.2, §5.6)
+        const outcome = this.submitSelf(data)
+        const reply: RtsFrame = {
+          event: 'SUBMIT_ANSWER_RESULT', requestId: requestId || undefined, roomId: this.roomId, ts: Date.now(),
+          status: outcome.status, data: { pushId: data && data.pushId },
+        }
+        if (outcome.reason) {
+          reply.error = { code: outcome.reason, message: outcome.reason }
+        }
+        if (sendReply) {
+          this.send(reply)
+        }
+        if (pending) {
+          pending.resolve(reply)
+        }
+        return null
+      }
       case 'END_SESSION':
         this.closeCurrent()
         this.status = 'ENDED'
@@ -766,24 +814,33 @@ export class FakeRtsConnection implements RtsConnection {
    */
   private submitSelf(data: any): { status: string, reason?: string } {
     const push = this.current
-    if (this.status === 'PAUSED') {
-      return { status: 'NOT_RECORDED', reason: 'PAUSED' }
+    if (!data || !data.pushId) {
+      return { status: 'NOT_RECORDED', reason: 'INVALID_ANSWER' }
     }
-    if (this.status !== 'LIVE') {
-      return { status: 'NOT_RECORDED', reason: 'NOT_LIVE' }
+    if (!push) {
+      return { status: 'NOT_RECORDED', reason: 'NO_ACTIVE_QUESTION' }
     }
-    if (!push || (data && data.pushId && data.pushId !== push.pushId)) {
+    if (data.pushId !== push.pushId) {
       return { status: 'NOT_RECORDED', reason: 'NOT_CURRENT_QUESTION' }
     }
     if (push.answered.some(item => item.userId === this.selfUserId)) {
       return { status: 'NOT_RECORDED', reason: 'ALREADY_ANSWERED' }
     }
-    if (!push.answersOpen) {
+    // closed, not LIVE (paused included) or past the deadline: ANSWERS_STOPPED (§5.6)
+    if (!push.answersOpen || this.status !== 'LIVE') {
       return { status: 'NOT_RECORDED', reason: 'ANSWERS_STOPPED' }
     }
-    const choice = Array.isArray(data && data.choice)
-      ? data.choice.map((id: any) => Number(id)).filter((at: number) => isFinite(at))
-      : undefined
+    // option ids, not positions (§5.6)
+    let choice: number[] | undefined
+    if (push.type === 'SINGLE' || push.type === 'MULTI') {
+      const ids: any[] = Array.isArray(data.choice) ? data.choice : []
+      choice = ids.map(id => push.optionIds.indexOf(String(id)))
+      const distinct = choice.filter((at, position, list) => list.indexOf(at) === position)
+      if (!choice.length || choice.some(at => at < 0) || distinct.length !== choice.length
+        || (push.type === 'SINGLE' && choice.length !== 1)) {
+        return { status: 'NOT_RECORDED', reason: 'INVALID_ANSWER' }
+      }
+    }
     this.submitAnswer(this.selfUserId, {
       choice,
       words: Array.isArray(data && data.words) ? data.words.map((word: any) => String(word)) : undefined,
@@ -806,8 +863,18 @@ export class FakeRtsConnection implements RtsConnection {
     this.closeCurrent()
     this.pushSeq += 1
     const question = data.question
-    const options: string[] = Array.isArray(question.options) ? question.options.map((option: any) => String(option)) : []
-    const questionId = String(data.questionId || `Q${this.pushSeq}`)
+    // option objects {id, text} (the protocol, §5.2) or plain texts (older shapes)
+    const rawOptions: any[] = Array.isArray(question.options) ? question.options : []
+    const options: string[] = rawOptions.map(option => option && typeof option === 'object' ? String(option.text || '') : String(option))
+    const optionImages: (string | null)[] = rawOptions.map(option =>
+      option && typeof option === 'object' && typeof option.imageUrl === 'string' && option.imageUrl ? option.imageUrl : null)
+    const optionIds: string[] = rawOptions.map((option, at) =>
+      option && typeof option === 'object' && option.id !== undefined && option.id !== null ? String(option.id) : String(at))
+    // the answer key: correctOptionIds (ids, the protocol) or correct (positions, older shapes)
+    const key: number[] = Array.isArray(question.correctOptionIds)
+      ? question.correctOptionIds.map((id: any) => optionIds.indexOf(String(id))).filter((at: number) => at >= 0)
+      : Array.isArray(question.correct) ? question.correct.slice() : []
+    const questionId = String(data.questionId || question.questionId || `Q${this.pushSeq}`)
     const push: FakePush = {
       pushId: `push-${this.pushSeq}`,
       questionId,
@@ -815,7 +882,9 @@ export class FakeRtsConnection implements RtsConnection {
       type: question.type,
       text: question.text || '',
       options,
-      correct: Array.isArray(question.correct) && question.correct.length ? question.correct.slice() : null,
+      optionIds,
+      optionImages,
+      correct: key.length ? key : null,
       timerSec: null,
       endsAt: null,
       answersOpen: true,
@@ -840,7 +909,7 @@ export class FakeRtsConnection implements RtsConnection {
     this.clearExpiry()
     push.timerSec = timerSec
     push.endsAt = timerSec ? Date.now() + timerSec * 1000 : null
-    if (timerSec && !paused) {
+    if (timerSec && !paused && this.options.runTimer !== false) {
       this.expiryTimer = setTimeout(() => {
         this.expiryTimer = null
         this.expireTimer()

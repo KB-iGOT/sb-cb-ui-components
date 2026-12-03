@@ -298,3 +298,8 @@
   font-size: 13px;
   color: li('error');
 }
+
+.li-option-img {
+  @include li-option-image;
+  max-height: 64px;
+}

@@ -444,6 +444,8 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
 
   private lastPushId: string | null = null
   private deckTimer: any = null
+  /** the push and deadline this page last closed with reason TIMER */
+  private timerStoppedKey: string | null = null
   /** Reports is open on an ENDED run: the report loads when this turns true */
   private reportWanted = false
   private reportSub: Subscription | null = null
@@ -503,6 +505,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
         if (this.activeTab() === 'deck' && this.store.push() && this.store.isRunning()) {
           this.zone.run(() => this.deckTick.update(value => value + 1))
         }
+        this.closeOnTimer()
       }, LI_DECK_TICK_MS)
     })
   }
@@ -706,7 +709,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.telemetry.interact('question-deck', primary.action === 'stop' ? LI_TELEMETRY_ACTIONS.stopAnswers
       : LI_TELEMETRY_ACTIONS.resumeAnswers, { target: liQuestionTarget(this.cursor()) })
     if (primary.action === 'stop') {
-      this.deckRequest('STOP_ANSWERS', { pushId: push.pushId })
+      this.deckRequest('STOP_ANSWERS', { pushId: push.pushId, reason: 'BY_COORDINATOR' })
     } else {
       const data: any = { pushId: push.pushId }
       if (this.timerOn()) {
@@ -985,6 +988,25 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   /** one deck request at a time: its button is disabled until the reply; a failure toasts and enables it again */
+  /**
+   * The server keeps no question timer (cb-ext-rts-service protocol §8): when the countdown reaches 0 the coordinator
+   * closes answers with STOP_ANSWERS reason TIMER, once per push and deadline (a resume with a new timer closes again).
+   * Any tab; another coordinator's stop first is fine (the first close wins).
+   */
+  closeOnTimer(): void {
+    const push = this.store.push()
+    if (!push || !push.answersOpen || this.store.status() !== 'LIVE' || this.connection.role === 'PARTICIPANT') {
+      return
+    }
+    const left = this.clock.remaining(push.endsAt)
+    const key = `${push.pushId}|${push.endsAt}`
+    if (left === null || left > 0 || this.timerStoppedKey === key) {
+      return
+    }
+    this.timerStoppedKey = key
+    this.connection.request('STOP_ANSWERS', { pushId: push.pushId, reason: 'TIMER' }).catch(() => undefined)
+  }
+
   private deckRequest(event: string, data: any, onOk?: (reply: RtsFrame) => void): void {
     const run = this.run
     this.pending.set(event)

@@ -3,12 +3,13 @@ import { LiAnswerValue } from '../../models/li-learner.model'
 import { LiPlayQuestion } from '../../models/li-play.model'
 import { LiOption } from '../../models/li-question.model'
 import { liAnswerValid } from '../../services/li-learner-screen'
+import { liOptionImageAlt } from '../../services/rts-adapter'
 import { LI_PLAY_DEFAULT_LABELS, LiPlayLabels } from '../../tokens/li-play.tokens'
 
 export type LiAnswerInputLabels = Pick<LiPlayLabels,
   'answerPickOne' | 'answerPickMany' | 'answerTextPlaceholder' | 'answerCharCount' | 'answerWordPlaceholder'
   | 'answerAddWord' | 'answerRemoveWord' | 'answerWordsHint' | 'answerSubmit' | 'answerSending' | 'answerYours'
-  | 'answerNotCorrect' | 'correctAnswer'>
+  | 'answerNotCorrect' | 'correctAnswer' | 'optionImageAlt'>
 
 /** 'answer': the form; 'review': the learner's answer, read-only (recorded, results, revealed) */
 export type LiAnswerInputMode = 'answer' | 'review'
@@ -212,6 +213,11 @@ export class LiAnswerInputComponent implements OnChanges {
     if (!this.locked) {
       this.words = this.words.filter((_word, at) => at !== index)
     }
+  }
+
+  /** an option image's alt: its text, or "Option {n}" for an image-only option */
+  imageAlt(text: string, index: number): string {
+    return liOptionImageAlt(text, index, this.labels.optionImageAlt)
   }
 
   removeLabel(word: string): string {

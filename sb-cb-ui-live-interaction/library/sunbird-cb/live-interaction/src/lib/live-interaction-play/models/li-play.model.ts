@@ -181,13 +181,25 @@ export interface RtsFrame<T = any> {
   data?: T
 }
 
-/** POST /rts/v1/join: a single-use pass, valid for 60 s, and the user's role */
+/**
+ * The validate call's result (cb-ext-rts-service §1.1: POST /rtsapi/v1/program/{p}/batch/{b}/session/{s}/groups/{g}/validate
+ * {request: {action: LAUNCH | JOIN, view: DECK | STAGE}}): a single-use pass, valid for 60 s, the socket path, the
+ * user's role and the run's status.
+ */
 export interface RtsJoinResult {
   pass: string
   role?: LiRole
   roomId?: string
-  /** overrides the configured socket URL, when the backend hands one out */
+  /** the room key (§2); roomId in frames */
+  roomKey?: string
+  /** the socket path the server hands out, e.g. "/rts/ws"; a relative one is on the page's host */
+  wsUrl?: string
+  /** a full socket URL from a host that builds one; wins over wsUrl */
   socketUrl?: string
+  /** WAITING / LIVE / …: the run's status when validated */
+  liveStatus?: string
+  view?: 'DECK' | 'STAGE'
+  expiresIn?: number
 }
 
 /** What a closed socket means for the screen */

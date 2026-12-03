@@ -85,6 +85,16 @@ $li-play-tokens: (
   }
 }
 
+/// An option's image, under its text (answer form, bars, question list, report)
+@mixin li-option-image {
+  display: block;
+  max-width: 100%;
+  max-height: 120px;
+  margin-top: 6px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+
 /// Motion is off for people who ask for less of it
 @mixin li-reduced-motion {
   @media (prefers-reduced-motion: reduce) {

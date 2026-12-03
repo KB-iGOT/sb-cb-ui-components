@@ -34,6 +34,7 @@
 
 .li-bar-label {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 6px;
   min-width: 0;
@@ -134,4 +135,9 @@
   margin: -1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+}
+
+.li-option-img {
+  @include li-option-image;
+  flex-basis: 100%;
 }

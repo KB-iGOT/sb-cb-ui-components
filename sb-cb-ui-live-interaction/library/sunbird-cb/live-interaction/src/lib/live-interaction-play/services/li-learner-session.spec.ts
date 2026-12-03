@@ -130,7 +130,8 @@ describe('LiLearnerSession', () => {
       await expect(sending).resolves.toEqual(expect.objectContaining({ status: 'RECORDED', answer: { choice: ['1'] } }))
       expect(session.screen()).toBe('recorded')
       expect(fake.sent.filter(item => item.event === 'SUBMIT_ANSWER')).toHaveLength(1)
-      expect(fake.sent[0].data).toEqual({ pushId: 'push-1', questionId: 'Q1', choice: ['1'] })
+      // protocol §5.6: pushId and the option ids (plain-text options get their positions as ids)
+      expect(fake.sent[0].data).toEqual({ pushId: 'push-1', choice: ['1'] })
     })
 
     it('does not send an invalid answer, or a second one', async () => {
@@ -171,7 +172,8 @@ describe('LiLearnerSession', () => {
       await session.submit({ choice: ['1'] })
       fake.drive('SHOW_RESULTS')
       expect(session.screen()).toBe('results')
-      expect(session.store.results()).toEqual(expect.objectContaining({ counts: [0, 1, 0] }))
+      // choice counts keyed by option id (§6.2)
+      expect(session.store.results()).toEqual(expect.objectContaining({ counts: { 0: 0, 1: 1, 2: 0 } }))
     })
 
     it('Time\'s up → RESULTS_SHOWN → Results shown', () => {
@@ -370,6 +372,28 @@ describe('LiLearnerSession', () => {
       expect(session.pipView()).toBeNull()
     })
 
+    it('409 RTS_SESSION_NOT_LIVE on join → back to Not started, still asking for the status; no reconnect', () => {
+      jest.useFakeTimers()
+      const join = jest.fn(() => throwError({ status: 409, error: { params: { err: 'RTS_SESSION_NOT_LIVE' } } }))
+      host = { getStatus: () => of('WAITING' as LiRunStatus), getRtsCode: () => of('CODE'), join }
+      session = new LiLearnerSession(host, { statusPollMs: 1000 }, liSocketConnectionFactory)
+      session.open(CTX)
+      session.join()
+      expect(session.joined()).toBe(false)
+      expect(session.screen()).toBe('not-started')
+      jest.advanceTimersByTime(60000)
+      expect(join).toHaveBeenCalledTimes(1)
+    })
+
+    it('409 RTS_RUN_ENDED on join → Ended', () => {
+      const join = jest.fn(() => throwError({ status: 409, error: { params: { err: 'RTS_RUN_ENDED' } } }))
+      host = { getRtsCode: () => of('CODE'), join }
+      session = new LiLearnerSession(host, null, liSocketConnectionFactory)
+      session.open(CTX)
+      session.join()
+      expect(session.screen()).toBe('ended')
+    })
+
     it('no join code → Connection lost; Rejoin asks again', () => {
       let fail = true
       fake = new FakeRtsConnection({ role: 'PARTICIPANT', status: 'LIVE' })
@@ -491,7 +515,8 @@ describe('liLearnerDemo', () => {
     jest.advanceTimersByTime(500)
     expect(session.screen()).toBe('question')
     const run: FakeLiLearnerRun = demo.runFor(CTX)
-    const submitted = session.submit({ choice: ['0'] })
+    // the demo's options have ids o1, o2, …
+    const submitted = session.submit({ choice: ['o1'] })
     await submitted
     expect(session.screen()).toBe('recorded')
     expect(run.connection.selfAnswered).toBe(true)

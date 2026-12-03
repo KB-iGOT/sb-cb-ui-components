@@ -355,6 +355,14 @@ describe('RtsSocketConnection', () => {
 })
 
 describe('liSocketUrl', () => {
+  it('uses the validate result\'s wsUrl, a relative one on the page\'s host (protocol §1.1)', () => {
+    const page = { protocol: 'https:', host: 'portal.qa.example.net' }
+    expect(liSocketUrl('', { pass: 'p', wsUrl: '/rts/ws' }, page)).toBe('wss://portal.qa.example.net/rts/ws')
+    expect(liSocketUrl('wss://other/ws', { pass: 'p', wsUrl: '/rts/ws' }, page)).toBe('wss://portal.qa.example.net/rts/ws')
+    expect(liSocketUrl('', { pass: 'p', wsUrl: 'https://rts.example.net/ws' }, page)).toBe('wss://rts.example.net/ws')
+    expect(liSocketUrl('', { pass: 'p', wsUrl: '/rts/ws' }, { protocol: 'http:', host: 'localhost:3001' })).toBe('ws://localhost:3001/rts/ws')
+  })
+
   it('prefers the join result, then the config, then the page host', () => {
     expect(liSocketUrl('wss://a/rts/ws', { pass: 'x', socketUrl: 'wss://b/rts/ws' })).toBe('wss://b/rts/ws')
     expect(liSocketUrl('wss://a/rts/ws', { pass: 'x' })).toBe('wss://a/rts/ws')

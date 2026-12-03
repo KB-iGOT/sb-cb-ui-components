@@ -6,6 +6,7 @@ import {
   liCanAnswer,
   liHasAnswered,
   liIsNotEnrolled,
+  liJoinRefusal,
   liLearnerScreen,
   liPipView,
   liSubmissionResult,
@@ -216,20 +217,47 @@ describe('liAnswerValid', () => {
   })
 })
 
-describe('liSubmitAnswerBody', () => {
-  it('carries the push, the question id and only the given field, trimmed', () => {
-    expect(liSubmitAnswerBody(PUSH, { choice: ['1'] })).toEqual({ pushId: 'p1', questionId: 'Q1', choice: ['1'] })
-    expect(liSubmitAnswerBody(PUSH, { words: [' trust ', '', 'care'] })).toEqual({ pushId: 'p1', questionId: 'Q1', words: ['trust', 'care'] })
+describe('liSubmitAnswerBody (protocol §5.6)', () => {
+  it('carries the pushId and only the given field, trimmed', () => {
+    expect(liSubmitAnswerBody(PUSH, { choice: ['o2'] })).toEqual({ pushId: 'p1', choice: ['o2'] })
+    expect(liSubmitAnswerBody(PUSH, { words: [' trust ', '', 'care'] })).toEqual({ pushId: 'p1', words: ['trust', 'care'] })
     expect(liSubmitAnswerBody({ pushId: 'p2', answersOpen: true }, { text: ' hi ' })).toEqual({ pushId: 'p2', text: 'hi' })
   })
 })
 
-describe('liSubmissionResult', () => {
-  it('reads RECORDED and NOT_RECORDED with its reason', () => {
-    expect(liSubmissionResult({ status: 'RECORDED' })).toEqual({ status: 'RECORDED' })
-    expect(liSubmissionResult({ status: 'NOT_RECORDED', reason: 'ALREADY_ANSWERED' })).toEqual({ status: 'NOT_RECORDED', reason: 'ALREADY_ANSWERED' })
-    expect(liSubmissionResult({ status: 'NOT_RECORDED', code: 'ANSWERS_STOPPED' })).toEqual({ status: 'NOT_RECORDED', reason: 'ANSWERS_STOPPED' })
+describe('liSubmissionResult (protocol §3.2: the status on the frame, the reason in error.code)', () => {
+  it('reads the frame', () => {
+    expect(liSubmissionResult({ event: 'SUBMIT_ANSWER_RESULT', status: 'RECORDED', data: { pushId: 'P-1' } }))
+      .toEqual({ status: 'RECORDED' })
+    expect(liSubmissionResult({ event: 'SUBMIT_ANSWER_RESULT', status: 'NOT_RECORDED', error: { code: 'ALREADY_ANSWERED' }, data: { pushId: 'P-1' } }))
+      .toEqual({ status: 'NOT_RECORDED', reason: 'ALREADY_ANSWERED' })
+    expect(liSubmissionResult({ status: 'NOT_RECORDED', error: { code: 'ANSWERS_STOPPED', message: 'closed' } }))
+      .toEqual({ status: 'NOT_RECORDED', reason: 'ANSWERS_STOPPED' })
+  })
+
+  it('still reads the older shape (status and reason in data)', () => {
+    expect(liSubmissionResult({ status: 'OK', data: { status: 'RECORDED' } })).toEqual({ status: 'RECORDED' })
+    expect(liSubmissionResult({ data: { status: 'NOT_RECORDED', reason: 'ALREADY_ANSWERED' } }))
+      .toEqual({ status: 'NOT_RECORDED', reason: 'ALREADY_ANSWERED' })
     expect(liSubmissionResult(null)).toEqual({ status: 'NOT_RECORDED' })
+  })
+})
+
+describe('liJoinRefusal (validate errors, protocol §1.2)', () => {
+  const envelope = (status: number, err: string) => ({ status, error: { params: { status: 'failed', err } } })
+
+  it('reads the platform envelope', () => {
+    expect(liJoinRefusal(envelope(403, 'RTS_NOT_ENROLLED'))).toBe('NOT_ENROLLED')
+    expect(liJoinRefusal(envelope(403, 'RTS_FORBIDDEN'))).toBe('NOT_ENROLLED')
+    expect(liJoinRefusal(envelope(409, 'RTS_SESSION_NOT_LIVE'))).toBe('NOT_LIVE')
+    expect(liJoinRefusal(envelope(409, 'RTS_RUN_ENDED'))).toBe('ENDED')
+    expect(liJoinRefusal(envelope(409, 'RTS_BATCH_CLOSED'))).toBe('ENDED')
+  })
+
+  it('anything else is worth retrying', () => {
+    expect(liJoinRefusal(envelope(503, 'RTS_TRY_AGAIN'))).toBeNull()
+    expect(liJoinRefusal({ status: 0 })).toBeNull()
+    expect(liJoinRefusal(null)).toBeNull()
   })
 })
 

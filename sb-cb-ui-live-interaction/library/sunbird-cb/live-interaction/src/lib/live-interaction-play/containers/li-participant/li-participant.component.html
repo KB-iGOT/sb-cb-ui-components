@@ -13,7 +13,7 @@
       <mat-icon aria-hidden="true">picture_in_picture_alt</mat-icon>
       <span class="li-part-mini-text">{{ labels.learnerMinimized }}</span>
       <button type="button" class="li-btn li-btn-primary li-part-restore" (click)="restore()">
-        <mat-icon aria-hidden="true">open_in_full</mat-icon>{{ labels.learnerRestore }}
+        <mat-icon aria-hidden="true">fullscreen</mat-icon>{{ labels.learnerRestore }}
       </button>
     </section>
   </ng-template>
@@ -43,7 +43,7 @@
       </section>
 
       <section *ngSwitchCase="'started'" class="li-part-screen li-part-status" data-screen="started">
-        <span class="li-part-icon li-part-icon--live" aria-hidden="true"><mat-icon>connected_tv</mat-icon></span>
+        <span class="li-part-icon li-part-icon--live" aria-hidden="true"><mat-icon>live_tv</mat-icon></span>
         <h2 class="li-part-title">{{ labels.learnerStartedTitle }}</h2>
         <p class="li-part-body">{{ labels.learnerStartedBody }}</p>
         <span class="li-part-pill li-part-pill--green"><span class="li-part-dot" aria-hidden="true"></span>{{ labels.learnerStartedPill }}</span>
@@ -53,7 +53,7 @@
       </section>
 
       <section *ngSwitchCase="'waiting'" class="li-part-screen li-part-status" data-screen="waiting">
-        <span class="li-part-icon" aria-hidden="true"><mat-icon>pending_actions</mat-icon></span>
+        <span class="li-part-icon" aria-hidden="true"><mat-icon>schedule</mat-icon></span>
         <h2 class="li-part-title">{{ labels.learnerWaitingTitle }}</h2>
         <p class="li-part-body">{{ labels.learnerWaitingBody }}</p>
         <span class="li-part-pill li-part-pill--green">
@@ -86,20 +86,20 @@
 
       <section *ngSwitchCase="'results'" class="li-part-screen li-part-run" data-screen="results">
         <p class="li-part-note" role="status">
-          <mat-icon aria-hidden="true">bar_chart</mat-icon><strong>{{ labels.learnerResultsTitle }}</strong>
+          <mat-icon aria-hidden="true">insert_chart</mat-icon><strong>{{ labels.learnerResultsTitle }}</strong>
         </p>
         <ng-container *ngTemplateOutlet="questionCard; context: { mode: 'review', results: true }"></ng-container>
       </section>
 
       <section *ngSwitchCase="'revealed'" class="li-part-screen li-part-run" data-screen="revealed">
         <p class="li-part-note li-part-note--done" role="status">
-          <mat-icon aria-hidden="true">fact_check</mat-icon><strong>{{ labels.learnerRevealedTitle }}</strong>
+          <mat-icon aria-hidden="true">done_all</mat-icon><strong>{{ labels.learnerRevealedTitle }}</strong>
         </p>
         <ng-container *ngTemplateOutlet="questionCard; context: { mode: 'review', results: !!results() }"></ng-container>
       </section>
 
       <section *ngSwitchCase="'ended'" class="li-part-screen li-part-status" data-screen="ended">
-        <span class="li-part-icon li-part-icon--done" aria-hidden="true"><mat-icon>celebration</mat-icon></span>
+        <span class="li-part-icon li-part-icon--done" aria-hidden="true"><mat-icon>stars</mat-icon></span>
         <h2 class="li-part-title">{{ labels.learnerEndedTitle }}</h2>
         <p class="li-part-body">{{ labels.learnerEndedBody }}</p>
       </section>
@@ -110,7 +110,7 @@
       </section>
 
       <section *ngSwitchCase="'lost'" class="li-part-screen li-part-status" data-screen="lost">
-        <span class="li-part-icon li-part-icon--error" aria-hidden="true"><mat-icon>wifi_off</mat-icon></span>
+        <span class="li-part-icon li-part-icon--error" aria-hidden="true"><mat-icon>signal_wifi_off</mat-icon></span>
         <h2 class="li-part-title">{{ labels.learnerLostTitle }}</h2>
         <p class="li-part-body">{{ labels.learnerLostBody }}</p>
         <button type="button" class="li-btn li-btn-primary li-part-action" (click)="rejoin()">
@@ -124,7 +124,7 @@
       </section>
 
       <section *ngSwitchCase="'full'" class="li-part-screen li-part-status" data-screen="full">
-        <span class="li-part-icon li-part-icon--error" aria-hidden="true"><mat-icon>group_off</mat-icon></span>
+        <span class="li-part-icon li-part-icon--error" aria-hidden="true"><mat-icon>block</mat-icon></span>
         <h2 class="li-part-title">{{ labels.sessionFull }}</h2>
       </section>
     </ng-container>

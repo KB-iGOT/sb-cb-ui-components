@@ -9,7 +9,9 @@ import {
   liPlayQuestionFromPush,
   liPushFrom,
   liPushIndex,
+  liOptionImageAlt,
   liPushQuestionBody,
+  liSafeImageUrl,
   liQuestionId,
   liQuestionIndexFromId,
   liResultsFrom,
@@ -44,30 +46,65 @@ describe('RtsAdapter', () => {
     })
   })
 
-  describe('liPushQuestionBody', () => {
-    it('sends a graded choice as texts with the answer key as indexes', () => {
+  describe('liPushQuestionBody (protocol §5.2)', () => {
+    const options = [{ id: 'o1', text: 'Red' }, { id: 'o2', text: 'Blue' }, { id: 'o3', text: 'Green' }]
+
+    it('sends a graded choice with option objects and the answer key as option ids', () => {
       expect(liPushQuestionBody(single, 0, 30)).toEqual({
         questionId: 'Q1',
         timerSec: 30,
-        question: { type: 'SINGLE', text: '<p>Pick <b>one</b></p>', options: ['Red', 'Blue', 'Green'], correct: [1] },
+        question: { questionId: 'Q1', type: 'SINGLE', mode: 'GRADED', text: '<p>Pick <b>one</b></p>', options, correctOptionIds: ['o2'] },
       })
     })
 
-    it('sends every correct index of a multiple choice', () => {
+    it('sends every correct id of a multiple choice', () => {
       const multi: LiQuestion = { ...single, type: 'MULTI', correctOptionIds: ['o3', 'o1'] }
-      expect(liPushQuestionBody(multi, 1).question.correct).toEqual([0, 2])
+      expect(liPushQuestionBody(multi, 1).question.correctOptionIds).toEqual(['o3', 'o1'])
     })
 
-    it('leaves out the answer key for a poll and the timer when there is no limit', () => {
+    it('a poll: mode POLL and no answer key; no timer without a limit', () => {
       const body = liPushQuestionBody({ ...single, mode: 'POLL' }, 2, null)
-      expect(body).toEqual({ questionId: 'Q3', question: { type: 'SINGLE', text: single.text, options: ['Red', 'Blue', 'Green'] } })
+      expect(body).toEqual({ questionId: 'Q3', question: { questionId: 'Q3', type: 'SINGLE', mode: 'POLL', text: single.text, options } })
     })
 
-    it('sends no options but maxChars for word cloud and open-ended', () => {
+    it('word cloud and open-ended: no options or mode; maxChars capped at the protocol limits', () => {
       expect(liPushQuestionBody({ type: 'WORD_CLOUD', text: 'Words?', maxChars: 30 }, 3, 20)).toEqual({
-        questionId: 'Q4', timerSec: 20, question: { type: 'WORD_CLOUD', text: 'Words?', options: [], maxChars: 30 },
+        questionId: 'Q4', timerSec: 20, question: { questionId: 'Q4', type: 'WORD_CLOUD', text: 'Words?', maxChars: 20 },
       })
-      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?' }, 4).question).toEqual({ type: 'TEXT', text: 'Why?', options: [] })
+      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?', maxChars: 250 }, 4).question).toEqual(
+        { questionId: 'Q5', type: 'TEXT', text: 'Why?', maxChars: 180 })
+      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?' }, 4).question).toEqual({ questionId: 'Q5', type: 'TEXT', text: 'Why?' })
+    })
+  })
+
+  describe('option images (protocol §5.2)', () => {
+    it('keeps an http(s) or same-site imageUrl, and drops anything else', () => {
+      expect(liOptionsFrom([
+        { id: 'o1', text: 'A', imageUrl: 'https://cdn.example.net/a.png' },
+        { id: 'o2', text: '', imageUrl: '/assets/b.png' },
+        { id: 'o3', text: 'C', imageUrl: 'javascript:alert(1)' },
+        { id: 'o4', text: 'D', imageUrl: null },
+      ] as any)).toEqual([
+        { id: 'o1', text: 'A', imageUrl: 'https://cdn.example.net/a.png' },
+        { id: 'o2', text: '', imageUrl: '/assets/b.png' },
+        { id: 'o3', text: 'C' },
+        { id: 'o4', text: 'D' },
+      ])
+      expect(liSafeImageUrl('//evil.example/x.png')).toBeNull()
+      expect(liSafeImageUrl('data:image/png;base64,AAAA')).toBeNull()
+    })
+
+    it('pushes an option\'s image with it', () => {
+      const withImage: LiQuestion = { ...single, options: [{ id: 'o1', text: '', imageUrl: 'https://cdn.example.net/a.png' }, { id: 'o2', text: 'Blue' }] }
+      expect(liPushQuestionBody(withImage, 0).question.options).toEqual([
+        { id: 'o1', text: '', imageUrl: 'https://cdn.example.net/a.png' }, { id: 'o2', text: 'Blue' },
+      ])
+    })
+
+    it('alt text: the option text as plain text, else "Option n"', () => {
+      expect(liOptionImageAlt('<b>Blue</b> &amp; green', 1)).toBe('Blue & green')
+      expect(liOptionImageAlt('', 2)).toBe('Option 3')
+      expect(liOptionImageAlt('  ', 0, 'Choice {n}')).toBe('Choice 1')
     })
   })
 

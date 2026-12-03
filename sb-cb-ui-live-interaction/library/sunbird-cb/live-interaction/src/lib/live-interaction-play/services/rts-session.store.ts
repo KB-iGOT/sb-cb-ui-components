@@ -120,6 +120,25 @@ function correctFrom(value: any): string[] | null {
   return Array.isArray(value) ? value.map(item => String(item)) : null
 }
 
+/** the answer key a frame carries: the protocol's correctOptionIds (§5.4, §6.1), or correct from older shapes */
+function keyFrom(data: any): string[] | null {
+  if (!data) {
+    return null
+  }
+  return correctFrom(data.correctOptionIds) || correctFrom(data.correct)
+}
+
+/** SESSION_STATE.currentPush says it was revealed: answerRevealed (§6.1), or revealed from older shapes */
+function revealedFrom(push: any): boolean {
+  if (!push) {
+    return false
+  }
+  if (typeof push.answerRevealed === 'boolean') {
+    return push.answerRevealed
+  }
+  return typeof push.revealed === 'boolean' ? push.revealed : !!keyFrom(push)
+}
+
 /** SESSION_STATE: the whole state is replaced; only the connection fields are kept */
 function fromSessionState(state: LiPlayState, frame: RtsFrame): LiPlayState {
   const data = frame.data || {}
@@ -168,8 +187,8 @@ function fromSessionState(state: LiPlayState, frame: RtsFrame): LiPlayState {
     respondents: push ? respondentsFrom(push.respondents).reverse() : [],
     textAnswers: push ? textAnswersFrom(push.textAnswers).reverse() : [],
     resultsShown: !!(push && push.resultsShown),
-    revealed: !!(push && (typeof push.revealed === 'boolean' ? push.revealed : push.correct)),
-    correct: push ? correctFrom(push.correct) : null,
+    revealed: revealedFrom(push),
+    correct: push ? keyFrom(push) : null,
     myAnswer: data.myAnswer || null,
   }
 }
@@ -293,7 +312,7 @@ function answerRevealed(state: LiPlayState, data: any): LiPlayState {
   if (!forLivePush(state, data)) {
     return state
   }
-  return { ...state, revealed: true, correct: correctFrom(data && data.correct) || state.correct }
+  return { ...state, revealed: true, correct: keyFrom(data) || state.correct }
 }
 
 /** LIVE_TEXT_ANSWERS: the items arrive oldest first; the list keeps the newest first */

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, Input, OnChanges } from '@angular/core'
 import { LiOption } from '../../models/li-question.model'
+import { liOptionImageAlt } from '../../services/rts-adapter'
 
 /** leader: the most chosen (live); other: the rest (live); correct / muted: after reveal; report: a report bar */
 export type LiBarTone = 'leader' | 'other' | 'correct' | 'muted' | 'report' | 'empty'
@@ -8,6 +9,8 @@ export interface LiBarRow {
   id: string
   /** rich text, shown sanitized */
   text: string
+  /** an image option */
+  imageUrl?: string | null
   count: number
   /** 0–100, whole */
   percent: number
@@ -48,6 +51,7 @@ export function liBarRows(options: LiOption[], counts: number[], total: number |
     return {
       id: option.id,
       text: option.text,
+      imageUrl: option.imageUrl || null,
       count: values[index],
       percent: liPercent(values[index], base),
       tone,
@@ -84,6 +88,14 @@ export class LiOptionBarsComponent implements OnChanges {
   @Input() highlightId: string | null = null
   /** read out for the correct option */
   @Input() correctLabel = 'Correct answer'
+  /** an image-only option's alt; {n} is its number */
+  @Input() optionImageLabel = 'Option {n}'
+
+  /** an option image's alt: its text, or "Option {n}" for an image-only option */
+  imageAlt(text: string, index: number): string {
+    return liOptionImageAlt(text, index, this.optionImageLabel)
+  }
+
 
   rows: LiBarRow[] = []
   /** prefixes the label ids the bars' progressbars are named by */

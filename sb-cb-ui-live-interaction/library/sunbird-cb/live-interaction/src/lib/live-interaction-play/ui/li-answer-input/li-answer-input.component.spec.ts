@@ -92,6 +92,19 @@ describe('LiAnswerInputComponent', () => {
     })
   })
 
+  it('shows option images in the form and in review, with alt text', () => {
+    const imageQuestion = question('SINGLE', { options: [
+      { id: 'o1', text: 'Cat', imageUrl: 'https://cdn.example.net/cat.png' },
+      { id: 'o2', text: '', imageUrl: 'https://cdn.example.net/dog.png' },
+    ] })
+    set({ question: imageQuestion })
+    let images = all('.li-option-img') as HTMLImageElement[]
+    expect(images.map(image => image.getAttribute('alt'))).toEqual(['Cat', 'Option 2'])
+    set({ mode: 'review', value: { choice: ['o2'] } })
+    images = all('.li-option-img') as HTMLImageElement[]
+    expect(images.map(image => image.getAttribute('src'))).toEqual(['https://cdn.example.net/cat.png', 'https://cdn.example.net/dog.png'])
+  })
+
   it('renders option text sanitized', () => {
     set({ question: question('SINGLE', { options: ['<b>Bold</b><script>x()</script>', 'B'] }) })
     const first = all('.li-answer-option-text')[0]

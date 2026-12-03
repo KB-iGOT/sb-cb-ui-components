@@ -88,7 +88,8 @@ describe('FakeRtsConnection mirror (linked demo tabs)', () => {
     ])
     expect(frames[0].data.status).toBe('LIVE')
     expect(frames[2].data.questionId).toBe('Q1')
-    expect(frames[4].data.counts).toEqual([0, 1])
+    // counts keyed by the form's option ids (protocol §6.2)
+    expect(frames[4].data.counts).toEqual({ o1: 0, o2: 1 })
   })
 
   it('source: answers a late follower\'s hello with the room as it is now', async () => {

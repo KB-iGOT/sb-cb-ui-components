@@ -6,21 +6,33 @@ import { LiPlayQuestion, LiPush, LiResults, LiTextAnswer } from '../models/li-pl
 
 const QUESTION_TYPES: LiQuestionType[] = ['SINGLE', 'MULTI', 'TEXT', 'WORD_CLOUD']
 
-/** The body of PUSH_QUESTION as the RTS doc has it today (RTS §6.2) */
+/**
+ * The body of PUSH_QUESTION (cb-ext-rts-service docs/RTS-WebSocket-Protocol.md §5.2): the question snapshot with
+ * option objects and the answer key as option ids. The server derives GRADED / POLL from correctOptionIds and rejects
+ * a mode that disagrees, so mode is sent to match.
+ */
 export interface RtsPushQuestionBody {
-  /** 'Q<n>', n the 1-based position in the form */
+  /** 'Q<n>', n the 1-based position in the form; also in question.questionId */
   questionId: string
-  /** absent: no time limit */
+  /** absent: no time limit (the server keeps no timer: the coordinator sends STOP_ANSWERS TIMER at 0) */
   timerSec?: number
   question: {
+    questionId: string
     type: LiQuestionType
+    /** choice questions only */
+    mode?: 'GRADED' | 'POLL'
     text: string
-    options: string[]
-    /** indexes into options; present only for a graded choice question */
-    correct?: number[]
+    /** SINGLE / MULTI only: 2 to 8, unique non-blank ids, each with text or an imageUrl */
+    options?: { id: string, text: string, imageUrl?: string }[]
+    /** a graded choice question only; SINGLE has exactly one */
+    correctOptionIds?: string[]
+    /** TEXT: 1–180; WORD_CLOUD: 1–20 per word */
     maxChars?: number
   }
 }
+
+/** the protocol's maxChars ranges (§5.2); a larger value would get the push refused */
+export const LI_MAX_CHARS_LIMIT: Partial<Record<LiQuestionType, number>> = { TEXT: 180, WORD_CLOUD: 20 }
 
 function isFiniteNumber(value: any): value is number {
   return typeof value === 'number' && isFinite(value)
@@ -65,39 +77,71 @@ function timerSeconds(timerSec: number | null | undefined): number | undefined {
   return isFiniteNumber(timerSec) && timerSec > 0 ? Math.round(timerSec) : undefined
 }
 
-/** LiQuestion → PUSH_QUESTION (options as texts, the answer key as indexes, questionId 'Q<n>') */
+/** LiQuestion → PUSH_QUESTION (§5.2): option objects with the form's ids, the answer key as ids, questionId 'Q<n>' */
 export function liPushQuestionBody(question: LiQuestion, index: number, timerSec?: number | null): RtsPushQuestionBody {
-  const options = isChoice(question.type) ? (question.options || []) : []
+  const questionId = liQuestionId(index)
   const body: RtsPushQuestionBody = {
-    questionId: liQuestionId(index),
-    question: {
-      type: question.type,
-      text: question.text || '',
-      options: options.map(option => option.text || ''),
-    },
+    questionId,
+    question: { questionId, type: question.type, text: question.text || '' },
   }
   const seconds = timerSeconds(timerSec)
   if (seconds !== undefined) {
     body.timerSec = seconds
   }
-  if (isChoice(question.type) && question.mode !== 'POLL') {
-    const ids = question.correctOptionIds || []
-    const correct = options.map((option, at) => ids.indexOf(option.id) >= 0 ? at : -1).filter(at => at >= 0)
+  if (isChoice(question.type)) {
+    const options = liOptionsFrom(question.options)
+    body.question.options = options.map(option => option.imageUrl
+      ? { id: option.id, text: option.text, imageUrl: option.imageUrl }
+      : { id: option.id, text: option.text })
+    const correct = question.mode === 'POLL' ? [] : liCorrectIds(options, question.correctOptionIds || [])
     if (correct.length) {
-      body.question.correct = correct
+      body.question.correctOptionIds = correct
+      body.question.mode = 'GRADED'
+    } else {
+      body.question.mode = 'POLL'
     }
-  }
-  if (!isChoice(question.type) && isCount(question.maxChars) && question.maxChars > 0) {
-    body.question.maxChars = question.maxChars
+  } else if (isCount(question.maxChars) && question.maxChars > 0) {
+    const limit = LI_MAX_CHARS_LIMIT[question.type]
+    body.question.maxChars = limit ? Math.min(limit, Math.round(question.maxChars)) : Math.round(question.maxChars)
   }
   return body
 }
 
-/** options as {id, text}: the form's own, or the position as the id for plain texts */
+/** an option image's URL when it is http(s) or a same-site path; null otherwise (javascript:, data:, …) */
+export function liSafeImageUrl(url: any): string | null {
+  const value = typeof url === 'string' ? url.trim() : ''
+  return /^https?:\/\//i.test(value) || /^\/(?!\/)/.test(value) ? value : null
+}
+
+/** rich text as plain text, e.g. for an image's alt */
+export function liPlainText(html: string | null | undefined): string {
+  return String(html || '')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/** an option image's alt: the option's text, or "Option {n}" for an image-only option (index 0-based) */
+export function liOptionImageAlt(text: string | null | undefined, index: number, label = 'Option {n}'): string {
+  return liPlainText(text) || label.replace('{n}', String(index + 1))
+}
+
+/** options as {id, text, imageUrl?}: the form's own, or the position as the id for plain texts */
 export function liOptionsFrom(options: (LiOption | string)[] | null | undefined): LiOption[] {
   return (Array.isArray(options) ? options : []).map((option, index) => {
     if (option && typeof option === 'object') {
-      return { id: String(option.id !== undefined && option.id !== null ? option.id : index), text: option.text || '' }
+      const view: LiOption = { id: String(option.id !== undefined && option.id !== null ? option.id : index), text: option.text || '' }
+      const imageUrl = liSafeImageUrl(option.imageUrl)
+      if (imageUrl) {
+        view.imageUrl = imageUrl
+      }
+      return view
     }
     return { id: String(index), text: option === undefined || option === null ? '' : String(option) }
   })
@@ -159,7 +203,9 @@ export function liPlayQuestionFromPush(push: LiPush): LiPlayQuestion | null {
   }
   const index = liPushIndex(push)
   const options = isChoice(type) ? liOptionsFrom(push.options) : []
-  const correctIds = liCorrectIds(options, Array.isArray(push.correct) ? push.correct : [])
+  // the protocol's correctOptionIds (§6.1, after the reveal or for a coordinator); correct from older shapes
+  const key = Array.isArray(push.correctOptionIds) ? push.correctOptionIds : Array.isArray(push.correct) ? push.correct : []
+  const correctIds = liCorrectIds(options, key)
   const graded = isChoice(type) && push.mode !== 'POLL' && (push.graded === true || correctIds.length > 0)
   const view: LiPlayQuestion = {
     index: index === null ? -1 : index,

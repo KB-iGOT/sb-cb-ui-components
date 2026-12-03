@@ -154,6 +154,34 @@ describe('liPlayReducer: the Question Deck', () => {
     expect(reduce([live, { event: 'END_SESSION_RESULT', requestId: 'pc-2', status: 'OK', data: {} }]).status).toBe('ENDED')
   })
 
+  describe('the protocol\'s field names (cb-ext-rts-service §5.4, §6.1)', () => {
+    const live: RtsFrame = { event: 'SESSION_STATE', roomId: 'r1', data: { status: 'LIVE' } }
+
+    it('ANSWER_REVEALED carries correctOptionIds', () => {
+      const pushed: RtsFrame = { event: 'QUESTION_PUSHED', data: { pushId: 'P-1', questionId: 'Q1', type: 'SINGLE', answersOpen: true } }
+      const state = reduce([live, pushed, { event: 'ANSWER_REVEALED', data: { pushId: 'P-1', correctOptionIds: ['o2'] } }])
+      expect(state.revealed).toBe(true)
+      expect(state.correct).toEqual(['o2'])
+    })
+
+    it('SESSION_STATE.currentPush says answerRevealed, with correctOptionIds', () => {
+      const state = reduce([{ event: 'SESSION_STATE', roomId: 'r1', data: { status: 'LIVE', currentPush: {
+        pushId: 'P-1', questionId: 'Q1', type: 'SINGLE', answersOpen: false, resultsShown: true,
+        answerRevealed: true, correctOptionIds: ['o2'],
+      } } }])
+      expect(state.revealed).toBe(true)
+      expect(state.resultsShown).toBe(true)
+      expect(state.correct).toEqual(['o2'])
+    })
+
+    it('a coordinator\'s answer key before the reveal is not a reveal', () => {
+      const state = reduce([{ event: 'SESSION_STATE', roomId: 'r1', data: { status: 'LIVE', currentPush: {
+        pushId: 'P-1', questionId: 'Q1', type: 'SINGLE', answersOpen: true, answerRevealed: false, correctOptionIds: ['o2'],
+      } } }])
+      expect(state.revealed).toBe(false)
+    })
+  })
+
   describe('SESSION_STATE after a reconnect', () => {
     const rebuilt = (pushes?: any[]): RtsFrame => ({
       event: 'SESSION_STATE', roomId: 'r1',

@@ -187,6 +187,8 @@ export interface LiPlayLabels {
   answerYours: string
   /** the learner's choice was not a correct one (revealed) */
   answerNotCorrect: string
+  /** an image-only option's alt; {n} is its number */
+  optionImageAlt: string
   // Learner: the stage (learner spec §3.3)
   learnerNotStartedTitle: string
   learnerNotStartedBody: string
@@ -455,6 +457,7 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   answerSending: 'Sending…',
   answerYours: 'Your answer',
   answerNotCorrect: 'Not correct',
+  optionImageAlt: 'Option {n}',
   learnerNotStartedTitle: 'This live interaction hasn\'t started yet',
   learnerNotStartedBody: 'Your program coordinator hasn\'t opened this activity yet. When they begin the session it will open here automatically.',
   learnerNotStartedPill: 'Waiting for the coordinator to begin',

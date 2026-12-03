@@ -319,6 +319,15 @@ describe('LiParticipantComponent', () => {
       expect(button('Minimize')).toBeUndefined()
     })
 
+    it('is not offered once the run has ended', () => {
+      setUp()
+      startAndJoin()
+      expect(button('Minimize')).toBeTruthy()
+      fake.drive('END_SESSION')
+      expect(screen()).toBe('ended')
+      expect(button('Minimize')).toBeUndefined()
+    })
+
     it('opening the stage again shows it in full', () => {
       setUp()
       session.minimize()

@@ -1,10 +1,14 @@
 import { RtsFrame } from '../models/li-play.model'
 import { FakeRtsConnection } from './fake-rts-connection'
 
+/** as a coordinator pushes it (protocol §5.2) */
 const QUESTION = {
   questionId: 'Q1',
-  questionIndex: 0,
-  question: { type: 'SINGLE', text: 'Pick one', options: ['A', 'B', 'C'], correct: [1] },
+  question: {
+    type: 'SINGLE', mode: 'GRADED', text: 'Pick one',
+    options: [{ id: 'oA', text: 'A' }, { id: 'oB', text: 'B' }, { id: 'oC', text: 'C' }],
+    correctOptionIds: ['oB'],
+  },
 }
 
 describe('FakeRtsConnection as a learner (role PARTICIPANT)', () => {
@@ -41,8 +45,11 @@ describe('FakeRtsConnection as a learner (role PARTICIPANT)', () => {
     frames.length = 0
     fake.drive('PUSH_QUESTION', QUESTION)
     const pushed = frames.find(frame => frame.event === 'QUESTION_PUSHED') as RtsFrame
-    expect(pushed.data).toEqual(expect.objectContaining({ questionId: 'Q1', type: 'SINGLE', options: ['A', 'B', 'C'], answersOpen: true }))
-    expect(pushed.data.correct).toBeUndefined()
+    expect(pushed.data).toEqual(expect.objectContaining({
+      questionId: 'Q1', type: 'SINGLE', mode: 'GRADED', answersOpen: true,
+      options: [{ id: 'oA', text: 'A', imageUrl: null }, { id: 'oB', text: 'B', imageUrl: null }, { id: 'oC', text: 'C', imageUrl: null }],
+    }))
+    expect(pushed.data.correctOptionIds).toBeUndefined()
     expect(events()).not.toContain('PUSH_QUESTION_RESULT')
   })
 
@@ -58,37 +65,52 @@ describe('FakeRtsConnection as a learner (role PARTICIPANT)', () => {
       fake.drive('PUSH_QUESTION', QUESTION)
     })
 
-    const submit = (data: any) => fake.request('SUBMIT_ANSWER', { pushId: fake.currentPushId, ...data }).then(frame => frame.data)
+    /** the reply as the protocol sends it: the status on the frame, the reason in error.code (§3.2, §5.6) */
+    const outcome = (frame: RtsFrame) => frame.error ? { status: frame.status, code: frame.error.code } : { status: frame.status }
+    const submit = (data: any) => fake.request('SUBMIT_ANSWER', { pushId: fake.currentPushId, ...data }).then(outcome)
 
-    it('records the answer, counts it and replies RECORDED', async () => {
-      await expect(submit({ choice: ['1'] })).resolves.toEqual({ status: 'RECORDED' })
+    it('records the answer by option id, counts it and replies RECORDED', async () => {
+      await expect(submit({ choice: ['oB'] })).resolves.toEqual({ status: 'RECORDED' })
       expect(fake.selfAnswered).toBe(true)
       const results = frames.filter(frame => frame.event === 'LIVE_RESULTS').pop() as RtsFrame
-      expect(results.data.counts).toEqual([0, 1, 0])
+      expect(results.data.counts).toEqual({ oA: 0, oB: 1, oC: 0 })
     })
 
     it('refuses a second answer: ALREADY_ANSWERED', async () => {
-      await submit({ choice: ['0'] })
-      await expect(submit({ choice: ['2'] })).resolves.toEqual({ status: 'NOT_RECORDED', reason: 'ALREADY_ANSWERED' })
+      await submit({ choice: ['oA'] })
+      await expect(submit({ choice: ['oC'] })).resolves.toEqual({ status: 'NOT_RECORDED', code: 'ALREADY_ANSWERED' })
+    })
+
+    it('refuses positions, unknown ids and two picks on a single choice: INVALID_ANSWER', async () => {
+      await expect(submit({ choice: ['1'] })).resolves.toEqual({ status: 'NOT_RECORDED', code: 'INVALID_ANSWER' })
+      await expect(submit({ choice: ['oA', 'oB'] })).resolves.toEqual({ status: 'NOT_RECORDED', code: 'INVALID_ANSWER' })
+      expect(fake.selfAnswered).toBe(false)
     })
 
     it('refuses after answers closed: ANSWERS_STOPPED', async () => {
       fake.drive('STOP_ANSWERS')
-      await expect(submit({ choice: ['0'] })).resolves.toEqual({ status: 'NOT_RECORDED', reason: 'ANSWERS_STOPPED' })
+      await expect(submit({ choice: ['oA'] })).resolves.toEqual({ status: 'NOT_RECORDED', code: 'ANSWERS_STOPPED' })
     })
 
-    it('refuses while the coordinator is away: PAUSED', async () => {
+    it('refuses while the coordinator is away (not LIVE): ANSWERS_STOPPED', async () => {
       fake.coordinatorAway()
       expect(events()).toContain('COORDINATOR_AWAY')
-      await expect(submit({ choice: ['0'] })).resolves.toEqual({ status: 'NOT_RECORDED', reason: 'PAUSED' })
+      await expect(submit({ choice: ['oA'] })).resolves.toEqual({ status: 'NOT_RECORDED', code: 'ANSWERS_STOPPED' })
       fake.coordinatorBack()
       expect(events()).toContain('COORDINATOR_BACK')
-      await expect(submit({ choice: ['0'] })).resolves.toEqual({ status: 'RECORDED' })
+      await expect(submit({ choice: ['oA'] })).resolves.toEqual({ status: 'RECORDED' })
     })
 
     it('refuses an answer to an older push: NOT_CURRENT_QUESTION', async () => {
-      await expect(fake.request('SUBMIT_ANSWER', { pushId: 'push-0', choice: ['0'] }).then(frame => frame.data))
-        .resolves.toEqual({ status: 'NOT_RECORDED', reason: 'NOT_CURRENT_QUESTION' })
+      await expect(fake.request('SUBMIT_ANSWER', { pushId: 'push-0', choice: ['oA'] }).then(outcome))
+        .resolves.toEqual({ status: 'NOT_RECORDED', code: 'NOT_CURRENT_QUESTION' })
+    })
+
+    it('a second STOP_ANSWERS changes nothing (the first close wins)', () => {
+      fake.drive('STOP_ANSWERS', { reason: 'TIMER' })
+      fake.drive('STOP_ANSWERS', { reason: 'BY_COORDINATOR' })
+      const stops = frames.filter(frame => frame.event === 'ANSWERS_STOPPED')
+      expect(stops.map(frame => frame.data.reason)).toEqual(['TIMER'])
     })
 
     it('takes words and text', async () => {
@@ -106,7 +128,7 @@ describe('FakeRtsConnection as a learner (role PARTICIPANT)', () => {
     fake.connect('CODE')
     fake.drive('PUSH_QUESTION', QUESTION)
     expect(fake.sessionState().data.myAnswer).toBeNull()
-    await fake.request('SUBMIT_ANSWER', { pushId: fake.currentPushId, choice: ['0'] })
+    await fake.request('SUBMIT_ANSWER', { pushId: fake.currentPushId, choice: ['oA'] })
     expect(fake.sessionState().data.myAnswer).toEqual({ status: 'RECORDED' })
   })
 

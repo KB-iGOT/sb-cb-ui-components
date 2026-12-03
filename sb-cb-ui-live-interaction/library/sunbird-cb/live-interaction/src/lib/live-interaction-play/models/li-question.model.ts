@@ -12,6 +12,8 @@ export interface LiOption {
   /** made by the client ('o1', 'o2', …), unique within its question */
   id: string
   text: string
+  /** an option may be an image, with or without text (RTS protocol §5.2); http(s) or a same-site path */
+  imageUrl?: string | null
 }
 
 export interface LiQuestion {

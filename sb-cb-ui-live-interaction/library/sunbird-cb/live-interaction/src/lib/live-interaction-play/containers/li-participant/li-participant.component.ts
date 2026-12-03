@@ -67,8 +67,11 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
   readonly screen = computed<LiLearnerScreen>(() => this.mine() ? this.session.screen() : 'idle')
   /** minimized to the PiP: the stage shows a strip with Restore */
   readonly minimized = computed(() => this.mine() && this.session.minimized())
-  /** Minimize is offered while there is a run to follow in the PiP */
-  readonly canMinimize = computed(() => this.mine() && this.session.pipView() !== null)
+  /**
+   * Minimize is offered while there is a run to follow in the PiP; not once it has ended (the PiP would only say
+   * "Session ended" and close itself)
+   */
+  readonly canMinimize = computed(() => this.mine() && this.session.pipView() !== null && this.screen() !== 'ended')
   readonly question = this.session.question
   readonly push = this.session.store.push
   readonly paused = this.session.paused

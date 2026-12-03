@@ -169,15 +169,11 @@ export function liAnswerValid(question: LiPlayQuestion | null, answer: LiAnswerV
 }
 
 /**
- * The SUBMIT_ANSWER body. The RTS doc names the request and its replies (runtime spec §4.9) but this client has not
- * seen its body: confirm the field names with the backend and change only this function. Option ids are the push's
- * (its own ids, or positions '0', '1', … when it sends only texts).
+ * The SUBMIT_ANSWER data (cb-ext-rts-service RTS-WebSocket-Protocol.md §5.6): pushId plus choice (option ids, not
+ * positions), words (1–3) or text, by the question's type.
  */
 export function liSubmitAnswerBody(push: LiPush, answer: LiAnswerValue): any {
   const body: any = { pushId: push.pushId }
-  if (push.questionId) {
-    body.questionId = push.questionId
-  }
   if (answer.choice) {
     body.choice = answer.choice.slice()
   }
@@ -190,23 +186,26 @@ export function liSubmitAnswerBody(push: LiPush, answer: LiAnswerValue): any {
   return body
 }
 
-/** SUBMIT_ANSWER_RESULT data → RECORDED or NOT_RECORDED with the reason */
-export function liSubmissionResult(data: any): { status: 'RECORDED' | 'NOT_RECORDED', reason?: string } {
-  const status = data && typeof data.status === 'string' ? data.status : ''
+/**
+ * SUBMIT_ANSWER_RESULT → RECORDED, or NOT_RECORDED with the reason. The protocol (§3.2, §5.6) puts the status on the
+ * frame (status: RECORDED / NOT_RECORDED) and the reason in error.code; older shapes kept both in data.
+ */
+export function liSubmissionResult(frame: any): { status: 'RECORDED' | 'NOT_RECORDED', reason?: string } {
+  const data = frame && frame.data && typeof frame.data === 'object' ? frame.data : {}
+  const status = frame && typeof frame.status === 'string' && frame.status !== 'OK' ? frame.status
+    : typeof data.status === 'string' ? data.status : ''
   if (status === 'RECORDED') {
     return { status: 'RECORDED' }
   }
-  const reason = data && (data.reason || data.code)
+  const error = (frame && frame.error) || data.error || {}
+  const reason = error.code || data.reason || data.code
   return reason ? { status: 'NOT_RECORDED', reason: String(reason) } : { status: 'NOT_RECORDED' }
 }
 
-/** a join failure that means "not enrolled in this batch" (403 / NOT_ENROLLED, B3) */
-export function liIsNotEnrolled(error: any): boolean {
+/** the error code of a failed validate / join call, wherever the platform envelope put it */
+export function liJoinErrorCode(error: any): string {
   if (!error) {
-    return false
-  }
-  if (error.status === 403) {
-    return true
+    return ''
   }
   const codes = [
     error.code,
@@ -214,5 +213,30 @@ export function liIsNotEnrolled(error: any): boolean {
     error.error && error.error.params && error.error.params.err,
     error.error && error.error.error && error.error.error.code,
   ]
-  return codes.some(code => code === 'NOT_ENROLLED')
+  const code = codes.find(item => typeof item === 'string' && item)
+  return code ? String(code) : ''
+}
+
+/**
+ * What a refused validate / join means for the learner (§1.2): not enrolled (403 RTS_NOT_ENROLLED / RTS_FORBIDDEN),
+ * not started yet (409 RTS_SESSION_NOT_LIVE) or over (409 RTS_RUN_ENDED / RTS_BATCH_CLOSED); null: a passing problem
+ * (5xx, network) worth retrying.
+ */
+export function liJoinRefusal(error: any): 'NOT_ENROLLED' | 'NOT_LIVE' | 'ENDED' | null {
+  const code = liJoinErrorCode(error).replace(/^RTS_/, '')
+  if (code === 'NOT_ENROLLED' || code === 'FORBIDDEN') {
+    return 'NOT_ENROLLED'
+  }
+  if (code === 'SESSION_NOT_LIVE') {
+    return 'NOT_LIVE'
+  }
+  if (code === 'RUN_ENDED' || code === 'BATCH_CLOSED') {
+    return 'ENDED'
+  }
+  return error && error.status === 403 ? 'NOT_ENROLLED' : null
+}
+
+/** a join failure that means "not enrolled in this batch" */
+export function liIsNotEnrolled(error: any): boolean {
+  return liJoinRefusal(error) === 'NOT_ENROLLED'
 }

@@ -22,10 +22,13 @@
     </div>
     <div *ngIf="isExpanded(question.index)" class="li-qrow-body">
       <ng-container *ngIf="question.type === 'SINGLE' || question.type === 'MULTI'; else freeText">
-        <label *ngFor="let option of question.options; trackBy: trackByOption" class="li-choice li-qrow-option">
+        <label *ngFor="let option of question.options; let i = index; trackBy: trackByOption" class="li-choice li-qrow-option">
           <input [type]="question.type === 'SINGLE' ? 'radio' : 'checkbox'" disabled
             [attr.name]="'li-q-' + question.index">
-          <span [innerHTML]="option.text"></span>
+          <span class="li-qrow-option-body">
+            <span [innerHTML]="option.text"></span>
+            <img *ngIf="option.imageUrl" class="li-option-img" [src]="option.imageUrl" [alt]="imageAlt(option.text, i)" loading="lazy" />
+          </span>
         </label>
       </ng-container>
       <ng-template #freeText>

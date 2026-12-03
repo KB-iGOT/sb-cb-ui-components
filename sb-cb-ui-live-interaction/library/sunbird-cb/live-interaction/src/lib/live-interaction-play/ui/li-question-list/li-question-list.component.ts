@@ -1,7 +1,10 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core'
 import { LiPlayQuestion, LiQuestionRunStatus } from '../../models/li-play.model'
+import { liOptionImageAlt } from '../../services/rts-adapter'
 
 export interface LiQuestionListLabels {
+  /** an image-only option's alt; {n} is its number */
+  optionImageAlt?: string
   typeSingle: string
   typeMulti: string
   typeText: string
@@ -56,6 +59,11 @@ export class LiQuestionListComponent implements OnChanges {
     hideOptions: 'Hide options',
     textAnswerHint: 'Learners type their answer',
     wordCloudHint: 'Learners answer in 1 to 3 words',
+  }
+
+  /** an option image's alt: its text, or "Option {n}" for an image-only option */
+  imageAlt(text: string, index: number): string {
+    return liOptionImageAlt(text, index, this.labels.optionImageAlt || 'Option {n}')
   }
 
   /** a question index was clicked */

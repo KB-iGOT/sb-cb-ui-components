@@ -64,6 +64,16 @@ describe('LiOptionBarsComponent', () => {
     expect(text.querySelector('script')).toBeNull()
   })
 
+  it('shows an option\'s image under its text; an image-only option gets "Option n" as alt', () => {
+    const element = render({
+      options: [{ id: 'o1', text: 'Red', imageUrl: 'https://cdn.example.net/red.png' }, { id: 'o2', text: '', imageUrl: '/assets/blue.png' }],
+      counts: [1, 0], total: 1,
+    })
+    const images = Array.from(element.querySelectorAll('.li-option-img')) as HTMLImageElement[]
+    expect(images.map(image => image.getAttribute('src'))).toEqual(['https://cdn.example.net/red.png', '/assets/blue.png'])
+    expect(images.map(image => image.getAttribute('alt'))).toEqual(['Red', 'Option 2'])
+  })
+
   it('names each progressbar by its option label', () => {
     const element = render({ options, counts: [1, 0, 0], total: 1 })
     const tracks = Array.from(element.querySelectorAll('[role="progressbar"]')) as HTMLElement[]

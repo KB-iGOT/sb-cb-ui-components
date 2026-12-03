@@ -64,11 +64,30 @@ export interface RtsSocketOptions {
   location?: { protocol: string, host: string } | null
 }
 
-/** The socket URL: the join result's, else the configured one, else wss://<page host>/rts/ws */
+/** a socket path or URL as a ws(s) URL: an absolute one as it is, a relative one on the page's host */
+function liAbsoluteSocketUrl(url: string, location?: { protocol: string, host: string } | null): string {
+  if (/^wss?:\/\//i.test(url)) {
+    return url
+  }
+  if (/^https?:\/\//i.test(url)) {
+    return url.replace(/^http/i, 'ws')
+  }
+  const host = location && location.host ? location.host : 'localhost'
+  const scheme = location && location.protocol === 'https:' ? 'wss' : 'ws'
+  return `${scheme}://${host}${url.charAt(0) === '/' ? '' : '/'}${url}`
+}
+
+/**
+ * The socket URL: the join result's socketUrl, else its wsUrl (relative: on the page's host), else the configured one,
+ * else wss://<page host>/rts/ws
+ */
 export function liSocketUrl(configured: string, join?: RtsJoinResult | null,
                             location?: { protocol: string, host: string } | null): string {
   if (join && join.socketUrl) {
     return join.socketUrl
+  }
+  if (join && join.wsUrl) {
+    return liAbsoluteSocketUrl(join.wsUrl, location)
   }
   if (configured) {
     return configured

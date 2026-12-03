@@ -92,3 +92,14 @@
   font-size: 12px;
   color: li('text-muted');
 }
+
+.li-qrow-option-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.li-option-img {
+  @include li-option-image;
+  max-height: 80px;
+}

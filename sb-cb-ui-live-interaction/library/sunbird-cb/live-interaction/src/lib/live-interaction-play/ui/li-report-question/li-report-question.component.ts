@@ -18,7 +18,7 @@ import {
   LiResults,
   LiTextAnswerItem,
 } from '../../models/li-play.model'
-import { liOptionCounts } from '../../services/rts-adapter'
+import { liOptionCounts, liOptionImageAlt } from '../../services/rts-adapter'
 import { LI_PLAY_DEFAULT_LABELS, LiPlayLabels } from '../../tokens/li-play.tokens'
 import { liPercent } from '../li-option-bars/li-option-bars.component'
 import { liQuestionTypeLabel } from '../li-question-list/li-question-list.component'
@@ -47,6 +47,8 @@ export interface LiReportOptionRow {
   id: string
   /** rich text, shown sanitized */
   text: string
+  /** an image option */
+  imageUrl?: string | null
   count: number
   correct: boolean
 }
@@ -178,6 +180,7 @@ export class LiReportQuestionComponent implements OnChanges, OnDestroy {
       this.optionRows = question.options.map((option, index) => ({
         id: option.id,
         text: option.text,
+        imageUrl: option.imageUrl || null,
         count: counts[index],
         correct: question.correctIds.indexOf(option.id) >= 0,
       }))
@@ -231,6 +234,11 @@ export class LiReportQuestionComponent implements OnChanges, OnDestroy {
     }
     this.reportAction.emit(action)
     this.load(optionId)
+  }
+
+  /** an option image's alt: its text, or "Option {n}" for an image-only option */
+  imageAlt(text: string, index: number): string {
+    return liOptionImageAlt(text, index, this.labels.optionImageAlt)
   }
 
   trackByOption(_index: number, row: LiReportOptionRow): string {

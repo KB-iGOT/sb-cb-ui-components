@@ -114,10 +114,19 @@
   }
 }
 
-.li-answer-option-text {
+.li-answer-option-body {
+  display: flex;
   flex: 1 1 auto;
+  flex-direction: column;
   min-width: 0;
+}
+
+.li-answer-option-text {
   word-break: break-word;
+}
+
+.li-option-img {
+  @include li-option-image;
 }
 
 .li-answer-mark {

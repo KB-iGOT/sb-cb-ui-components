@@ -1,11 +1,17 @@
 import { RtsFrame } from '../models/li-play.model'
 import { FakeRtsConnection, FakeRtsOptions } from './fake-rts-connection'
 
+/** as the coordinator pushes it (protocol §5.2) */
 const singleBody = {
   questionId: 'Q1',
   timerSec: 30,
-  question: { type: 'SINGLE', text: 'Pick one', options: ['A', 'B', 'C'], correct: [1] },
+  question: {
+    type: 'SINGLE', mode: 'GRADED', text: 'Pick one',
+    options: [{ id: 'oA', text: 'A' }, { id: 'oB', text: 'B' }, { id: 'oC', text: 'C' }],
+    correctOptionIds: ['oB'],
+  },
 }
+const OPTIONS = [{ id: 'oA', text: 'A', imageUrl: null }, { id: 'oB', text: 'B', imageUrl: null }, { id: 'oC', text: 'C', imageUrl: null }]
 
 describe('FakeRtsConnection: the Question Deck', () => {
   let fake: FakeRtsConnection
@@ -49,8 +55,8 @@ describe('FakeRtsConnection: the Question Deck', () => {
     const reply = await fake.request('PUSH_QUESTION', { ...singleBody, questionId: 'Q2' })
     expect(reply.data.questionIndex).toBe(1)
     expect(last('QUESTION_PUSHED').data).toEqual(expect.objectContaining({
-      pushId: 'push-1', questionId: 'Q2', questionIndex: 1, type: 'SINGLE', text: 'Pick one', options: ['A', 'B', 'C'],
-      correct: [1], graded: true, answersOpen: true, endsAt: expect.any(Number),
+      pushId: 'push-1', questionId: 'Q2', questionIndex: 1, type: 'SINGLE', mode: 'GRADED', text: 'Pick one', options: OPTIONS,
+      correctOptionIds: ['oB'], answersOpen: true, endsAt: expect.any(Number),
     }))
   })
 
@@ -72,7 +78,7 @@ describe('FakeRtsConnection: the Question Deck', () => {
     make()
     await fake.request('PUSH_QUESTION', singleBody)
     await fake.request('STOP_ANSWERS', { pushId: 'push-1' })
-    expect(last('ANSWERS_STOPPED').data).toEqual({ pushId: 'push-1', reason: 'COORDINATOR' })
+    expect(last('ANSWERS_STOPPED').data).toEqual({ pushId: 'push-1', reason: 'BY_COORDINATOR' })
     jest.setSystemTime(1050000)
     const reply = await fake.request('RESUME_ANSWERS', { pushId: 'push-1', timerSec: 20 })
     expect(reply.data).toEqual({ pushId: 'push-1', endsAt: 1070000 })
@@ -103,9 +109,9 @@ describe('FakeRtsConnection: the Question Deck', () => {
     make()
     await fake.request('PUSH_QUESTION', singleBody)
     await fake.request('SHOW_RESULTS', { pushId: 'push-1' })
-    expect(last('RESULTS_SHOWN').data).toEqual({ pushId: 'push-1', results: { total: 0, counts: [0, 0, 0] } })
+    expect(last('RESULTS_SHOWN').data).toEqual({ pushId: 'push-1', results: { total: 0, counts: { oA: 0, oB: 0, oC: 0 } } })
     await fake.request('REVEAL_ANSWER', { pushId: 'push-1' })
-    expect(last('ANSWER_REVEALED').data).toEqual({ pushId: 'push-1', correct: [1] })
+    expect(last('ANSWER_REVEALED').data).toEqual({ pushId: 'push-1', correctOptionIds: ['oB'] })
   })
 
   it('refuses to reveal a poll: NOT_GRADED', async () => {
@@ -142,7 +148,7 @@ describe('FakeRtsConnection: the Question Deck', () => {
     expect(fake.submitAnswer('u1', { choice: [0] })).toBe(false)
     expect(events().slice(-3)).toEqual(['LIVE_STATS', 'LIVE_RESULTS', 'ANSWER_RECEIVED'])
     expect(last('LIVE_STATS').data).toEqual({ pushId: 'push-1', connected: 1, answered: 1 })
-    expect(last('LIVE_RESULTS').data).toEqual({ pushId: 'push-1', total: 1, counts: [0, 0, 1] })
+    expect(last('LIVE_RESULTS').data).toEqual({ pushId: 'push-1', total: 1, counts: { oA: 0, oB: 0, oC: 1 } })
     expect(last('ANSWER_RECEIVED').data).toEqual(expect.objectContaining({ pushId: 'push-1', userId: 'u1', name: 'Anita' }))
   })
 
@@ -182,8 +188,8 @@ describe('FakeRtsConnection: the Question Deck', () => {
     await fake.request('RESUME_ANSWERS', { pushId: 'push-1' })
     jest.advanceTimersByTime(1000)
     expect(last('LIVE_STATS').data.answered).toBe(3)
-    const counts = last('LIVE_RESULTS').data.counts as number[]
-    expect(counts.reduce((sum, count) => sum + count, 0)).toBe(3)
+    const counts = last('LIVE_RESULTS').data.counts as Record<string, number>
+    expect(Object.keys(counts).reduce((sum, id) => sum + counts[id], 0)).toBe(3)
 
     await fake.request('PUSH_QUESTION', { questionId: 'Q4', question: { type: 'WORD_CLOUD', text: 'Words', options: [] } })
     jest.advanceTimersByTime(300)
@@ -206,11 +212,12 @@ describe('FakeRtsConnection: the Question Deck', () => {
     await fake.request('STOP_ANSWERS', { pushId: 'push-2' })
     const state = fake.sessionState().data
     expect(state.currentPush).toEqual(expect.objectContaining({
-      pushId: 'push-2', questionId: 'Q2', questionIndex: 1, answersOpen: false, answered: 1, revealed: false,
-      results: { total: 1, counts: [1, 0, 0] },
+      pushId: 'push-2', questionId: 'Q2', questionIndex: 1, answersOpen: false, answered: 1, answerRevealed: false,
+      results: { total: 1, counts: { oA: 1, oB: 0, oC: 0 } },
       respondents: [expect.objectContaining({ userId: 'u1', name: 'Anita' })],
     }))
-    expect(state.currentPush.correct).toBeUndefined()
+    // a coordinator's current push carries the answer key even before the reveal (§6.1)
+    expect(state.currentPush.correctOptionIds).toEqual(['oB'])
     expect(state.pushes).toEqual([{ pushId: 'push-1', questionId: 'Q1', questionIndex: 0, closedAt: expect.any(Number), total: 1 }])
   })
 

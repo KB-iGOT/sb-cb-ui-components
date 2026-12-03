@@ -150,18 +150,22 @@ export class FakeLiLearnerRun {
       case 'push': {
         const question = this.questions[step.question || 0]
         if (question) {
-          fake.drive('PUSH_QUESTION', {
+          // as a coordinator pushes it (protocol §5.2): option objects, the answer key as option ids
+          const options = (question.options || []).map((text, at) => ({ id: `o${at + 1}`, text }))
+          const body: any = {
             questionId: `Q${(step.question || 0) + 1}`,
-            questionIndex: step.question || 0,
             timerSec: question.timerSec,
-            question: {
-              type: question.type,
-              text: question.text,
-              options: question.options || [],
-              correct: question.correct,
-              maxChars: question.maxChars,
-            },
-          })
+            question: { type: question.type, text: question.text, maxChars: question.maxChars },
+          }
+          if (options.length) {
+            body.question.options = options
+            const key = (question.correct || []).map(at => options[at] && options[at].id).filter(Boolean)
+            body.question.mode = key.length ? 'GRADED' : 'POLL'
+            if (key.length) {
+              body.question.correctOptionIds = key
+            }
+          }
+          fake.drive('PUSH_QUESTION', body)
         }
         break
       }

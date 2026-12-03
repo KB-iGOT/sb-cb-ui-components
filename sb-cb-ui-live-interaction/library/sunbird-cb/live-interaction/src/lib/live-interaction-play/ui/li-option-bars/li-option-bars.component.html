@@ -1,10 +1,11 @@
 <ul class="li-bars" [ngClass]="'li-bars--' + variant" [class.li-bars--scroll]="rows.length > 6">
-  <li *ngFor="let row of rows; trackBy: trackById" class="li-bar" [ngClass]="'li-bar--' + row.tone"
+  <li *ngFor="let row of rows; let i = index; trackBy: trackById" class="li-bar" [ngClass]="'li-bar--' + row.tone"
     [class.li-bar--mine]="row.mine" [attr.data-option-id]="row.id">
     <div class="li-bar-head">
       <span class="li-bar-label" [id]="uid + '-' + row.id">
         <span *ngIf="row.correct" class="li-bar-check" aria-hidden="true">✓</span>
         <span class="li-bar-text" [innerHTML]="row.text"></span>
+        <img *ngIf="row.imageUrl" class="li-option-img" [src]="row.imageUrl" [alt]="imageAlt(row.text, i)" loading="lazy" />
         <span *ngIf="row.correct" class="li-sr-only">({{ correctLabel }})</span>
       </span>
       <span *ngIf="variant === 'live'" class="li-bar-value"><span [liCountUp]="row.percent"></span>% (<span

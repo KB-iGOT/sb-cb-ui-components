@@ -24,7 +24,7 @@ import { LiClock } from './li-clock'
 import {
   liAnswerValid,
   liCanAnswer,
-  liIsNotEnrolled,
+  liJoinRefusal,
   liLearnerScreen,
   liPipView,
   liSubmissionResult,
@@ -196,7 +196,7 @@ export class LiLearnerSession implements OnDestroy {
     const sending: LiSubmission = { pushId: push.pushId, status: 'SENDING', answer }
     this.submissionSignal.set(sending)
     return this.connection.request('SUBMIT_ANSWER', liSubmitAnswerBody(push, answer)).then(
-      frame => this.settle(sending, liSubmissionResult(frame.data)),
+      frame => this.settle(sending, liSubmissionResult(frame)),
       (error: RtsRequestError) => this.settle(sending, { status: 'NOT_RECORDED', reason: error && error.code ? error.code : 'ERROR' }),
     )
   }
@@ -320,14 +320,16 @@ export class LiLearnerSession implements OnDestroy {
   private openConnection(code: string): void {
     this.dropConnection(false)
     this.store.reset()
-    // a 403 on join is final: no reconnect, "You're not enrolled in this batch"
+    // a refused join is final, not a reason to reconnect: not enrolled; not started yet or over (back to the status)
     const host = {
       join: (rtsCode: string) => this.host.join(rtsCode).pipe(catchError(error => {
-        if (liIsNotEnrolled(error)) {
-          this.joinProblemSignal.set('NOT_ENROLLED')
+        const refusal = liJoinRefusal(error)
+        if (refusal) {
+          // closed first, so the connection does not schedule a reconnect for this error
           if (this.connection) {
             this.connection.close()
           }
+          this.onJoinRefused(refusal)
         }
         return throwError(error)
       })),
@@ -336,6 +338,20 @@ export class LiLearnerSession implements OnDestroy {
     this.connection = connection
     this.store.attach(connection)
     connection.connect(code)
+  }
+
+  /** validate said no: not enrolled stays on screen; not live / over goes back to the status before Join */
+  private onJoinRefused(refusal: 'NOT_ENROLLED' | 'NOT_LIVE' | 'ENDED'): void {
+    if (refusal === 'NOT_ENROLLED') {
+      this.joinProblemSignal.set('NOT_ENROLLED')
+      return
+    }
+    this.dropConnection(false)
+    this.joinedSignal.set(false)
+    this.preStatusSignal.set(refusal === 'ENDED' ? 'ENDED' : 'WAITING')
+    if (refusal === 'NOT_LIVE') {
+      this.startPolling()
+    }
   }
 
   private dropConnection(sendLeave: boolean): void {

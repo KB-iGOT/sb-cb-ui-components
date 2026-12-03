@@ -213,10 +213,15 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     it('pushes the cursor question with the timer: Q1 Currently Showing, the countdown, and empty bars', async () => {
       setup()
       await click('.li-deck-primary')
+      // protocol §5.2: option objects with the form's ids, the answer key as ids
       expect(sent('PUSH_QUESTION')).toEqual([{
         questionId: 'Q1',
         timerSec: 30,
-        question: { type: 'SINGLE', text: '<p>Which is <b>first</b>?</p>', options: ['Alpha', 'Beta', 'Gamma'], correct: [1] },
+        question: {
+          questionId: 'Q1', type: 'SINGLE', mode: 'GRADED', text: '<p>Which is <b>first</b>?</p>',
+          options: [{ id: 'o1', text: 'Alpha' }, { id: 'o2', text: 'Beta' }, { id: 'o3', text: 'Gamma' }],
+          correctOptionIds: ['o2'],
+        },
       }])
       expect(chips()).toEqual(['Currently Showing', '', '', '', ''])
       expect(text('.li-qcard-text')).toBe('Which is first?')
@@ -349,7 +354,7 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     setup()
     await click('.li-deck-primary')
     await click('.li-deck-primary')
-    expect(sent('STOP_ANSWERS')).toEqual([{ pushId: 'push-1' }])
+    expect(sent('STOP_ANSWERS')).toEqual([{ pushId: 'push-1', reason: 'BY_COORDINATOR' }])
     expect(text('.li-live-closed')).toBe('Results closed')
     expect(text('.li-deck-primary')).toBe('Resume')
     expect(text('.li-live-status')).toBe('Closed')
@@ -369,6 +374,25 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     await click('.li-deck-primary')
     expect(sent('RESUME_ANSWERS')[1]).toEqual({ pushId: 'push-1' })
     expect(text('.li-qcard-meta')).toBe('Single choice · graded · 0 answered · No time limit')
+  })
+
+  it('closes answers itself with STOP_ANSWERS reason TIMER at 0, as the server keeps no timer (protocol §8)', async () => {
+    jest.useFakeTimers()
+    setup({ runTimer: false })
+    primary().click()
+    await settle()
+    jest.advanceTimersByTime(29000)
+    expect(sent('STOP_ANSWERS')).toEqual([])
+    jest.advanceTimersByTime(2000)
+    await settle()
+    expect(sent('STOP_ANSWERS')).toEqual([{ pushId: 'push-1', reason: 'TIMER' }])
+    render()
+    expect(text('.li-live-closed')).toBe('Results closed')
+    expect(component.store.push()!.closedReason).toBe('TIMER')
+    // once per push and deadline
+    jest.advanceTimersByTime(5000)
+    await settle()
+    expect(sent('STOP_ANSWERS')).toHaveLength(1)
   })
 
   it('shows 0:00, Results closed and Resume when the timer runs out', async () => {
@@ -469,7 +493,10 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     setup()
     await selectRow(3)
     await click('.li-deck-primary')
-    expect(sent('PUSH_QUESTION')[0]).toEqual({ questionId: 'Q4', timerSec: 30, question: { type: 'WORD_CLOUD', text: 'In a word?', options: [], maxChars: 30 } })
+    // maxChars capped at the protocol's 20 per word (§5.2)
+    expect(sent('PUSH_QUESTION')[0]).toEqual({
+      questionId: 'Q4', timerSec: 30, question: { questionId: 'Q4', type: 'WORD_CLOUD', text: 'In a word?', maxChars: 20 },
+    })
     fake.submitAnswer('u1', { words: ['design', 'flow'] })
     fake.submitAnswer('u2', { words: ['design'] })
     render()
