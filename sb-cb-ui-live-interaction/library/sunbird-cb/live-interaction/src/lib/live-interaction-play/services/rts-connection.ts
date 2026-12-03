@@ -255,7 +255,8 @@ export class RtsSocketConnection implements RtsConnection {
       return
     }
     let joined = false
-    this.joinSub = this.host.join(this.rtsCode as string).pipe(take(1)).subscribe({
+    const who = { role: this.options.role, view: this.options.view || (this.options.role ? 'DECK' as const : undefined) }
+    this.joinSub = this.host.join(this.rtsCode as string, who).pipe(take(1)).subscribe({
       next: result => {
         joined = true
         this.joinSub = null

@@ -15,6 +15,7 @@ import {
   LiQuestion,
   LiQuestionGroup,
   LiQuestionGroupUpdate,
+  LiReadResult,
   LiSearchRequest,
   LiSearchResult,
   LiUpdateResult,
@@ -93,6 +94,21 @@ export class LiveInteractionService {
       questions: group.questions.map(toApiQuestion),
     }
     return this.unwrap(this.http.post<RtsResponse<LiCreateResult>>(`${this.apiBase}/question-group`, { request }))
+  }
+
+  /**
+   * One form with its questions (backend: only a Content Creator of the program may read it; 403 otherwise, 404 when
+   * it does not exist, 409 RTS_GROUP_DELETED when deleted). sessionId narrows it to the session's form.
+   */
+  readGroup(programId: string, groupId: string, sessionId?: string | null): Observable<LiReadResult> {
+    const base = `${this.apiBase}/program/${encodeURIComponent(programId)}/question-group/${encodeURIComponent(groupId)}`
+    const url = sessionId ? `${base}?sessionId=${encodeURIComponent(sessionId)}` : base
+    return this.unwrap(this.http.get<RtsResponse<LiReadResult>>(url)).pipe(map(result => ({
+      ...result,
+      questionCount: result && typeof result.questionCount === 'number' ? result.questionCount
+        : (result && Array.isArray(result.questions) ? result.questions.length : 0),
+      questions: result && Array.isArray(result.questions) ? result.questions : [],
+    })))
   }
 
   /**

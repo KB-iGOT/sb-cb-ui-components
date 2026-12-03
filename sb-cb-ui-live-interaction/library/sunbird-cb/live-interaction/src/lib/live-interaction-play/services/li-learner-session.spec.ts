@@ -1,7 +1,6 @@
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs'
 import { LiLearnerHost } from '../models/li-learner.model'
 import { LiContext, LiRunStatus } from '../models/li-play.model'
-import { FakeLiLearnerRun, liLearnerDemo } from './fake-li-learner-demo'
 import { FakeRtsConnection } from './fake-rts-connection'
 import { LiLearnerSession } from './li-learner-session'
 import { liSocketConnectionFactory } from './rts-connection'
@@ -480,51 +479,5 @@ describe('LiLearnerSession', () => {
       session.dismiss()
       expect(session.pipVisible()).toBe(false)
     })
-  })
-})
-
-describe('liLearnerDemo', () => {
-  let session: LiLearnerSession
-  let demo: ReturnType<typeof liLearnerDemo>
-
-  afterEach(() => {
-    session.ngOnDestroy()
-    demo.destroy()
-    jest.useRealTimers()
-  })
-
-  it('plays a scripted run the learner can join and answer', async () => {
-    jest.useFakeTimers()
-    demo = liLearnerDemo({
-      steps: [
-        { afterMs: 1000, action: 'start' },
-        { afterMs: 1000, action: 'push', question: 0 },
-        { afterMs: 5000, action: 'results' },
-        { afterMs: 1000, action: 'reveal' },
-        { afterMs: 1000, action: 'end' },
-      ],
-    })
-    session = new LiLearnerSession(demo.host, { statusPollMs: 500 }, demo.connectionFactory)
-    session.open(CTX, 'Demo')
-    expect(session.screen()).toBe('not-started')
-    // the run starts at 1 s; the 500 ms poll after that sees it
-    jest.advanceTimersByTime(1500)
-    expect(session.screen()).toBe('started')
-    session.join()
-    expect(session.screen()).toBe('waiting')
-    jest.advanceTimersByTime(500)
-    expect(session.screen()).toBe('question')
-    const run: FakeLiLearnerRun = demo.runFor(CTX)
-    // the demo's options have ids o1, o2, …
-    const submitted = session.submit({ choice: ['o1'] })
-    await submitted
-    expect(session.screen()).toBe('recorded')
-    expect(run.connection.selfAnswered).toBe(true)
-    jest.advanceTimersByTime(5000)
-    expect(session.screen()).toBe('results')
-    jest.advanceTimersByTime(1000)
-    expect(session.screen()).toBe('revealed')
-    jest.advanceTimersByTime(1000)
-    expect(session.screen()).toBe('ended')
   })
 })

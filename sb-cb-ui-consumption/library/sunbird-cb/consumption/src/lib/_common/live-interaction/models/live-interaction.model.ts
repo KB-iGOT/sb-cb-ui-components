@@ -11,9 +11,13 @@ export interface LiOption {
   /** made by the client ('o1', 'o2', …), unique within its question */
   id: string
   text: string
+  /** an image option (read returns it when set) */
+  imageUrl?: string | null
 }
 
 export interface LiQuestion {
+  /** the stored question's id; read and create return it, it is not sent */
+  questionId?: string
   type: LiQuestionType
   /** SINGLE and MULTI only */
   mode?: LiQuestionMode
@@ -53,6 +57,25 @@ export interface LiCreateResult {
   questionCount: number
   updatedOn: string
   link?: { batchId: string, rtsCode: string | null }
+}
+
+/**
+ * The result of read (GET /rts/v1/program/{programId}/question-group/{groupId}?sessionId=): the form with its ACTIVE
+ * questions in creation order. locked: launched in a batch of the session (it can then only be copied).
+ */
+export interface LiReadResult {
+  groupId: string
+  programId: string
+  sessionId?: string
+  batchId?: string | null
+  title: string
+  description?: string
+  status?: string
+  createdOn?: string
+  updatedOn?: string
+  locked?: boolean
+  questionCount: number
+  questions: LiQuestion[]
 }
 
 export interface LiUpdateResult {

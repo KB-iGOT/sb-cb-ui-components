@@ -327,7 +327,7 @@ export class LiLearnerSession implements OnDestroy {
     this.store.reset()
     // a refused join is final, not a reason to reconnect: not enrolled; not started yet or over (back to the status)
     const host = {
-      join: (rtsCode: string) => this.host.join(rtsCode).pipe(catchError(error => {
+      join: (rtsCode: string, options?: any) => this.host.join(rtsCode, options).pipe(catchError(error => {
         const refusal = liJoinRefusal(error)
         if (refusal) {
           // closed first, so the connection does not schedule a reconnect for this error

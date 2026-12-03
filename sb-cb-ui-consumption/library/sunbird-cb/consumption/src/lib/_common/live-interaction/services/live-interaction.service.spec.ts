@@ -184,6 +184,45 @@ describe('LiveInteractionService', () => {
     })
   })
 
+  describe('readGroup', () => {
+    beforeEach(() => setUp())
+
+    const read = {
+      groupId: 'do_A', programId: 'do_P1', sessionId: 'S1', batchId: null, title: 'Warm up', status: 'ACTIVE',
+      createdOn: '2026-11-26T10:00:00Z', updatedOn: '2026-11-26T10:05:00Z', locked: false, questionCount: 2,
+      questions: [
+        { questionId: 'q-1', type: 'SINGLE', mode: 'GRADED', text: 'Sky?', options: [{ id: 'o1', text: 'Blue', imageUrl: null }], correctOptionIds: ['o1'] },
+        { questionId: 'q-2', type: 'TEXT', text: 'Why?', maxChars: 180 },
+      ],
+    }
+
+    it('should get the form with its questions, for the session', () => {
+      let result: any
+      service.readGroup('do_P1', 'do_A', 'S1').subscribe(r => result = r)
+      const req = httpMock.expectOne('apis/proxies/v8/rts/v1/program/do_P1/question-group/do_A?sessionId=S1')
+      expect(req.request.method).toBe('GET')
+      req.flush(envelope('api.rts.questiongroup.read', read))
+      expect(result).toEqual(read)
+    })
+
+    it('should leave out the session when not given, and default the questions', () => {
+      let result: any
+      service.readGroup('do_P1', 'do_A').subscribe(r => result = r)
+      httpMock.expectOne('apis/proxies/v8/rts/v1/program/do_P1/question-group/do_A')
+        .flush(envelope('api.rts.questiongroup.read', { groupId: 'do_A', programId: 'do_P1', title: 'Empty' }))
+      expect(result).toEqual({ groupId: 'do_A', programId: 'do_P1', title: 'Empty', questionCount: 0, questions: [] })
+    })
+
+    it('should fail with the API error (e.g. 403 when not a content creator)', () => {
+      let failed: any
+      service.readGroup('do_P1', 'do_A').subscribe({ error: error => failed = error })
+      httpMock.expectOne('apis/proxies/v8/rts/v1/program/do_P1/question-group/do_A')
+        .flush({ params: { status: 'FAILED', err: 'RTS_FORBIDDEN' }, responseCode: 'RTS_FORBIDDEN' }, { status: 403, statusText: 'Forbidden' })
+      expect(failed).toBeInstanceOf(LiveInteractionApiError)
+      expect(failed.status).toBe(403)
+    })
+  })
+
   describe('searchGroups', () => {
     beforeEach(() => setUp())
 

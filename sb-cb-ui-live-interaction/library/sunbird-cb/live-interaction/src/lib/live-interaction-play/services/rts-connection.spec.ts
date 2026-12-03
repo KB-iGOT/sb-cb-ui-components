@@ -107,7 +107,7 @@ describe('RtsSocketConnection', () => {
 
   it('joins with the code, then opens the socket with the pass', () => {
     connection.connect('ABC123')
-    expect(host.join).toHaveBeenCalledWith('ABC123')
+    expect((host.join as jest.Mock).mock.calls[0][0]).toBe('ABC123')
     expect(last().url).toBe('wss://example.test/rts/ws?pass=pass-1')
     expect(connection.state).toBe('connecting')
     openLast()
@@ -351,6 +351,27 @@ describe('RtsSocketConnection', () => {
     } finally {
       ;(globalThis as any).WebSocket = originalWebSocket
     }
+  })
+})
+
+describe('RtsSocketConnection in pass mode: who is joining', () => {
+  it('hands the host the screen\'s role and view, for validate\'s action and view', () => {
+    const join = jest.fn(() => of({ pass: 'p' }))
+    const sockets: MockSocket[] = []
+    const make = (role: any, view?: any) => new RtsSocketConnection({ join } as any, resolveLiPlayConfig({ socketUrl: 'wss://x/rts/ws' }), {
+      role, view, webSocketFactory: url => {
+        const socket = new MockSocket(url)
+        sockets.push(socket)
+        return socket
+      },
+    })
+    make('COORDINATOR', 'DECK').connect('code')
+    make('COORDINATOR', 'STAGE').connect('code')
+    make('PARTICIPANT').connect('code')
+    expect(join.mock.calls.map((call: any[]) => call[1])).toEqual([
+      { role: 'COORDINATOR', view: 'DECK' }, { role: 'COORDINATOR', view: 'STAGE' }, { role: 'PARTICIPANT', view: 'DECK' },
+    ])
+    expect(sockets[0].url).toBe('wss://x/rts/ws?pass=p')
   })
 })
 

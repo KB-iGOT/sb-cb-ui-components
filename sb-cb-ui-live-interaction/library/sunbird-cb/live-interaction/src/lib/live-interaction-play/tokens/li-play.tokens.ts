@@ -611,8 +611,12 @@ export interface LiPlayHost {
   getQuestionGroup(programId: string, groupId: string): Observable<LiQuestionGroupDetail>
   /** the join code for this batch session's form (B1) */
   getRtsCode(ctx: LiContext): Observable<string>
-  /** a single-use pass through the portal proxy (B2); called before every connect and reconnect */
-  join(rtsCode: string): Observable<RtsJoinResult>
+  /**
+   * A single-use pass (pass mode: RTS protocol §1.1 validate); called before every connect and reconnect. options
+   * says who is joining (the screen's role and view), so the host can send validate's action (LAUNCH for the
+   * coordinator's deck, JOIN otherwise) and view.
+   */
+  join(rtsCode: string, options?: LiJoinOptions): Observable<RtsJoinResult>
   /** the QR image for the code (B23) */
   getQrImageUrl(rtsCode: string): Observable<string>
   /** the finished run's results, question by question (B16); roomId names the run when the page knows it */
@@ -625,6 +629,17 @@ export interface LiPlayHost {
 }
 
 export const LI_PLAY_HOST = new InjectionToken<LiPlayHost>('LI_PLAY_HOST')
+
+/** who is asking for a join pass: the screen's role and view */
+export interface LiJoinOptions {
+  role?: LiRole
+  view?: 'DECK' | 'STAGE'
+}
+
+/** validate's action for a screen (protocol §1.1): LAUNCH for the coordinator's deck, JOIN for the stage and learners */
+export function liValidateAction(options?: LiJoinOptions | null): 'LAUNCH' | 'JOIN' {
+  return options && options.role === 'COORDINATOR' && options.view !== 'STAGE' ? 'LAUNCH' : 'JOIN'
+}
 
 export interface LiRtsConnectionDeps {
   /** the socket only asks for join passes, so the learner's host fits too */
