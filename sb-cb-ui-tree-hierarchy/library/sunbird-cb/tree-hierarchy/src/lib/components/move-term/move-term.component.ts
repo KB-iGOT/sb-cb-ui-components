@@ -273,10 +273,30 @@ export class MoveTermComponent implements OnInit, OnDestroy {
     this.searchControl.setValue('', { emitEvent: false })
   }
 
+  /**
+   * Panel element of the open select.
+   * MatSelect's `panel` @ViewChild sits inside the overlay <ng-template> and is only refreshed on the
+   * select's next change detection, while `openedChange` fires in a microtask right after the overlay
+   * is attached — so `selectElement.panel` is still undefined at that point. The panel DOM node already
+   * exists then (with id `<select id>-panel`), so it is looked up directly.
+   */
+  private getOrgPanelElement(selectElement: MatSelect): HTMLElement | null {
+    return selectElement?.panel?.nativeElement
+      || (selectElement?.id ? document.getElementById(`${selectElement.id}-panel`) : null)
+  }
+
   /** Requests the next page when the dropdown panel is scrolled to the end */
-  private listenToOrgPanelScroll(selectElement: MatSelect) {
-    const panel: HTMLElement | undefined = selectElement && selectElement.panel && selectElement.panel.nativeElement
+  private listenToOrgPanelScroll(selectElement: MatSelect, retry = true) {
+    const panel = this.getOrgPanelElement(selectElement)
     if (!panel) {
+      // panel not rendered yet: try once more after the current render
+      if (retry) {
+        setTimeout(() => {
+          if (this.isOrgPanelOpen) {
+            this.listenToOrgPanelScroll(selectElement, false)
+          }
+        })
+      }
       return
     }
     fromEvent(panel, 'scroll')
