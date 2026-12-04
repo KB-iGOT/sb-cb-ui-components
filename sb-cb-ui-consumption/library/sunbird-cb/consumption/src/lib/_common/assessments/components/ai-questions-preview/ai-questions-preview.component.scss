@@ -1,0 +1,308 @@
+$primary: #1b4ca1;
+$primary-soft: #e7eefa;
+$page-bg: #eef2f8;
+$surface: #fff;
+$border: #d6dde8;
+$text: #1d2433;
+$muted: #5b6478;
+$correct: #2e7d32;
+$correct-soft: #e8f5e9;
+$notice: #8a5a00;
+$notice-soft: #fff6e0;
+
+/* The dialog lays out its own header, scrolling list and footer edge to edge, so the
+   surface only frames it, the same way the Generate AI Questions dialog does. */
+::ng-deep .ai-questions-preview-panel .mat-mdc-dialog-container .mdc-dialog__surface {
+  padding: 0 !important;
+  border-radius: 16px !important;
+  overflow: hidden;
+}
+
+.ai-questions-preview {
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  background: $page-bg;
+  color: $text;
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+}
+
+.modal-head {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 18px 22px;
+  background: $surface;
+  border-bottom: 1px solid $border;
+
+  .modal-title {
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    font-size: 19px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: $text;
+
+    // MDC reserves a 40px baseline strut above dialog titles
+    &::before {
+      display: none;
+    }
+
+    .title-icon {
+      color: $primary;
+    }
+  }
+
+  .modal-subtitle {
+    margin: 4px 0 0;
+    font-size: 13.5px;
+    color: $muted;
+  }
+}
+
+.modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 18px 22px;
+}
+
+.notice {
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: $notice;
+  background: $notice-soft;
+  border-radius: 12px;
+
+  mat-icon {
+    flex-shrink: 0;
+  }
+}
+
+.question-list {
+  display: block;
+
+  .question-panel {
+    margin-bottom: 10px;
+    border: 1px solid $border;
+    border-radius: 12px !important;
+    box-shadow: none !important;
+
+    ::ng-deep .mat-expansion-panel-header {
+      height: auto;
+      min-height: 56px;
+      padding: 12px 16px;
+    }
+  }
+}
+
+.question-title {
+  align-items: flex-start;
+  gap: 12px;
+  margin-right: 8px;
+
+  .question-number {
+    flex-shrink: 0;
+    min-width: 32px;
+    font-weight: 600;
+    color: $primary;
+  }
+}
+
+.question-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.type-tag {
+  flex-shrink: 0;
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+  color: $primary;
+  background: $primary-soft;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.question-meta {
+  gap: 24px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: $muted;
+  background: $page-bg;
+  border-radius: 8px;
+
+  b {
+    color: $text;
+  }
+}
+
+.options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.option-item {
+  gap: 12px;
+  padding: 10px 12px;
+  background: $surface;
+  border: 1px solid $border;
+  border-radius: 8px;
+
+  &.correct-option {
+    background: $correct-soft;
+    border-color: $correct;
+  }
+
+  .option-indicator {
+    flex-shrink: 0;
+    justify-content: center;
+    min-width: 28px;
+  }
+
+  .correct-icon {
+    color: $correct;
+  }
+
+  .other-icon {
+    color: $border;
+  }
+
+  .option-number {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    font-size: 13px;
+    font-weight: 600;
+    color: $primary;
+    background: $primary-soft;
+    border-radius: 50%;
+  }
+
+  .option-text {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .option-tag {
+    flex-shrink: 0;
+    max-width: 45%;
+    padding: 4px 12px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: $primary;
+    background: $primary-soft;
+    border-radius: 999px;
+    overflow-wrap: anywhere;
+  }
+}
+
+.left-out {
+  margin-top: 18px;
+
+  .section-title {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .hint {
+    margin: 4px 0 10px;
+    font-size: 13px;
+    color: $muted;
+  }
+}
+
+.duplicate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: duplicate;
+}
+
+.duplicate-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 14px;
+  background: $surface;
+  border: 1px dashed $border;
+  border-radius: 12px;
+  color: $muted;
+  counter-increment: duplicate;
+
+  &::before {
+    content: counter(duplicate) '.';
+    flex-shrink: 0;
+    min-width: 20px;
+    font-weight: 600;
+  }
+
+  .reason {
+    display: block;
+    margin-top: 2px;
+    font-size: 13px;
+    color: $notice;
+  }
+}
+
+.modal-foot {
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px 22px;
+  background: $surface;
+  border-top: 1px solid $border;
+
+  .foot-msg {
+    flex: 1;
+    min-width: 160px;
+    font-size: 13px;
+    color: $muted;
+  }
+
+  // Sized and spaced like the button's icon, which it stands in for; Material spaces only .mat-icon
+  .btn-spinner {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    margin: 0 var(--mat-button-text-icon-spacing, 8px) 0 var(--mat-button-text-icon-offset, -4px);
+  }
+}
+
+@media (max-width: 600px) {
+  .question-title,
+  .duplicate-row {
+    flex-wrap: wrap;
+  }
+
+  .modal-foot .foot-msg {
+    order: -1;
+    flex-basis: 100%;
+  }
+}

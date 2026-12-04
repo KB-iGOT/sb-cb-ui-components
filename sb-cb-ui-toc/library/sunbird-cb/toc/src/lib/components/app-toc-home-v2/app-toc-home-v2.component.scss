@@ -74,6 +74,7 @@
       padding: 4px;
       color: #FFF;
       border-radius: 4px;
+      white-space: nowrap;
     }
 
     .due-warning {
@@ -409,6 +410,19 @@
 @media screen and (max-width: $toc-mobile-max) {
   .right-container {
     display: none;
+  }
+
+  .toc-content {
+    max-width: none;
+  }
+
+  .toc-v2-layout.locked-footer-space {
+    padding-bottom: 140px;
+  }
+
+  .mobile-enroll-div.mobile-locked-footer {
+    background-color: #FFF;
+    box-shadow: 0px -2px 9px rgba(0, 0, 0, 0.08);
   }
 
   .action-button::before {

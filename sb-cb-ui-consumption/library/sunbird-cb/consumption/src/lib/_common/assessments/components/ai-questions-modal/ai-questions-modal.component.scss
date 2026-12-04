@@ -226,9 +226,35 @@ $success-soft: #e2f4ea;
     gap: 10px;
   }
 
+  .course-check {
+    flex: 1;
+    min-width: 0;
+
+    // The checkbox label takes only inline content, so the details are spans laid out as lines
+    .course-name,
+    .muted {
+      display: block;
+    }
+  }
+
   .ctx-docs {
     margin-top: 6px;
+    // Under the course name: the checkbox is 40px wide and its label starts 4px after it
+    padding-left: 44px;
   }
+
+  // A course left out of this run stays listed, dimmed, so it can be selected again
+  .ctx-item.unselected {
+    .course-name,
+    .muted,
+    .badge {
+      opacity: 0.55;
+    }
+  }
+}
+
+.course-error {
+  margin-top: 6px;
 }
 
 .select,

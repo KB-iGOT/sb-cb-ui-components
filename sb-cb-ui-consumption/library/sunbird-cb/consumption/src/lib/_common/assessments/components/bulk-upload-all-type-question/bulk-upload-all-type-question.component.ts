@@ -32,6 +32,11 @@ interface ColumnValidation {
   }
 }
 
+/** Question types a basic assessment can author (True/False is advanced-only) */
+const BASIC_QUESTION_TYPES = ['MCQ-SCA', 'MCQ-MCA', 'FTB', 'MTF']
+const BLANK_PLACEHOLDER = '<blank>'
+const MAX_TEMPLATE_OPTIONS = 10
+
 @Component({
     selector: 'sb-uic-bulk-upload-all-type-question',
     templateUrl: './bulk-upload-all-type-question.component.html',
@@ -56,6 +61,11 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
   isOldTemplate: boolean = false
 
   columnValidate: ColumnValidation = {
+    basic: {
+      allowedList: ['QuestionNo', 'QuestionType', 'Question', 'Option1', 'isOption1Correct', 'Option2', 'isOption2Correct',
+        'Option3', 'isOption3Correct', 'Option4', 'isOption4Correct', 'Option5', 'isOption5Correct', 'Option6', 'isOption6Correct',
+        'Option7', 'isOption7Correct'],
+    },
     questionWeightage: {
       allowedList: ['QuestionNo', 'QuestionType', 'QuestionTagging', 'Question', 'Option1', 'isOption1Correct', 'Option2',
         'isOption2Correct', 'Option3', 'isOption3Correct', 'Option4', 'isOption4Correct', 'Option5', 'isOption5Correct',
@@ -171,22 +181,7 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
         const data = new Uint8Array(arrayBuffer)
         // Improved UTF-8 decoding
         const decoder = new TextDecoder('utf-8')
-        const bstr = decoder.decode(data)
-        const workbook = XLSX.read(bstr, { type: 'binary', raw: true })
-        const firstSheetName = workbook.SheetNames[0]
-        const worksheet = workbook.Sheets[firstSheetName]
-        const rawData = XLSX.utils.sheet_to_json(worksheet, { raw: true })
-
-        // Filter and clean data
-        const validValues = rawData.filter((row: any) => row.Question).map((row: any) => {
-          // Clean string values
-          Object.keys(row).forEach(key => {
-            if (typeof row[key] === 'string') {
-              row[key] = row[key].replace(/[\t\n\r]/gm, '').trim()
-            }
-          })
-          return row
-        })
+        const validValues = this.readRows(decoder.decode(data))
 
         if (!this.validateTemplate(validValues)) {
           this.file = null
@@ -207,6 +202,24 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
     fileReader.readAsArrayBuffer(this.file)
   }
 
+  /** The rows of the decoded CSV that have a question, with their text cleaned. */
+  readRows(text: string): any[] {
+    const workbook = XLSX.read(text, { type: 'binary', raw: true })
+    const worksheet = workbook.Sheets[workbook.SheetNames[0]]
+    const rawData = XLSX.utils.sheet_to_json(worksheet, { raw: true })
+
+    // Filter and clean data
+    return rawData.filter((row: any) => row.Question).map((row: any) => {
+      // Clean string values
+      Object.keys(row).forEach(key => {
+        if (typeof row[key] === 'string') {
+          row[key] = row[key].replace(/[\t\n\r]/gm, '').trim()
+        }
+      })
+      return row
+    })
+  }
+
   validateTemplate(data: any[]): boolean {
     if (!data || data.length === 0) {
       this.snackBar.open('No valid questions found in the uploaded file.')
@@ -216,16 +229,10 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
     const firstRow = data[0]
     const isOldTemplate = !('QuestionNo' in firstRow) && !('QuestionType' in firstRow)
 
-    // If it's a NEW template (advanced) and assessment is BASIC, reject it
-    if (!isOldTemplate && this.compatibilityLevel === NsAssessment.ECompatibilityLevel.BASIC) {
-      this.snackBar.open('Advanced template format is not supported for basic assessments. Please use the basic MCQ template.', '', { duration: 4000 })
-      return false
-    }
-
     // For old template (basic MCQ), only Question and Option1 are required
     if (isOldTemplate) {
       // Check if old template is allowed (only for basic assessments)
-      if (this.compatibilityLevel !== NsAssessment.ECompatibilityLevel.BASIC) {
+      if (!this.isBasicAssessment()) {
         this.snackBar.open('Old template format is only supported for basic assessments. Please use the new template format.', '', { duration: 4000 })
         return false
       }
@@ -254,6 +261,25 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
     }
 
     // Validate question types
+    if (this.isBasicAssessment()) {
+      const unsupportedRows = data.filter(row => !BASIC_QUESTION_TYPES.includes(row.QuestionType))
+      if (unsupportedRows.length > 0) {
+        this.snackBar.open(
+          `Invalid question type found. Supported types for basic assessments: ${BASIC_QUESTION_TYPES.join(', ')}`,
+          '',
+          { duration: 4000 }
+        )
+        return false
+      }
+
+      const ftbError = this.validateBasicFtbRows(data)
+      if (ftbError) {
+        this.snackBar.open(ftbError, '', { duration: 6000 })
+        return false
+      }
+      return true
+    }
+
     const validTypes = ['MCQ-SCA', 'MCQ-MCA', 'T/F', 'FTB', 'MTF', 'MCQ-MCA-W', 'MCQ-SCA-W']
     const invalidTypes = data.filter(row => !validTypes.includes(row.QuestionType))
     if (invalidTypes.length > 0) {
@@ -281,12 +307,12 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
   }
 
   validateColumnStructure(data: any[]): boolean {
-    if (!this.assessmentData?.assessmentType) {
-      return true
-    }
-
     let validationKey = ''
-    if (this.assessmentData.assessmentType === NsAssessment.EAssessmentType.QUESTION_WEIGHTAGE) {
+    if (this.isBasicAssessment()) {
+      validationKey = 'basic'
+    } else if (!this.assessmentData?.assessmentType) {
+      return true
+    } else if (this.assessmentData.assessmentType === NsAssessment.EAssessmentType.QUESTION_WEIGHTAGE) {
       validationKey = 'questionWeightage'
     } else if (this.assessmentData.assessmentType === NsAssessment.EAssessmentType.OPTION_WEIGHTAGE) {
       validationKey = 'optionalWeightage'
@@ -326,6 +352,60 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
     return values?.every((ele: any) => validTags.includes(ele.QuestionTagging)) ?? false
   }
 
+  isBasicAssessment(): boolean {
+    return this.compatibilityLevel === NsAssessment.ECompatibilityLevel.BASIC
+  }
+
+  /** "Blank2", "blank 2", "B2" -> 2; anything else (None, empty) -> null */
+  parseBlankNumber(label: any): number | null {
+    const match = /^\s*(?:blank|b)\s*(\d+)\s*$/i.exec(String(label ?? ''))
+    return match ? Number(match[1]) : null
+  }
+
+  /**
+   * Basic FTB ties option N to Blank N, with no distractors. A row is accepted only if its
+   * options cover Blank1..BlankN exactly once, N being the number of <blank> in the question.
+   * Out-of-order assignments are fine: convertToQuestionFormat reorders them by blank number.
+   */
+  validateBasicFtbRows(data: any[]): string | null {
+    const errors: string[] = []
+
+    data.forEach((row: any, rowIndex: number) => {
+      if (row.QuestionType !== 'FTB') {
+        return
+      }
+      const questionNo = row.QuestionNo || rowIndex + 1
+      const blankCount = String(row.Question).split(BLANK_PLACEHOLDER).length - 1
+      const blankNumbers: (number | null)[] = []
+      for (let i = 1; i <= MAX_TEMPLATE_OPTIONS; i++) {
+        const optionValue = row[`Option${i}`]
+        if (optionValue !== undefined && optionValue !== null && optionValue !== '') {
+          blankNumbers.push(this.parseBlankNumber(row[`isOption${i}Correct`]))
+        }
+      }
+
+      if (blankCount === 0) {
+        errors.push(`Question ${questionNo}: no ${BLANK_PLACEHOLDER} found in the question`)
+      } else if (blankNumbers.length !== blankCount) {
+        errors.push(`Question ${questionNo}: ${blankCount} blank(s) in the question but ${blankNumbers.length} option(s)`)
+      } else if (blankNumbers.some(n => n === null)) {
+        errors.push(`Question ${questionNo}: every option must be assigned to a blank ("None" is not allowed)`)
+      } else {
+        const unique = new Set(blankNumbers)
+        const inRange = blankNumbers.every(n => n !== null && n >= 1 && n <= blankCount)
+        if (unique.size !== blankCount || !inRange) {
+          errors.push(`Question ${questionNo}: each of Blank1 to Blank${blankCount} must be assigned to exactly one option`)
+        }
+      }
+    })
+
+    if (errors.length === 0) {
+      return null
+    }
+    const more = errors.length > 3 ? ` (and ${errors.length - 3} more)` : ''
+    return `Invalid fill in the blanks question. ${errors.slice(0, 3).join('; ')}${more}`
+  }
+
   convertToQuestionFormat(rawData: any[]): void {
     const isOldTemplate = !rawData[0].QuestionType
     this.isOldTemplate = isOldTemplate // Store for later use
@@ -342,7 +422,7 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
     this.validUploadedValues = rawData.map(q => {
       const questionText = q.Question
       const options: any[] = []
-      const choicesOptions: any[] = []
+      let choicesOptions: any[] = []
       let rhsChoices: any[] = []
       const isWeightedQuestion = q.QuestionType === 'MCQ-MCA-W'
       const isQuestionOptionWeightage = this.assessmentData?.assessmentType === NsAssessment.EAssessmentType.QUESTION_OPTION_WEIGHTAGE
@@ -350,9 +430,8 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
       // Process options based on template type
       let optionIndex = 0
       const startIndex = 1 // Both old and new templates start from Option1
-      const maxOptions = 10
 
-      for (let i = startIndex; i <= maxOptions; i++) {
+      for (let i = startIndex; i <= MAX_TEMPLATE_OPTIONS; i++) {
         const optionKey = `Option${i}`
         const optionValue = q[optionKey]
 
@@ -423,6 +502,17 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
 
           optionIndex++
         }
+      }
+
+      // Basic FTB: option N is always Blank N (see FillUpTheBlanksComponent), so reorder the
+      // options by their blank number and store answer: true, matching a manually saved question
+      if (!isOldTemplate && q.QuestionType === 'FTB' && this.isBasicAssessment()) {
+        options.sort((a, b) => (this.parseBlankNumber(a.answer) || 0) - (this.parseBlankNumber(b.answer) || 0))
+        options.forEach((opt, idx) => {
+          opt.answer = true
+          opt.value.value = idx
+        })
+        choicesOptions = options.map(opt => ({ value: { ...opt.value } }))
       }
 
       // Auto-detect question type for old template
@@ -606,11 +696,13 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
       return
     }
 
-    // Close dialog and return selected questions
+    // Close dialog and return selected questions.
+    // isOldTemplate keeps the identifier inside the question metadata. Basic uploads have always
+    // been saved that way, so keep it for basic whichever template was used.
     this.dialogRef.close({
       action: 'CREATE',
       questions: this.selectedQuestions,
-      isOldTemplate: this.isOldTemplate
+      isOldTemplate: this.isOldTemplate || this.isBasicAssessment()
     })
   }
 
@@ -709,9 +801,9 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
         this.downloadCSV(csvContent, 'QOW_template_new.csv')
       })
     } else if (this.assessmentData.compatibilityLevel === NsAssessment.ECompatibilityLevel.BASIC) {
-      const csvUrl = '/assets/questions/mcq_template.csv'
+      const csvUrl = '/assets/questions/basic_template_new.csv'
       this.http.get(csvUrl, { responseType: 'text' }).subscribe(csvContent => {
-        this.downloadCSV(csvContent, 'mcq_template.csv')
+        this.downloadCSV(csvContent, 'basic_template_new.csv')
       })
     }
   }
@@ -745,6 +837,15 @@ export class BulkUploadAllTypeQuestionComponent implements OnInit {
     a.click()
     document.body.removeChild(a)
     window.URL.revokeObjectURL(url)
+  }
+
+  /** Preview label for an FTB option: basic stores answer: true (positional), advanced stores "B2" */
+  getBlankLabel(answer: any, optIndex: number): string {
+    if (answer === true) {
+      return `Blank ${optIndex + 1}`
+    }
+    const blankNumber = this.parseBlankNumber(answer)
+    return blankNumber !== null ? `Blank ${blankNumber}` : ''
   }
 
   getQuestionTypeName(qType: string): string {
