@@ -1,0 +1,8 @@
+<ul *ngIf="cloud.length; else empty" class="li-cloud">
+  <li *ngFor="let item of cloud; trackBy: trackByWord" class="li-cloud-word" [ngClass]="'li-cloud-word--c' + item.colour"
+    [style.font-size.px]="item.size" [attr.data-word]="item.word" [attr.data-count]="item.count"
+    [attr.title]="item.word + ' (' + item.count + ')'">{{ item.word }}</li>
+</ul>
+<ng-template #empty>
+  <p *ngIf="emptyLabel" class="li-cloud-empty">{{ emptyLabel }}</p>
+</ng-template>

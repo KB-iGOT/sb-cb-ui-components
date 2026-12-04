@@ -1,0 +1,350 @@
+import { Component } from '@angular/core'
+import { ComponentFixture, TestBed } from '@angular/core/testing'
+import { NoopAnimationsModule } from '@angular/platform-browser/animations'
+import { OverlayContainer } from '@angular/cdk/overlay'
+import { of, throwError } from 'rxjs'
+import { LiveInteractionPlayModule } from '../../live-interaction-play.module'
+import { LiLearnerHost } from '../../models/li-learner.model'
+import { LiContext, LiRunStatus } from '../../models/li-play.model'
+import { FakeRtsConnection } from '../../services/fake-rts-connection'
+import { LiLearnerSession } from '../../services/li-learner-session'
+import { LiTelemetry } from '../../services/li-telemetry'
+import { liSocketConnectionFactory } from '../../services/rts-connection'
+import { LiParticipantComponent } from './li-participant.component'
+
+const CTX: LiContext = { programId: 'do_p', batchId: 'b1', sessionId: 's1', groupId: 'g1' }
+const OTHER: LiContext = { ...CTX, groupId: 'g2' }
+
+const SINGLE = {
+  questionId: 'Q2',
+  questionIndex: 1,
+  timerSec: 30,
+  question: { type: 'SINGLE', text: '<p>Pick one</p>', options: ['Red', 'Green', 'Blue'], correct: [1] },
+}
+
+@Component({
+  template: `<sb-uic-li-participant *ngIf="shown" [context]="context" title="Quick poll"></sb-uic-li-participant>`,
+  standalone: false,
+})
+class HostComponent {
+  shown = true
+  context: LiContext = CTX
+}
+
+const flush = () => new Promise(resolve => setTimeout(resolve, 0))
+
+describe('LiParticipantComponent', () => {
+  let fixture: ComponentFixture<HostComponent>
+  let element: HTMLElement
+  let fake: FakeRtsConnection
+  let session: LiLearnerSession
+  let status: LiRunStatus
+  let overlay: HTMLElement
+
+  function setUp(options: { fakeStatus?: LiRunStatus, host?: LiLearnerHost, real?: boolean } = {}): void {
+    fake = new FakeRtsConnection({ role: 'PARTICIPANT', selfUserId: 'me', status: options.fakeStatus || 'WAITING' })
+    status = fake.status
+    const host: LiLearnerHost = options.host || {
+      getStatus: () => of(status),
+      getRtsCode: () => of('CODE'),
+      join: () => of({ pass: 'pass', role: 'PARTICIPANT' }),
+    }
+    session = new LiLearnerSession(host, { statusPollMs: 60000 }, options.real ? liSocketConnectionFactory : () => fake)
+    TestBed.configureTestingModule({
+      imports: [LiveInteractionPlayModule, NoopAnimationsModule],
+      declarations: [HostComponent],
+      providers: [{ provide: LiLearnerSession, useValue: session }],
+    })
+    fixture = TestBed.createComponent(HostComponent)
+    element = fixture.nativeElement
+    overlay = TestBed.inject(OverlayContainer).getContainerElement()
+    fixture.detectChanges()
+  }
+
+  afterEach(() => {
+    session.ngOnDestroy()
+    fake.destroy()
+    jest.useRealTimers()
+  })
+
+  const render = () => fixture.detectChanges()
+  const screen = () => {
+    render()
+    const section = element.querySelector('[data-screen]')
+    return section ? section.getAttribute('data-screen') : null
+  }
+  const one = (selector: string) => element.querySelector(selector) as HTMLElement
+  const text = (selector: string) => (one(selector).textContent || '').replace(/\s+/g, ' ').trim()
+  const button = (label: string) => (Array.from(element.querySelectorAll('button')) as HTMLButtonElement[])
+    .find(item => (item.textContent || '').includes(label)) as HTMLButtonElement
+  const telemetry = () => fixture.debugElement.children[0].injector.get(LiTelemetry)
+
+  /** coordinator starts; the learner joins from the stage */
+  function startAndJoin(): void {
+    fake.drive('START_SESSION')
+    status = 'LIVE'
+    session.leave()
+    render()
+    button('Join live interaction').click()
+    render()
+  }
+
+  it('opens its Live Interaction on the session and hides the PiP while on screen', () => {
+    setUp()
+    expect(session.context()).toEqual(CTX)
+    expect(session.title()).toBe('Quick poll')
+    expect(session.onStage()).toBe(true)
+    expect(session.pipVisible()).toBe(false)
+  })
+
+  it('leaving the player keeps the run in the PiP', () => {
+    setUp()
+    fixture.componentInstance.shown = false
+    render()
+    expect(session.onStage()).toBe(false)
+    expect(session.pipVisible()).toBe(true)
+  })
+
+  describe('screens (§3.3)', () => {
+    it('Not started: hourglass, the grey pill, no Join', () => {
+      setUp()
+      expect(screen()).toBe('not-started')
+      expect(text('.li-part-title')).toBe('This live interaction hasn\'t started yet')
+      expect(text('.li-part-pill')).toBe('Waiting for the coordinator to begin')
+      expect(button('Join')).toBeUndefined()
+    })
+
+    it('Started, not joined: the green pill and Join; Join → Waiting', () => {
+      setUp({ fakeStatus: 'LIVE' })
+      status = 'LIVE'
+      session.leave()
+      expect(screen()).toBe('started')
+      expect(text('.li-part-pill')).toBe('Live now · you can join')
+      const interact = jest.spyOn(telemetry(), 'interact')
+      button('Join live interaction').click()
+      expect(screen()).toBe('waiting')
+      expect(interact).toHaveBeenCalledWith('learner', 'li-learner-join')
+      expect(text('.li-part-title')).toBe('Waiting for the first question')
+      expect(one('.li-part-dots')).toBeTruthy()
+      expect(button('Leave session')).toBeTruthy()
+    })
+
+    it('Question open: the card with its number, the countdown and the form; Submit → Response recorded', async () => {
+      setUp()
+      startAndJoin()
+      fake.drive('PUSH_QUESTION', SINGLE)
+      expect(screen()).toBe('question')
+      expect(text('.li-qcard-meta')).toBe('Question 2 · Single choice')
+      expect(one('sb-uic-li-countdown')).toBeTruthy()
+      const interact = jest.spyOn(telemetry(), 'interact')
+      ;(element.querySelectorAll('input[type=radio]')[1] as HTMLInputElement).click()
+      render()
+      button('Submit').click()
+      await flush()
+      expect(screen()).toBe('recorded')
+      expect(interact).toHaveBeenCalledWith('learner', 'li-learner-submit', { target: 'Q2' })
+      expect(text('.li-part-note')).toContain('Response recorded')
+      expect(one('.li-answer-option--on').textContent).toContain('Green')
+      expect(element.querySelectorAll('input')).toHaveLength(0)
+    })
+
+    it('Time\'s up for Question n when answers close unanswered', () => {
+      setUp()
+      startAndJoin()
+      fake.drive('PUSH_QUESTION', SINGLE)
+      fake.drive('STOP_ANSWERS')
+      expect(screen()).toBe('times-up')
+      expect(text('.li-part-note span')).toBe('Time\'s up for Question 2 The next question will open shortly')
+    })
+
+    it('Results shown: my answer and the results without names', async () => {
+      setUp()
+      startAndJoin()
+      fake.drive('PUSH_QUESTION', SINGLE)
+      await session.submit({ choice: ['1'] })
+      fake.drive('SHOW_RESULTS')
+      expect(screen()).toBe('results')
+      expect(one('sb-uic-li-results')).toBeTruthy()
+      expect(one('.li-answer-option--on').textContent).toContain('Green')
+    })
+
+    it('Revealed: the correct option, and a wrong pick marked', async () => {
+      setUp()
+      startAndJoin()
+      fake.drive('PUSH_QUESTION', SINGLE)
+      await session.submit({ choice: ['0'] })
+      fake.drive('SHOW_RESULTS')
+      fake.drive('REVEAL_ANSWER')
+      expect(screen()).toBe('revealed')
+      const rows = Array.from(element.querySelectorAll('.li-answer-option')) as HTMLElement[]
+      expect(rows[0].classList).toContain('li-answer-option--wrong')
+      expect(rows[1].classList).toContain('li-answer-option--correct')
+    })
+
+    it('Coordinator away: the banner, and the form off', () => {
+      setUp()
+      startAndJoin()
+      fake.drive('PUSH_QUESTION', SINGLE)
+      fake.coordinatorAway()
+      expect(screen()).toBe('question')
+      expect(text('sb-uic-li-banner')).toContain('Connection to the coordinator was lost')
+      expect((element.querySelector('input[type=radio]') as HTMLInputElement).disabled).toBe(true)
+      fake.coordinatorBack()
+      render()
+      expect(one('sb-uic-li-banner')).toBeNull()
+      expect((element.querySelector('input[type=radio]') as HTMLInputElement).disabled).toBe(false)
+    })
+
+    it('Ended: the thank-you screen', () => {
+      setUp()
+      startAndJoin()
+      fake.drive('END_SESSION')
+      expect(screen()).toBe('ended')
+      expect(text('.li-part-title')).toBe('This live interaction has ended')
+    })
+
+    it('Reconnecting, then Connection lost with Rejoin', () => {
+      setUp()
+      startAndJoin()
+      fake.simulateUnreachable()
+      expect(screen()).toBe('lost')
+      const interact = jest.spyOn(telemetry(), 'interact')
+      button('Rejoin').click()
+      expect(screen()).toBe('waiting')
+      expect(interact).toHaveBeenCalledWith('learner', 'li-learner-rejoin')
+      jest.useFakeTimers()
+      ;(fake as any).options.latencyMs = 100
+      fake.simulateClose(1006)
+      expect(screen()).toBe('reconnecting')
+      expect(text('.li-part-title')).toBe('Trying to reconnect…')
+    })
+
+    it('Full: "This session is full"', () => {
+      setUp()
+      startAndJoin()
+      fake.simulateClose(4429)
+      expect(screen()).toBe('full')
+      expect(text('.li-part-title')).toBe('This session is full')
+    })
+
+    it('Not enrolled: "You\'re not enrolled in this batch."', () => {
+      setUp({
+        real: true,
+        host: { getStatus: () => of('LIVE'), getRtsCode: () => of('CODE'), join: () => throwError({ status: 403 }) },
+      })
+      button('Join live interaction').click()
+      expect(screen()).toBe('not-enrolled')
+      expect(text('.li-part-title')).toBe('You\'re not enrolled in this batch.')
+    })
+  })
+
+  describe('Leave (§3.5)', () => {
+    beforeEach(() => {
+      setUp()
+      startAndJoin()
+    })
+
+    const dialogButton = (label: string) => (Array.from(overlay.querySelectorAll('button')) as HTMLButtonElement[])
+      .find(item => (item.textContent || '').includes(label)) as HTMLButtonElement
+
+    it('asks first; Leave session sends LEAVE and the stage offers Join again', async () => {
+      const interact = jest.spyOn(telemetry(), 'interact')
+      button('Leave session').click()
+      render()
+      expect(overlay.textContent).toContain('Leave the live session?')
+      dialogButton('Leave session').click()
+      await flush()
+      expect(fake.sent.map(item => item.event)).toContain('LEAVE')
+      expect(interact).toHaveBeenCalledWith('leave-dialog', 'li-learner-leave')
+      expect(screen()).toBe('started')
+    })
+
+    it('Stay in session keeps the learner in', async () => {
+      const interact = jest.spyOn(telemetry(), 'interact')
+      button('Leave session').click()
+      render()
+      dialogButton('Stay in session').click()
+      await flush()
+      expect(session.joined()).toBe(true)
+      expect(interact).toHaveBeenCalledWith('leave-dialog', 'li-learner-stay')
+    })
+  })
+
+  describe('one Live Interaction at a time', () => {
+    it('joined to another: asks, then leaves it and opens this one', () => {
+      setUp({ fakeStatus: 'LIVE' })
+      status = 'LIVE'
+      session.switchTo(OTHER)
+      session.join()
+      render()
+      fixture.componentInstance.context = { ...CTX, groupId: 'g3' }
+      render()
+      expect(screen()).toBe('busy')
+      expect(session.context()).toEqual(OTHER)
+      // the other run stays in the PiP meanwhile
+      expect(session.onStage()).toBe(false)
+      button('Leave and open this one').click()
+      expect(screen()).toBe('started')
+      expect(session.context()).toEqual({ ...CTX, groupId: 'g3' })
+      expect(fake.sent.map(item => item.event)).toContain('LEAVE')
+      expect(session.onStage()).toBe(true)
+    })
+  })
+
+  describe('Minimize', () => {
+    it('sends the run to the PiP and leaves a strip with Restore; Restore brings it back', () => {
+      setUp()
+      startAndJoin()
+      fake.drive('PUSH_QUESTION', SINGLE)
+      const interact = jest.spyOn(telemetry(), 'interact')
+      button('Minimize').click()
+      expect(screen()).toBe('minimized')
+      expect(session.pipVisible()).toBe(true)
+      expect(text('.li-part-mini-text')).toBe('This live interaction is playing in the mini player.')
+      expect(interact).toHaveBeenCalledWith('learner', 'li-learner-minimize')
+      button('Restore').click()
+      expect(screen()).toBe('question')
+      expect(session.pipVisible()).toBe(false)
+      expect(interact).toHaveBeenCalledWith('learner', 'li-learner-restore')
+    })
+
+    it('is not offered when there is nothing to follow (not enrolled)', () => {
+      setUp({
+        real: true,
+        host: { getStatus: () => of('LIVE'), getRtsCode: () => of('CODE'), join: () => throwError({ status: 403 }) },
+      })
+      expect(button('Minimize')).toBeTruthy()
+      button('Join live interaction').click()
+      render()
+      expect(button('Minimize')).toBeUndefined()
+    })
+
+    it('is not offered once the run has ended', () => {
+      setUp()
+      startAndJoin()
+      expect(button('Minimize')).toBeTruthy()
+      fake.drive('END_SESSION')
+      expect(screen()).toBe('ended')
+      expect(button('Minimize')).toBeUndefined()
+    })
+
+    it('opening the stage again shows it in full', () => {
+      setUp()
+      session.minimize()
+      fixture.componentInstance.shown = false
+      render()
+      fixture.componentInstance.shown = true
+      render()
+      expect(session.minimized()).toBe(false)
+      expect(screen()).toBe('not-started')
+    })
+  })
+
+  it('opens again if the run was closed elsewhere (the PiP\'s ×) while the stage shows it', () => {
+    setUp({ fakeStatus: 'LIVE' })
+    status = 'LIVE'
+    session.leave(true)
+    expect(screen()).toBe('started')
+    expect(session.context()).toEqual(CTX)
+  })
+})

@@ -1,0 +1,39 @@
+<ol class="li-qlist">
+  <li *ngFor="let question of questions; trackBy: trackByIndex" class="li-qrow"
+    [class.li-qrow--cursor]="question.index === cursor" [class.li-qrow--open]="isExpanded(question.index)"
+    [attr.data-index]="question.index">
+    <div class="li-qrow-head" role="button" tabindex="0" [attr.aria-current]="question.index === cursor ? 'true' : null"
+      (click)="pick(question.index)" (keydown.enter)="pick(question.index)" (keydown.space)="$event.preventDefault(); pick(question.index)">
+      <button *ngIf="expandable" type="button" class="li-icon-btn li-qrow-toggle"
+        [attr.aria-expanded]="isExpanded(question.index)"
+        [attr.aria-label]="isExpanded(question.index) ? labels.hideOptions : labels.showOptions"
+        (click)="toggle(question.index, $event)" (keydown.enter)="$event.stopPropagation()"
+        (keydown.space)="$event.stopPropagation()">
+        <mat-icon aria-hidden="true">{{ isExpanded(question.index) ? 'expand_less' : 'expand_more' }}</mat-icon>
+      </button>
+      <span class="li-qbadge" [class.li-qbadge--filled]="question.index === cursor">Q{{ question.index + 1 }}</span>
+      <span class="li-qrow-main">
+        <span class="li-qrow-type">{{ typeLabel(question) }}</span>
+        <span class="li-qrow-text" [innerHTML]="question.text"></span>
+      </span>
+      <sb-uic-li-status-pill *ngIf="statusOf(question.index) as status" class="li-qrow-chip" [kind]="status"
+        [label]="chipLabel(status)">
+      </sb-uic-li-status-pill>
+    </div>
+    <div *ngIf="isExpanded(question.index)" class="li-qrow-body">
+      <ng-container *ngIf="question.type === 'SINGLE' || question.type === 'MULTI'; else freeText">
+        <label *ngFor="let option of question.options; let i = index; trackBy: trackByOption" class="li-choice li-qrow-option">
+          <input [type]="question.type === 'SINGLE' ? 'radio' : 'checkbox'" disabled
+            [attr.name]="'li-q-' + question.index">
+          <span class="li-qrow-option-body">
+            <span [innerHTML]="option.text"></span>
+            <img *ngIf="option.imageUrl" class="li-option-img" [src]="option.imageUrl" [alt]="imageAlt(option.text, i)" loading="lazy" />
+          </span>
+        </label>
+      </ng-container>
+      <ng-template #freeText>
+        <p class="li-qrow-hint">{{ question.type === 'WORD_CLOUD' ? labels.wordCloudHint : labels.textAnswerHint }}</p>
+      </ng-template>
+    </div>
+  </li>
+</ol>

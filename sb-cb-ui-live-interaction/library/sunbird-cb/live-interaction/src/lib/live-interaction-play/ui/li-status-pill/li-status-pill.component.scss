@@ -1,0 +1,48 @@
+@use 'sass:list';
+@use '../../styles/li-play-tokens' as *;
+
+:host {
+  display: inline-flex;
+}
+
+.li-pill {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: li('radius-pill');
+  font-family: li('font-body');
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  @include li-transition(color, background-color);
+}
+
+.li-pill-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+$li-pill-kinds: (
+  'live': ('live', 'live-bg'),
+  'responded': ('live', 'live-bg'),
+  'paused': ('paused', 'paused-bg'),
+  'ended': ('ended', 'ended-bg'),
+  'waiting': ('ended', 'ended-bg'),
+  'completed': ('completed', 'completed-bg'),
+  'showing': ('showing', 'showing-bg'),
+  'joined': ('joined', 'joined-bg'),
+  'left': ('left', 'left-bg'),
+);
+
+@each $kind, $pair in $li-pill-kinds {
+  .li-pill--#{$kind} {
+    color: li(list.nth($pair, 1));
+    background: li(list.nth($pair, 2));
+  }
+}

@@ -1,0 +1,82 @@
+@use '../../styles/li-controls' as *;
+@use '../../styles/li-play-tokens' as *;
+
+:host {
+  display: block;
+}
+
+.li-reports {
+  display: flex;
+  flex-direction: column;
+  gap: li('gap');
+  font-family: li('font-body');
+  color: li('text');
+  @include li-fade-in;
+}
+
+.li-reports-heading {
+  margin: 0;
+  font-family: li('font-heading');
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 20px;
+  letter-spacing: 0.08em;
+  color: li('text-muted');
+}
+
+.li-reports-list {
+  display: flex;
+  flex-direction: column;
+  gap: li('gap');
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.li-reports-state {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 320px;
+  margin: 0;
+  padding: 24px;
+  border: 1px dashed li('border');
+  border-radius: li('radius');
+  background: li('surface');
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+  color: li('text-muted');
+
+  .mat-icon {
+    color: li('report');
+  }
+}
+
+.li-reports-error {
+  color: li('error');
+
+  .mat-icon {
+    color: li('error');
+  }
+}
+
+button.li-reports-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: li('report');
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.li-reports-spinner {
+  color: li('report');
+  @include li-spinner(24px, 3px);
+}

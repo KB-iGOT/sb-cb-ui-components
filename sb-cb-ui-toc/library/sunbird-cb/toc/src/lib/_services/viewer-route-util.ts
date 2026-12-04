@@ -73,6 +73,7 @@ export function viewerRouteGenerator(
   courseName?: string,
   ML?: string,
   MLId?: string,
+  resource?: string,
 ): { url: string; queryParams: { [key: string]: any } } {
   let collId = collectionId
   let collType = collectionType
@@ -107,6 +108,10 @@ export function viewerRouteGenerator(
   }
   if( ML && MLId) {
     queryParams = { ...queryParams, ML, MLId }
+  }
+  // offline session player: the session resource to open (a LearnerSessionResource key)
+  if (resource) {
+    queryParams = { ...queryParams, resource }
   }
   return {
     queryParams,

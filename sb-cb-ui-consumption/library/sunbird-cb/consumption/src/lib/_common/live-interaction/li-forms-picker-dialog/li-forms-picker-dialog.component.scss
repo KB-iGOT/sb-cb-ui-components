@@ -1,0 +1,264 @@
+@use '../li-controls' as *;
+
+.li-picker {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+}
+
+.li-picker-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.li-picker-title {
+  margin: 0;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1f1f1f;
+
+  &::before {
+    display: none;
+  }
+}
+
+.li-picker-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.li-picker-body {
+  margin-top: 12px;
+  padding: 0 !important;
+  max-height: 58vh;
+}
+
+.li-picker-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+
+  th {
+    padding: 8px;
+    text-align: left;
+    font-size: 12px;
+    font-weight: 400;
+    color: rgba(0, 0, 0, 0.6);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  }
+
+  td {
+    padding: 2px 8px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  }
+
+  tr.expanded td {
+    border-bottom: 0;
+  }
+}
+
+.li-col-no {
+  width: 64px;
+}
+
+.li-col-expand {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.li-col-date {
+  width: 1%;
+  white-space: nowrap;
+}
+
+button.li-expand-btn {
+  padding-right: 8px;
+}
+
+.li-picker-details td {
+  padding: 0 8px 12px;
+  font-size: 13px;
+  color: $li-text;
+}
+
+.li-tag {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #eef2f9;
+  font-size: 11px;
+  color: $li-primary;
+}
+
+.li-details-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  color: $li-muted;
+}
+
+// "Total: N questions" with Edit Interaction and Use Interaction
+.li-details-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: #f1f1f1;
+}
+
+.li-total {
+  font-weight: 700;
+}
+
+.li-details-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+// a fixed-height panel that scrolls, so the table and pager stay in place when a row opens
+.li-details-questions {
+  height: 260px;
+  margin: 0;
+  padding: 0 8px 0 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.li-question {
+  padding: 12px 4px;
+
+  & + & {
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+  }
+}
+
+.li-question-head {
+  display: flex;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.li-question-text,
+.li-option-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  ::ng-deep p {
+    margin: 0;
+  }
+
+  ::ng-deep img {
+    max-width: 160px;
+    max-height: 90px;
+  }
+}
+
+.li-details-type {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: $li-muted;
+}
+
+.li-question-image {
+  display: block;
+  max-width: 200px;
+  max-height: 120px;
+  margin-top: 8px;
+  border-radius: 4px;
+}
+
+.li-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+
+  &.li-options-images {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+.li-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: $li-primary;
+  }
+
+  &.correct .li-option-text {
+    font-weight: 600;
+  }
+}
+
+.li-option-image {
+  width: 72px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.li-picker-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.6);
+}
+
+.li-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+.li-pager-page {
+  min-width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  font-size: 14px;
+  cursor: pointer;
+
+  &.current {
+    background: #1b4ca1;
+    color: #ffffff;
+  }
+}
+
+.li-pager-gap {
+  padding: 0 4px;
+}
+
+.li-picker-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}

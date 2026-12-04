@@ -1,0 +1,26 @@
+@use '../session-resources-shared' as *;
+
+.sr-field-meta {
+  display: flex;
+  align-items: flex-start;
+  min-height: 16px;
+
+  .li-error {
+    margin-top: 2px;
+  }
+
+  .li-counter {
+    margin-left: auto;
+  }
+}
+
+.sr-link-label {
+  margin-top: 8px;
+}
+
+.sr-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}

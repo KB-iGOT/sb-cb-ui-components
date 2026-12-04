@@ -1,0 +1,46 @@
+<section class="sr-section" aria-label="Resources">
+  <div class="sr-editor-box" *ngIf="showEditor">
+    <span class="li-label" id="sr-type-label">Resource Type <span class="li-required">*</span></span>
+    <button type="button" class="li-select li-select-full" [class.li-select-placeholder]="!selectedType"
+      [matMenuTriggerFor]="typeMenu" [disabled]="full || saving || !!editing" aria-labelledby="sr-type-label">
+      <span>{{ selectedType ? selectedType.label : 'Select' }}</span>
+      <mat-icon>arrow_drop_down</mat-icon>
+    </button>
+    <mat-menu #typeMenu="matMenu" class="li-menu sr-type-menu">
+      <button mat-menu-item type="button" *ngFor="let type of types; trackBy: trackByKey"
+        [class.li-menu-selected]="type.key === selectedTypeKey" (click)="onType(type.key)">{{ type.label }}</button>
+    </mat-menu>
+    <p class="li-help sr-below" *ngIf="full">Maximum {{ max }} resources can be added to a session</p>
+    <p class="li-help sr-below" *ngIf="editing">Editing "{{ editing.name }}"</p>
+
+    <div class="sr-type-editor" *ngIf="selectedType && !full">
+      <sb-uic-file-resource-editor *ngIf="selectedType.editor === 'file'" [sessionId]="sessionId"
+        [type]="selectedType" [resource]="editing" [dataSource]="source" [titlePattern]="titlePattern"
+        [titlePatternError]="titlePatternError" [titleMinLength]="titleMinLength" [titleMaxLength]="titleMaxLength"
+        [discardLabel]="discardLabel" [disabled]="saving" (saved)="onFileSaved($event)"
+        (cancelled)="onEditorCancelled()">
+      </sb-uic-file-resource-editor>
+
+      <sb-uic-link-resource-editor *ngIf="selectedType.editor === 'link'" [resource]="editing"
+        [titlePattern]="titlePattern" [titlePatternError]="titlePatternError" [titleMinLength]="titleMinLength"
+        [titleMaxLength]="titleMaxLength" [discardLabel]="discardLabel" [disabled]="saving"
+        (saved)="onLinkSaved($event)" (cancelled)="onEditorCancelled()">
+      </sb-uic-link-resource-editor>
+
+      <sb-uic-live-interaction-resource *ngIf="selectedType.editor === 'liveInteraction'" [programId]="programId"
+        [sessionId]="sessionId" [batchId]="batchId" [remainingSlots]="remainingSlots"
+        [attachedGroupIds]="attachedGroupIds" [discardLabel]="discardLabel" [titleMinLength]="titleMinLength"
+        [titleMaxLength]="titleMaxLength" [titlePattern]="liveInteractionTitlePattern"
+        [titlePatternError]="liveInteractionTitlePatternError" [disabled]="saving" [editGroupId]="editingGroupId"
+        (formSaved)="onFormSaved($event)" (formsPicked)="onFormsPicked($event)" (cancelled)="onEditorCancelled()">
+      </sb-uic-live-interaction-resource>
+    </div>
+
+    <mat-progress-bar *ngIf="saving" mode="indeterminate" class="sr-saving"></mat-progress-bar>
+    <p class="li-error" *ngIf="saveError" role="alert">{{ saveError }}</p>
+  </div>
+
+  <sb-uic-resource-list-table class="sr-table-block" [rows]="rows"
+    [activeIdentifier]="editing ? editing.identifier : null" (edit)="edit($event)" (remove)="remove($event)">
+  </sb-uic-resource-list-table>
+</section>

@@ -1,0 +1,62 @@
+@use '../session-resources-shared' as *;
+
+.sr-title-meta {
+  display: flex;
+  align-items: flex-start;
+  min-height: 16px;
+
+  .li-error {
+    margin-top: 2px;
+  }
+
+  .li-counter {
+    margin-left: auto;
+  }
+}
+
+.sr-file-area {
+  margin-top: 8px;
+}
+
+.sr-file-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 8px;
+  background: #eef0f5;
+}
+
+.sr-file-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  color: $li-primary;
+}
+
+.sr-file-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+  color: $li-primary;
+}
+
+.sr-file-size {
+  font-weight: 400;
+  color: $li-muted;
+}
+
+.sr-progress {
+  margin-top: 8px;
+}
+
+.sr-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}

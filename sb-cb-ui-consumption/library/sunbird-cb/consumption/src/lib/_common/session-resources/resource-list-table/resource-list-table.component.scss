@@ -1,0 +1,80 @@
+@use '../session-resources-shared' as *;
+
+.sr-table-wrap {
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 8px;
+  background: #ffffff;
+  overflow-x: auto;
+}
+
+.sr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+
+  th {
+    padding: 8px 12px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 400;
+    color: rgba(0, 0, 0, 0.6);
+    border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  }
+
+  td {
+    padding: 2px 12px;
+    height: 36px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    color: #1f1f1f;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  tr.active td {
+    background: #f1f5fc;
+  }
+}
+
+.sr-col-no {
+  width: 72px;
+}
+
+.sr-col-type {
+  width: 30%;
+}
+
+.sr-col-added-by {
+  width: 22%;
+}
+
+.sr-col-actions {
+  width: 104px;
+  text-align: right !important;
+  white-space: nowrap;
+
+}
+
+.sr-col-name a {
+  color: #1b4ca1;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+.sr-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px;
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.6);
+
+  .mat-icon {
+    color: #1b4ca1;
+  }
+}
