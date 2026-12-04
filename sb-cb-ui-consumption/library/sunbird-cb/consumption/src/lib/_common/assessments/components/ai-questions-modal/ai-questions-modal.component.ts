@@ -100,7 +100,7 @@ const MAX_DOCUMENT_SIZE = 25 * 1024 * 1024
 /** Where the split starts when the assessment type sets no number of questions to reach. */
 const UNCAPPED_DEFAULT_TOTAL = 10
 /** The most questions one AI request generates. */
-const MAX_QUESTIONS_PER_RUN = 200
+const MAX_QUESTIONS_PER_RUN = 125
 /** The key the AI service expects in question_type_counts for each question type. */
 const AI_QUESTION_TYPE_KEYS: Record<string, string> = {
   'MCQ-SCA': 'mcq',
@@ -137,6 +137,8 @@ export class AiQuestionsModalComponent {
   referenceSheet: IReferenceSheet | null = null
   dragTarget: UploadKind | null = null
   generating = false
+  /** The linked courses the questions are drafted from. All of them start selected. */
+  private courseSelection: Set<IAiQuestionsCourse>
 
   constructor(
     public dialogRef: MatDialogRef<AiQuestionsModalComponent>,
@@ -145,8 +147,26 @@ export class AiQuestionsModalComponent {
     private assessmentService: AssessmentService,
     private dialog: MatDialog
   ) {
+    this.courseSelection = new Set(data.courses || [])
     this.questionTypes = this.getQuestionTypes()
     this.splitAcrossTypes()
+  }
+
+  /** The selected courses, in the order they are linked. */
+  get selectedCourses(): IAiQuestionsCourse[] {
+    return (this.data.courses || []).filter(course => this.courseSelection.has(course))
+  }
+
+  isCourseSelected(course: IAiQuestionsCourse): boolean {
+    return this.courseSelection.has(course)
+  }
+
+  onCourseToggle(course: IAiQuestionsCourse, selected: boolean): void {
+    if (selected) {
+      this.courseSelection.add(course)
+    } else {
+      this.courseSelection.delete(course)
+    }
   }
 
   /** The questions still needed to reach the planned count, or null when nothing caps them. */
@@ -210,7 +230,7 @@ export class AiQuestionsModalComponent {
   get typesHint(): string {
     return this.isCappedPerRun
       ? `Choose how many of each type to generate, up to ${this.maxQuestions} in total, the most AI can generate `
-        + 'at a time.'
+      + 'at a time.'
       : `Choose how many of each type to generate, up to ${this.maxQuestions} in total, the number still needed.`
   }
 
@@ -224,6 +244,9 @@ export class AiQuestionsModalComponent {
     if (!this.data.courses?.length) {
       return 'Link at least one course in Basic Details.'
     }
+    if (!this.selectedCourses.length) {
+      return 'Select at least one course to generate questions from.'
+    }
     if (needed === 0) {
       return `The bank already has ${this.data.existingCount} questions, which meets the ${this.data.plannedCount} set `
         + 'in Add Questions. Increase that number to generate more.'
@@ -235,7 +258,7 @@ export class AiQuestionsModalComponent {
       return this.isCappedPerRun
         ? `Question types add up to ${this.typesTotal}. AI can generate at most ${MAX_QUESTIONS_PER_RUN} at a time.`
         : `Question types add up to ${this.typesTotal}. Only ${needed} more are needed to reach `
-          + `${this.data.plannedCount}.`
+        + `${this.data.plannedCount}.`
     }
     if (this.bloomOn && this.bloomTotal !== 100) {
       return `Bloom's distribution adds up to ${this.bloomTotal}%. Make it 100%.`
@@ -375,9 +398,9 @@ export class AiQuestionsModalComponent {
 
   /** Reads the sheet only to confirm it has questions and to summarise them; the file itself goes to the AI. */
   private async loadReferenceSheet(file: File): Promise<void> {
-    const extension = file.name.split('.').pop()?.toLowerCase() || ''
+    const extension = file.name.split('.').pop()?.toLowerCase() || '';
     if (!['xlsx', 'xls', 'csv'].includes(extension)) {
-      this.snackBar.open('Invalid file format. Please upload an .xlsx, .xls, or .csv file.')
+      this.snackBar.open('Invalid file format. Please upload an .xlsx, .xls, or .csv file.');
       return
     }
     try {
@@ -443,7 +466,7 @@ export class AiQuestionsModalComponent {
 
   private buildRequest(): IAiQuestionsRequest {
     return {
-      courses: this.data.courses,
+      courses: this.selectedCourses,
       language: this.language,
       notes: this.notes.trim(),
       questionTypes: this.questionTypes

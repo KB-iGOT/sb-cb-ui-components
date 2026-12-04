@@ -1,3 +1,5 @@
+@use '../../../_variables' as *;
+
 ::ng-deep .content-tabs {
   .mat-tab-body-content {
     overflow: hidden !important;
@@ -575,8 +577,18 @@
   }
 }
 
-::ng-deep .about-block .toc-about {
-  padding: 0 !important;
+@media screen and (min-width: $toc-desktop-min) {
+  ::ng-deep .about-block .toc-about {
+    padding: 0 !important;
+  }
+}
+
+@media screen and (max-width: $toc-mobile-max) {
+  .breadcrumbs,
+  .courses-incomplete-block,
+  .instructions-ca {
+    padding: 0 16px;
+  }
 }
 
 :host ::ng-deep .breadcrumb-list {

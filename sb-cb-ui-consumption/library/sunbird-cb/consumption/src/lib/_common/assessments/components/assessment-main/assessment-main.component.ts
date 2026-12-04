@@ -243,14 +243,18 @@ export class AssessmentMainComponent implements OnInit {
       return
     }
 
+    // A delete names one question, or several when they are deleted together
+    const deletedIdentifiers: string[] = event.questionIdentifiers
+      || (event.questionIdentifier ? [event.questionIdentifier] : [])
+
     // Check if this is a delete operation
-    if (event.isDelete && event.questionIdentifier) {
+    if (event.isDelete && deletedIdentifiers.length) {
       // Handle question deletion
       const sectionIdentifier = event.sectionIdentifier
-      const questionIdentifier = event.questionIdentifier
 
-      // Build hierarchy request to remove question from section
-      const deleteQuestionReq = this.assessmentService.deleteQuestionHierarchyRequest(questionIdentifier, sectionIdentifier)
+      // Build hierarchy request to remove the questions from the section, in one update
+      const deleteQuestionReq = this.assessmentService.deleteQuestionHierarchyRequest(deletedIdentifiers, sectionIdentifier)
+      const isBulk = deletedIdentifiers.length > 1
 
       this.callLoader(true)
       this.assessmentService.updateAssessment(deleteQuestionReq).pipe(
@@ -263,7 +267,9 @@ export class AssessmentMainComponent implements OnInit {
         })
       ).subscribe({
         next: (resp: any) => {
-          this.snackBar.open('Question deleted successfully')
+          this.snackBar.open(event.deletedMessage || (isBulk
+            ? `${deletedIdentifiers.length} questions deleted successfully`
+            : 'Question deleted successfully'))
           this.callLoader(false)
           // Reload sessions component data to get updated question list
           if (this.sessionsComponent) {
@@ -272,7 +278,9 @@ export class AssessmentMainComponent implements OnInit {
         },
         error: (error: any) => {
           console.error('Error deleting question', error)
-          this.snackBar.open('Error deleting question. Please try again.')
+          this.snackBar.open(isBulk
+            ? 'Error deleting questions. Please try again.'
+            : 'Error deleting question. Please try again.')
           this.callLoader(false)
         }
       })
