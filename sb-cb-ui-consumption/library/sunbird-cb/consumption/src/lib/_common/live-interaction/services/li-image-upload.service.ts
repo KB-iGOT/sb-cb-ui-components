@@ -5,6 +5,21 @@ import { UploadHelperService } from '../../assessments/ckeditor/plugins/upload-h
 /** Images an option can carry; the upload helper sets the content type for these two */
 export const LI_IMAGE_TYPES = ['image/png', 'image/jpeg']
 
+const STORAGE_HOST = 'https://storage.googleapis.com/'
+
+/**
+ * A storage URL (https://storage.googleapis.com/<bucket>/content/…) as the portal serves it:
+ * <azureHost>/<azureBucket>/content/…, the rule the portals' own uploads follow (generateUrl). Any other URL,
+ * or one with no azureHost to point at, is returned as it is.
+ */
+export function toPortalContentUrl(url: string, environment: { azureHost?: string, azureBucket?: string } | null): string {
+  if (!url || !url.startsWith(STORAGE_HOST) || !environment || !environment.azureHost) {
+    return url
+  }
+  const newChunk = environment.azureHost.split('/')
+  return url.split('/').map((part, i) => i === 2 ? newChunk[i] : i === 3 ? environment.azureBucket || part : part).join('/')
+}
+
 /**
  * Uploads an option's image as an Asset, as assessment question images are uploaded, and gives back its URL.
  * Needs the host's 'environment' (cbpPortal), which the portals already provide for assessments.
@@ -51,6 +66,7 @@ export class LiImageUploadService {
     if (!url) {
       throw new Error('Image upload failed')
     }
-    return url
+    // the helper maps the URL for deployed hosts only; one it leaves on storage is not shown, so point it at the portal
+    return toPortalContentUrl(url, this.environment)
   }
 }

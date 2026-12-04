@@ -32,14 +32,10 @@
   gap: 12px;
 }
 
-.li-picker-filter {
-  min-width: 150px;
-}
-
 .li-picker-body {
   margin-top: 12px;
   padding: 0 !important;
-  max-height: 60vh;
+  max-height: 58vh;
 }
 
 .li-picker-table {
@@ -61,13 +57,9 @@
     border-bottom: 1px solid rgba(0, 0, 0, 0.08);
   }
 
-  tr.selected td {
-    background: #f1f5fc;
+  tr.expanded td {
+    border-bottom: 0;
   }
-}
-
-.li-col-check {
-  width: 48px;
 }
 
 .li-col-no {
@@ -75,29 +67,157 @@
 }
 
 .li-col-expand {
-  width: 48px;
+  width: 1%;
+  white-space: nowrap;
   text-align: right;
 }
 
-.li-picker-details td {
-  padding: 10px 16px;
-  background: #f7f7f7;
-  font-size: 13px;
-  color: rgba(0, 0, 0, 0.7);
+.li-col-date {
+  width: 1%;
+  white-space: nowrap;
+}
 
-  span + span::before {
-    content: '·';
-    margin: 0 8px;
-  }
+button.li-expand-btn {
+  padding-right: 8px;
+}
+
+.li-picker-details td {
+  padding: 0 8px 12px;
+  font-size: 13px;
+  color: $li-text;
+}
+
+.li-tag {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: #eef2f9;
+  font-size: 11px;
+  color: $li-primary;
+}
+
+.li-details-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  color: $li-muted;
+}
+
+// "Total: N questions" with Edit Interaction and Use Interaction
+.li-details-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: #f1f1f1;
 }
 
 .li-total {
   font-weight: 700;
-  color: #1f1f1f;
 }
 
-.li-locked {
-  color: #8a5300;
+.li-details-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+// a fixed-height panel that scrolls, so the table and pager stay in place when a row opens
+.li-details-questions {
+  height: 260px;
+  margin: 0;
+  padding: 0 8px 0 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.li-question {
+  padding: 12px 4px;
+
+  & + & {
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+  }
+}
+
+.li-question-head {
+  display: flex;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.li-question-text,
+.li-option-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  ::ng-deep p {
+    margin: 0;
+  }
+
+  ::ng-deep img {
+    max-width: 160px;
+    max-height: 90px;
+  }
+}
+
+.li-details-type {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: $li-muted;
+}
+
+.li-question-image {
+  display: block;
+  max-width: 200px;
+  max-height: 120px;
+  margin-top: 8px;
+  border-radius: 4px;
+}
+
+.li-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+
+  &.li-options-images {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+}
+
+.li-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  input {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: $li-primary;
+  }
+
+  &.correct .li-option-text {
+    font-weight: 600;
+  }
+}
+
+.li-option-image {
+  width: 72px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 4px;
 }
 
 .li-picker-state {
@@ -139,19 +259,6 @@
 
 .li-picker-footer {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-end;
   margin-top: 16px;
-}
-
-.li-picker-actions {
-  display: flex;
-  gap: 12px;
-}
-
-.li-hint {
-  font-size: 12px;
-  color: rgba(0, 0, 0, 0.6);
 }

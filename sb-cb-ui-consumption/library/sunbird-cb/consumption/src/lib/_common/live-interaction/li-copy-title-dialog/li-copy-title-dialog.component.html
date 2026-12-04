@@ -1,0 +1,23 @@
+<form class="li-copy" (submit)="$event.preventDefault(); create()">
+  <h2 class="li-copy-title" mat-dialog-title>Title Change</h2>
+
+  <div class="li-copy-body">
+    <label class="li-label" for="li-copy-title-input">Resource Title <span class="li-required">*</span></label>
+    <input class="li-input" id="li-copy-title-input" type="text" placeholder="Type Here" cdkFocusInitial
+      [attr.maxlength]="titleMaxLength" [value]="title" [disabled]="saving" [class.invalid]="touched && !titleValid"
+      (input)="title = $any($event.target).value" (blur)="touched = true">
+    <div class="li-copy-meta">
+      <span class="li-error" *ngIf="touched && !titleValid">{{ titleError }}</span>
+      <span class="li-counter">{{ title.length }} / {{ titleMaxLength }}</span>
+    </div>
+    <div class="li-error" *ngIf="error" role="alert">{{ error }}</div>
+  </div>
+
+  <div class="li-copy-actions">
+    <button type="button" class="li-btn" [disabled]="saving" (click)="cancel()">Cancel</button>
+    <button type="submit" class="li-btn li-btn-primary" [disabled]="saving || !titleValid">
+      <mat-spinner *ngIf="saving" diameter="12"></mat-spinner>
+      Create
+    </button>
+  </div>
+</form>

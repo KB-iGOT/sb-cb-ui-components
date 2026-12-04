@@ -21,7 +21,7 @@ export interface LiQuestion {
   type: LiQuestionType
   /** SINGLE and MULTI only; read and create return null for the others */
   mode?: LiQuestionMode | null
-  /** plain text; an image goes in questionImageUrl */
+  /** rich text (HTML) as the editor makes it, images included */
   text: string
   /** the question's image; read and create return null when there is none */
   questionImageUrl?: string | null
@@ -47,6 +47,8 @@ export interface LiQuestionGroup {
 
 /** The body of update. The questions replace the whole list on the group. */
 export interface LiQuestionGroupUpdate {
+  /** the Offline Session the form belongs to */
+  sessionId?: string
   title: string
   description?: string
   /** the updatedOn from the last create, update or read of this group */
@@ -85,19 +87,31 @@ export interface LiReadResult {
   questions: LiQuestion[]
 }
 
+/**
+ * The body of copy (POST /rts/v1/question-group/copy): the source form and the session to copy it into. Without a
+ * title the server names it "<source title> (Copy)".
+ */
+export interface LiCopyRequest {
+  programId: string
+  sessionId: string
+  groupId: string
+  target: { programId: string, sessionId: string, batchId?: string | null }
+  title?: string
+}
+
+/** The result of copy: as create, with the source form's id */
+export interface LiCopyResult extends LiCreateResult {
+  sourceGroupId: string
+}
+
 export interface LiUpdateResult {
   groupId: string
   questionCount: number
   updatedOn: string
 }
 
-/** MY_ORG = My Organisation. The value for Created By Me is still to be shared by the backend. */
-export type LiSearchFilter = 'MY_ORG' | string
-
+/** A page of search; sent with empty filters (no organisation or created-by filter) */
 export interface LiSearchRequest {
-  filter: LiSearchFilter
-  /** title search text */
-  query?: string
   /** 0-based */
   page?: number
   limit?: number

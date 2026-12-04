@@ -19,7 +19,9 @@ export interface LiQuestionDraft {
   mode: LiQuestionMode
   /** rich text (HTML) */
   text: string
-  /** each text is rich text (HTML) */
+  /** kept from the API as it is: the editor puts images in the rich text instead */
+  questionImageUrl: string | null
+  /** each text is rich text (HTML); an option's imageUrl from the API is kept as it is */
   options: LiOption[]
   correctOptionIds: string[]
   /** null while the field is empty */
@@ -77,6 +79,7 @@ export function newQuestionDraft(): LiQuestionDraft {
     type: 'SINGLE',
     mode: 'GRADED',
     text: '',
+    questionImageUrl: null,
     options,
     correctOptionIds: [],
     maxChars: LI_DEFAULT_MAX_CHARS,
@@ -89,15 +92,12 @@ export function toQuestionDraft(question: LiQuestion): LiQuestionDraft {
   const draft = newQuestionDraft()
   draft.type = question.type
   draft.mode = question.mode || 'GRADED'
-  // the API keeps images apart from the text; the builder keeps them inside it
-  draft.text = question.questionImageUrl
-    ? joinTextWithImage(question.text || '', question.questionImageUrl)
-    : question.text || ''
+  draft.text = question.text || ''
+  draft.questionImageUrl = question.questionImageUrl || null
   if (question.options && question.options.length) {
-    draft.options = question.options.map(option => ({
-      id: option.id,
-      text: option.imageUrl ? joinTextWithImage(option.text || '', option.imageUrl) : option.text || '',
-    }))
+    draft.options = question.options.map(option => option.imageUrl
+      ? { id: option.id, text: option.text || '', imageUrl: option.imageUrl }
+      : { id: option.id, text: option.text || '' })
   }
   draft.correctOptionIds = [...(question.correctOptionIds || [])]
   draft.maxChars = question.maxChars || LI_DEFAULT_MAX_CHARS
@@ -110,7 +110,10 @@ export function fromQuestionDraft(draft: LiQuestionDraft): LiQuestion {
     type: draft.type,
     mode: draft.mode,
     text: draft.text,
-    options: draft.options.map(option => ({ id: option.id, text: option.text })),
+    questionImageUrl: draft.questionImageUrl,
+    options: draft.options.map(option => option.imageUrl
+      ? { id: option.id, text: option.text, imageUrl: option.imageUrl }
+      : { id: option.id, text: option.text }),
     correctOptionIds: [...draft.correctOptionIds],
     maxChars: draft.maxChars === null ? undefined : draft.maxChars,
   }

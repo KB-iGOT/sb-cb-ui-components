@@ -165,6 +165,7 @@ describe('LiFormBuilderComponent', () => {
     component.submit()
 
     expect(service.updateGroup).toHaveBeenCalledWith('do_program', 'g7', {
+      sessionId: 'do_session',
       title: 'Warm up',
       description: 'kept as is',
       updatedOn: '2026-11-20T10:00:00Z',
@@ -214,12 +215,12 @@ describe('LiFormBuilderComponent', () => {
     fixture.detectChanges()
 
     expect(component.isEdit).toBe(false)
-    expect(component.title).toBe('Warm up (copy)')
+    expect(component.title).toBe('Warm up (Copy)')
     expect(component.questions.length).toBe(2)
     expect(button('Add')).toBeDefined()
 
     component.submit()
-    expect(service.createGroup).toHaveBeenCalledWith(expect.objectContaining({ title: 'Warm up (copy)', description: 'kept as is' }))
+    expect(service.createGroup).toHaveBeenCalledWith(expect.objectContaining({ title: 'Warm up (Copy)', description: 'kept as is' }))
   })
 
   it('shows a form that read says is locked as locked before any Update', () => {
@@ -310,16 +311,16 @@ describe('LiFormBuilderComponent', () => {
   })
 
   describe('withCopySuffix', () => {
-    it('adds " (copy)" within the 70 character limit', () => {
-      expect(withCopySuffix('Quiz ')).toBe('Quiz (copy)')
+    it('adds " (Copy)" within the 70 character limit', () => {
+      expect(withCopySuffix('Quiz ')).toBe('Quiz (Copy)')
       const long = 'x'.repeat(70)
       const copy = withCopySuffix(long)
       expect(copy.length).toBe(70)
-      expect(copy.endsWith(' (copy)')).toBe(true)
+      expect(copy.endsWith(' (Copy)')).toBe(true)
     })
 
     it('does not stack copies', () => {
-      expect(withCopySuffix('Quiz (copy)')).toBe('Quiz (copy)')
+      expect(withCopySuffix('Quiz (Copy)')).toBe('Quiz (Copy)')
     })
   })
 })

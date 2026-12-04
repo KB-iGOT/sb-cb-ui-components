@@ -283,9 +283,27 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
         if (this.editing && this.editing.identifier === resource.identifier) {
           this.editing = null
         }
-        this.persist(this.list.filter(item => item.identifier !== resource.identifier), 'removeResource')
+        this.deleteResource(resource)
       }
     })
+  }
+
+  /** What goes with the resource first (the host's removeResource, e.g. its Live Interaction form), then the list */
+  private async deleteResource(resource: SessionResource): Promise<void> {
+    const source = this.source
+    if (source && source.removeResource) {
+      this.saving = true
+      this.saveError = ''
+      try {
+        await source.removeResource(this.sessionId, resource)
+      } catch (error) {
+        this.saving = false
+        this.saveError = `Couldn't delete "${resource.name}". Please try again.`
+        this.error.emit({ step: 'removeResource', error })
+        return
+      }
+    }
+    await this.persist(this.list.filter(item => item.identifier !== resource.identifier), 'removeResource')
   }
 
   canEdit(resource: SessionResource): boolean {

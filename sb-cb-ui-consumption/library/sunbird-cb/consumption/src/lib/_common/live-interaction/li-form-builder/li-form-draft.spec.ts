@@ -68,7 +68,7 @@ describe('li-form-draft', () => {
     expect(choice.maxChars).toBe(180)
   })
 
-  it('keeps a saved question\'s images inside its texts, as the editors show them, and sends them back apart', () => {
+  it('keeps a saved question\'s rich text as it is, and its image fields, and sends them back unchanged', () => {
     const draft = toQuestionDraft({
       type: 'SINGLE', mode: 'GRADED', text: 'Which initiative?', questionImageUrl: 'https://host/q.jpg', maxChars: null,
       options: [
@@ -77,9 +77,10 @@ describe('li-form-draft', () => {
       ],
       correctOptionIds: ['o1'],
     })
-    expect(draft.text).toBe('Which initiative?<img src="https://host/q.jpg" alt="">')
+    expect(draft.text).toBe('Which initiative?')
+    expect(draft.questionImageUrl).toBe('https://host/q.jpg')
     expect(draft.options).toEqual([
-      { id: 'o1', text: 'Mission Karmayogi<img src="https://host/a.jpg" alt="">' },
+      { id: 'o1', text: 'Mission Karmayogi', imageUrl: 'https://host/a.jpg' },
       { id: 'o2', text: 'Digital India' },
     ])
     expect(toApiQuestion(fromQuestionDraft(draft))).toEqual({

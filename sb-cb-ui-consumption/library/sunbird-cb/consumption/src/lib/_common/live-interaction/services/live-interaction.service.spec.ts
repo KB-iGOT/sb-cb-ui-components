@@ -139,9 +139,10 @@ describe('LiveInteractionService', () => {
   describe('updateGroup', () => {
     beforeEach(() => setUp())
 
-    it('should put the title, description, updatedOn and the whole question list', () => {
+    it('should put the session, title, description, updatedOn and the whole question list', () => {
       let result: any
       service.updateGroup('do_P1', 'do_A', {
+        sessionId: 'do_S1',
         title: 'Design Understanding v2',
         description: 'Session check-in',
         updatedOn: '2026-11-26T10:00:00Z',
@@ -152,6 +153,7 @@ describe('LiveInteractionService', () => {
       expect(req.request.method).toBe('PUT')
       expect(req.request.body).toEqual({
         request: {
+          sessionId: 'do_S1',
           title: 'Design Understanding v2',
           description: 'Session check-in',
           updatedOn: '2026-11-26T10:00:00Z',
@@ -190,6 +192,68 @@ describe('LiveInteractionService', () => {
       expect(error.code).toBe('RTS_GROUP_LOCKED')
       expect(error.status).toBe(409)
       expect(error.isGroupLocked).toBe(true)
+    })
+  })
+
+  describe('deleteGroup', () => {
+    beforeEach(() => setUp())
+
+    it('should delete the form for the session', () => {
+      let done = false
+      service.deleteGroup('do_P1', 'do_A', 'do_S1').subscribe(() => done = true)
+
+      const req = httpMock.expectOne('apis/proxies/v8/rts/v1/program/do_P1/question-group/do_A?sessionId=do_S1')
+      expect(req.request.method).toBe('DELETE')
+      req.flush(envelope('api.rts.group.delete', {}))
+      expect(done).toBe(true)
+    })
+
+    it('should leave out the session when not given', () => {
+      service.deleteGroup('do_P1', 'do_A').subscribe()
+      httpMock.expectOne('apis/proxies/v8/rts/v1/program/do_P1/question-group/do_A').flush(envelope('api.rts.group.delete', {}))
+    })
+
+    it('should tell a form that is already gone from other failures', () => {
+      const errors: LiveInteractionApiError[] = []
+      service.deleteGroup('do_P1', 'gone').subscribe({ error: e => errors.push(e) })
+      httpMock.expectOne('apis/proxies/v8/rts/v1/program/do_P1/question-group/gone')
+        .flush({ params: { err: 'RTS_GROUP_NOT_FOUND' } }, { status: 404, statusText: 'Not Found' })
+      service.deleteGroup('do_P1', 'deleted').subscribe({ error: e => errors.push(e) })
+      httpMock.expectOne('apis/proxies/v8/rts/v1/program/do_P1/question-group/deleted')
+        .flush({ params: { err: 'RTS_GROUP_DELETED' } }, { status: 409, statusText: 'Conflict' })
+      service.deleteGroup('do_P1', 'locked').subscribe({ error: e => errors.push(e) })
+      httpMock.expectOne('apis/proxies/v8/rts/v1/program/do_P1/question-group/locked')
+        .flush(lockedBody, { status: 409, statusText: 'Conflict' })
+
+      expect(errors.map(e => e.isGroupGone)).toEqual([true, true, false])
+    })
+  })
+
+  describe('copyGroup', () => {
+    beforeEach(() => setUp())
+    const source = { programId: 'do_P1', sessionId: 'do_S1', groupId: 'do_A' }
+
+    it('should post the source, the target session and the title, and return the new form', () => {
+      let result: any
+      service.copyGroup({ ...source, target: { programId: 'do_P2', sessionId: 'do_S2' }, title: 'Quiz (Copy)' })
+        .subscribe(r => result = r)
+
+      const req = httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/copy')
+      expect(req.request.method).toBe('POST')
+      expect(req.request.body).toEqual({ request: {
+        programId: 'do_P1', sessionId: 'do_S1', groupId: 'do_A',
+        target: { programId: 'do_P2', sessionId: 'do_S2', batchId: null }, title: 'Quiz (Copy)',
+      } })
+      req.flush(envelope('api.rts.group.copy', { groupId: 'do_B', sourceGroupId: 'do_A', programId: 'do_P2', questionCount: 2 }))
+      expect(result).toEqual(expect.objectContaining({ groupId: 'do_B', sourceGroupId: 'do_A' }))
+    })
+
+    it('should leave out the title when none is given, so the server names it', () => {
+      service.copyGroup({ ...source, target: { programId: 'do_P1', sessionId: 'do_S9', batchId: 'b1' } }).subscribe()
+      const req = httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/copy')
+      expect(req.request.body.request.title).toBeUndefined()
+      expect(req.request.body.request.target.batchId).toBe('b1')
+      req.flush(envelope('api.rts.group.copy', { groupId: 'do_B' }))
     })
   })
 
@@ -248,29 +312,29 @@ describe('LiveInteractionService', () => {
       locked: true,
     }
 
-    it('should post the filter, query and page and return the page', () => {
+    it('should post empty filters and the page, and return the page', () => {
       let result: any
-      service.searchGroups({ filter: 'MY_ORG', query: 'design', page: 2, limit: 10 }).subscribe(r => result = r)
+      service.searchGroups({ page: 2, limit: 10 }).subscribe(r => result = r)
 
       const req = httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/search')
       expect(req.request.method).toBe('POST')
-      expect(req.request.body).toEqual({ request: { filter: 'MY_ORG', query: 'design', page: 2, limit: 10 } })
+      expect(req.request.body).toEqual({ request: { filters: {}, page: 2, limit: 10 } })
       req.flush(envelope('api.rts.questiongroup.search', { totalCount: 231, items: [item] }))
 
       expect(result).toEqual({ totalCount: 231, items: [item] })
     })
 
-    it('should ask for the first page of 10 with no query by default', () => {
-      service.searchGroups({ filter: 'MY_ORG' }).subscribe()
+    it('should ask for the first page of 10, with empty filters, by default', () => {
+      service.searchGroups().subscribe()
 
       const req = httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/search')
-      expect(req.request.body).toEqual({ request: { filter: 'MY_ORG', query: '', page: 0, limit: 10 } })
+      expect(req.request.body).toEqual({ request: { filters: {}, page: 0, limit: 10 } })
       req.flush(envelope('api.rts.questiongroup.search', { totalCount: 0, items: [] }))
     })
 
     it('should return an empty page when the result has no items', () => {
       let result: any
-      service.searchGroups({ filter: 'MY_ORG' }).subscribe(r => result = r)
+      service.searchGroups().subscribe(r => result = r)
 
       httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/search').flush(envelope('api.rts.questiongroup.search', {}))
 
@@ -283,7 +347,7 @@ describe('LiveInteractionService', () => {
 
     it('should fail when a 200 carries a failed status', () => {
       let error: any
-      service.searchGroups({ filter: 'MY_ORG' }).subscribe({ error: e => error = e })
+      service.searchGroups().subscribe({ error: e => error = e })
 
       httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/search').flush({
         ...envelope('api.rts.questiongroup.search', {}),
@@ -323,7 +387,7 @@ describe('LiveInteractionService', () => {
     it('should use the api base the host provides', () => {
       setUp([{ provide: LIVE_INTERACTION_CONFIG, useValue: { apiBase: '/rts-proxy/v1/' } }])
 
-      service.searchGroups({ filter: 'MY_ORG' }).subscribe()
+      service.searchGroups().subscribe()
 
       httpMock.expectOne('/rts-proxy/v1/question-group/search')
         .flush(envelope('api.rts.questiongroup.search', { totalCount: 0, items: [] }))
@@ -364,26 +428,30 @@ describe('LiveInteractionService', () => {
       expect(toApiQuestion(question).options).toEqual([{ id: 'o1', text: 'A' }, { id: 'o2', text: 'B' }])
     })
 
-    it('should send an option image in imageUrl and its text as plain text', () => {
-      const question: any = { ...poll, options: [
-        { id: 'o1', text: 'Mission &amp; Karmayogi<img src="https://host/a.jpg?x=1&amp;y=2" alt="">' },
-        { id: 'o2', text: '<img src="https://host/b.jpg" alt="">' },
-        { id: 'o3', text: 'Skill India' },
+    it('should send the rich text of the question and its options as it is, images included', () => {
+      const html = '<p>Which <b>initiative</b>?</p><img src="https://host/q.jpg" alt="">'
+      const question: any = { ...poll, text: html, options: [
+        { id: 'o1', text: '<p><i>Mission</i> Karmayogi</p>' },
+        { id: 'o2', text: 'Skill India<img src="https://host/b.jpg" alt="">' },
       ] }
-      expect(toApiQuestion(question).options).toEqual([
-        { id: 'o1', text: 'Mission & Karmayogi', imageUrl: 'https://host/a.jpg?x=1&y=2' },
-        { id: 'o2', text: '', imageUrl: 'https://host/b.jpg' },
-        { id: 'o3', text: 'Skill India' },
+      const sent = toApiQuestion(question)
+      expect(sent.text).toBe(html)
+      expect(sent.options).toEqual([
+        { id: 'o1', text: '<p><i>Mission</i> Karmayogi</p>' },
+        { id: 'o2', text: 'Skill India<img src="https://host/b.jpg" alt="">' },
       ])
+      expect('questionImageUrl' in sent).toBe(false)
     })
 
-    it('should send the question image in questionImageUrl, only when there is one', () => {
-      const withImage = toApiQuestion({ ...poll, text: 'Which initiative?<img src="https://host/q.jpg" alt="">' })
-      expect(withImage.text).toBe('Which initiative?')
-      expect(withImage.questionImageUrl).toBe('https://host/q.jpg')
+    it('should pass on questionImageUrl and an option imageUrl the form already has', () => {
       expect(toApiQuestion({ type: 'TEXT', text: 'Why?', questionImageUrl: 'https://host/q2.jpg' }))
         .toEqual({ type: 'TEXT', text: 'Why?', maxChars: 180, questionImageUrl: 'https://host/q2.jpg' })
-      expect('questionImageUrl' in toApiQuestion({ ...poll, text: 'Plain' })).toBe(false)
+      const question: any = {
+        ...poll,
+        options: [{ id: 'o1', text: 'A', imageUrl: 'https://host/a.jpg' }, { id: 'o2', text: 'B', imageUrl: null }],
+      }
+      expect(toApiQuestion(question).options)
+        .toEqual([{ id: 'o1', text: 'A', imageUrl: 'https://host/a.jpg' }, { id: 'o2', text: 'B' }])
     })
   })
 })

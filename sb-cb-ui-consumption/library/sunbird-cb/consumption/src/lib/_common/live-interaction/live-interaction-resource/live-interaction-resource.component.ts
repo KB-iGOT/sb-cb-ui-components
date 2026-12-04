@@ -7,12 +7,16 @@ import {
   LiPickerDialogResult,
 } from '../li-forms-picker-dialog/li-forms-picker-dialog.component'
 import { LI_TITLE_MAX_LENGTH, LI_TITLE_MIN_LENGTH } from '../constants/live-interaction.constants'
-import { LiFormSaved, LiFormValue, LiveInteractionFormSummary } from '../models/live-interaction.model'
+import { withCopySuffix } from '../li-form-builder/li-form-builder.component'
+import { LiFormSaved, LiFormValue, LiReadResult, LiveInteractionFormSummary } from '../models/live-interaction.model'
 import { LiveInteractionService } from '../services/live-interaction.service'
 
 /**
  * The Live Interaction resource editor (spec §3.4): Create New Interaction opens the form builder here;
- * Use Existing opens the Audience Connect Forms picker. Either way the host gets the form(s) to attach.
+ * Use Existing opens the Live Interaction picker: its Edit Interaction opens the builder on a copy of a form (Create
+ * makes it a new form), and its Use Interaction names a copy (Title Change) and copies the form into the session (copy
+ * API). Either way the host gets
+ * the new form to attach (formSaved).
  * With editGroupId set it reads that form and opens the builder on it; Update saves it, Cancel drops the edit.
  */
 @Component({
@@ -43,7 +47,7 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
 
   /** a form made in the builder; attach it */
   @Output() formSaved = new EventEmitter<LiFormSaved>()
-  /** forms picked in Use Existing; attach them */
+  /** forms to attach as they are (the picker no longer picks; kept for hosts that attach forms themselves) */
   @Output() formsPicked = new EventEmitter<LiveInteractionFormSummary[]>()
   /** the builder was discarded */
   @Output() cancelled = new EventEmitter<void>()
@@ -53,6 +57,8 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
   editForm: LiFormValue | null = null
   /** reading the form to edit */
   loadingForm = false
+  /** Edit Interaction in the picker: a copy of that form, which the builder saves as a new one (Create) */
+  picked: LiFormValue | null = null
   private dialogSub: Subscription | null = null
   private readSub: Subscription | null = null
 
@@ -79,8 +85,19 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
     return this.remainingSlots <= 0
   }
 
+  /** what the builder works on: the attached form being edited, else the picked copy, else a new form */
+  get builderForm(): LiFormValue | null {
+    return this.isEditing ? this.editForm : this.picked
+  }
+
+  /** the builder's save button: Create for a picked copy, else the builder's own (Add, or Update when editing) */
+  get submitLabel(): string | null {
+    return !this.isEditing && this.picked ? 'Create' : null
+  }
+
   createNew(): void {
     if (!this.disabled && !this.full && !this.isEditing) {
+      this.picked = null
       this.builderOpen = true
     }
   }
@@ -89,10 +106,18 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
     if (this.disabled || this.full || this.isEditing) {
       return
     }
-    const data: LiPickerDialogData = { remainingSlots: this.remainingSlots, attachedGroupIds: this.attachedGroupIds }
+    const data: LiPickerDialogData = {
+      remainingSlots: this.remainingSlots,
+      attachedGroupIds: this.attachedGroupIds,
+      target: { programId: this.programId, sessionId: this.sessionId, batchId: this.batchId },
+      titleMinLength: this.titleMinLength,
+      titleMaxLength: this.titleMaxLength,
+      titlePattern: this.titlePattern,
+      titlePatternError: this.titlePatternError,
+    }
     const ref = this.dialog.open<LiFormsPickerDialogComponent, LiPickerDialogData, LiPickerDialogResult>(
       LiFormsPickerDialogComponent,
-      { data, width: '880px', maxWidth: '95vw', autoFocus: false, panelClass: 'sb-uic-li-picker-panel' },
+      { data, width: '1080px', maxWidth: '95vw', autoFocus: false, panelClass: 'sb-uic-li-picker-panel' },
     )
     if (this.dialogSub) {
       this.dialogSub.unsubscribe()
@@ -101,21 +126,25 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
       if (!result) {
         return
       }
-      if (result.action === 'createNew') {
-        this.builderOpen = true
-      } else if (result.action === 'done' && result.forms.length) {
-        this.formsPicked.emit(result.forms)
+      if (result.action === 'copied') {
+        // the copy is made and goes straight to the session; a draft left open in the builder is dropped
+        this.onSaved(result.saved)
+        return
       }
+      this.picked = result.action === 'edit' ? toCopy(result.read) : null
+      this.builderOpen = true
     })
   }
 
   onSaved(event: LiFormSaved): void {
     this.builderOpen = false
+    this.picked = null
     this.formSaved.emit(event)
   }
 
   onCancelled(): void {
     this.builderOpen = false
+    this.picked = null
     this.cancelled.emit()
   }
 
@@ -128,18 +157,13 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
       this.builderOpen = false
       return
     }
+    this.picked = null
     this.builderOpen = true
     this.loadingForm = true
     this.readSub = this.liveInteractionService.readGroup(this.programId, groupId, this.sessionId || null).subscribe({
       next: result => {
         this.loadingForm = false
-        this.editForm = {
-          title: result.title || '',
-          description: result.description || '',
-          updatedOn: result.updatedOn,
-          locked: !!result.locked,
-          questions: result.questions,
-        }
+        this.editForm = toFormValue(result)
       },
       error: () => {
         this.loadingForm = false
@@ -153,5 +177,25 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
       this.readSub.unsubscribe()
       this.readSub = null
     }
+  }
+}
+
+/** the form as read, to edit */
+function toFormValue(read: LiReadResult): LiFormValue {
+  return {
+    title: read.title || '',
+    description: read.description || '',
+    updatedOn: read.updatedOn,
+    locked: !!read.locked,
+    questions: read.questions || [],
+  }
+}
+
+/** Edit Interaction: the questions without their ids, titled "… (Copy)", to save as a new form */
+function toCopy(read: LiReadResult): LiFormValue {
+  return {
+    title: withCopySuffix(read.title || ''),
+    description: read.description || '',
+    questions: (read.questions || []).map(({ questionId, ...question }) => question),
   }
 }

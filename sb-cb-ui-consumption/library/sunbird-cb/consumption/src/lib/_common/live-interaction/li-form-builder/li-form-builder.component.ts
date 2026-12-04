@@ -17,7 +17,8 @@ import {
   toQuestionDraft,
 } from './li-form-draft'
 
-const COPY_SUFFIX = ' (copy)'
+// as the server names a copy
+const COPY_SUFFIX = ' (Copy)'
 
 /**
  * Builds a Live Interaction form: Resource Title, 1 to 10 question cards, + Add Questions, and Delete / Add.
@@ -53,6 +54,8 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
   @Input() disabled = false
   /** the button that drops the draft: 'Delete' (default) or 'Clear' (Program Coordinator) */
   @Input() discardLabel = 'Delete'
+  /** the save button's label; by default 'Add' for a new form, 'Update' when editing */
+  @Input() submitLabel: string | null = null
   /** Resource Title limits; the Program Coordinator's are 10 to 100 */
   @Input() titleMinLength = LI_TITLE_MIN_LENGTH
   @Input() titleMaxLength = LI_TITLE_MAX_LENGTH
@@ -214,7 +217,7 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
     if (this.editingGroupId) {
       const groupId = this.editingGroupId
       return this.liveInteractionService
-        .updateGroup(programId, groupId, { title, description: this.description, updatedOn: this.updatedOn, questions })
+        .updateGroup(programId, groupId, { sessionId, title, description: this.description, updatedOn: this.updatedOn, questions })
         .pipe(map(result => ({
           action: 'updated' as const,
           groupId: result.groupId || groupId,
@@ -266,10 +269,10 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
   }
 }
 
-/** The title with " (copy)" on the end, shortened so it stays within the title limit */
+/** The title with " (Copy)" on the end, shortened so it stays within the title limit */
 export function withCopySuffix(title: string): string {
   const base = title.trim()
-  if (base.endsWith(COPY_SUFFIX.trim())) {
+  if (base.toLowerCase().endsWith(COPY_SUFFIX.trim().toLowerCase())) {
     return base.slice(0, LI_TITLE_MAX_LENGTH)
   }
   return base.slice(0, LI_TITLE_MAX_LENGTH - COPY_SUFFIX.length).replace(/\s+$/, '') + COPY_SUFFIX

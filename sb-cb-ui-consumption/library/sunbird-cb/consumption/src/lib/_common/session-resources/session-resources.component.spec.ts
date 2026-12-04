@@ -141,6 +141,40 @@ describe('SessionResourcesComponent', () => {
     expect(emitted[0]).toEqual([{ ...li, order: 1 }])
   })
 
+  it('asks the host to remove what goes with a resource, then stores the list without it', async () => {
+    create([html, li])
+    const calls: string[] = []
+    ;(dataSource as any).removeResource = jest.fn(async (_id: string, resource: SessionResource) => {
+      calls.push(`remove ${resource.identifier}`)
+    })
+    dataSource.saveResources.mockImplementation(async () => { calls.push('save') })
+
+    component.remove(li)
+    dialogClosed.next(true)
+    await flush()
+
+    expect((dataSource as any).removeResource).toHaveBeenCalledWith('do_session', li)
+    expect(calls).toEqual(['remove g1', 'save'])
+    expect(component.list).toEqual([html])
+  })
+
+  it('keeps the resource, and does not store the list, when the host cannot remove it', async () => {
+    create([html, li])
+    const errors: any[] = []
+    component.error.subscribe((error: any) => errors.push(error))
+    ;(dataSource as any).removeResource = jest.fn(() => Promise.reject(new Error('locked')))
+
+    component.remove(li)
+    dialogClosed.next(true)
+    await flush()
+
+    expect(dataSource.saveResources).not.toHaveBeenCalled()
+    expect(component.list).toEqual([html, li])
+    expect(component.saving).toBe(false)
+    expect(component.saveError).toBe('Couldn\'t delete "Warm up". Please try again.')
+    expect(errors[0].step).toBe('removeResource')
+  })
+
   it('keeps the list and shows an error when storing fails', async () => {
     create([html])
     const errors: any[] = []

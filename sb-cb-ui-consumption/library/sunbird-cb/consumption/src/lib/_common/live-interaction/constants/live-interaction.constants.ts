@@ -32,18 +32,14 @@ export const LI_DEFAULT_API_BASE = 'apis/proxies/v8/rts/v1'
 
 /** params.err when an update is refused because the group is locked */
 export const LI_ERROR_GROUP_LOCKED = 'RTS_GROUP_LOCKED'
-
-/** search filter for forms made by anyone in the user's organisation */
-export const LI_FILTER_MY_ORG = 'MY_ORG'
+/** read, update or delete of a form that is already deleted */
+export const LI_ERROR_GROUP_DELETED = 'RTS_GROUP_DELETED'
+/** the target session already has as many resources as it can */
+export const LI_ERROR_RESOURCE_LIMIT = 'RTS_RESOURCE_LIMIT_REACHED'
 
 export interface LiveInteractionConfig {
   /** RTS proxy base; defaults to LI_DEFAULT_API_BASE */
   apiBase?: string
-  /**
-   * The search filter value for Created By Me, once the backend shares it (spec Q2). Until it is set the
-   * Use Existing picker offers My Organisation only.
-   */
-  createdByMeFilter?: string
 }
 
 /** Optional. A host provides it only to point the Live Interaction APIs somewhere else. */

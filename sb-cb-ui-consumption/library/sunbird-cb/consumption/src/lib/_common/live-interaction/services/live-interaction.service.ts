@@ -6,11 +6,14 @@ import {
   LI_DEFAULT_API_BASE,
   LI_DEFAULT_MAX_CHARS,
   LI_DEFAULT_PAGE_SIZE,
+  LI_ERROR_GROUP_DELETED,
   LI_ERROR_GROUP_LOCKED,
   LIVE_INTERACTION_CONFIG,
   LiveInteractionConfig,
 } from '../constants/live-interaction.constants'
 import {
+  LiCopyRequest,
+  LiCopyResult,
   LiCreateResult,
   LiQuestion,
   LiQuestionGroup,
@@ -21,7 +24,6 @@ import {
   LiUpdateResult,
   RtsResponse,
 } from '../models/live-interaction.model'
-import { splitTextWithImage } from '../li-form-builder/li-form-draft'
 
 /** What every Live Interaction call fails with, so callers need not read the RTS envelope themselves */
 export class LiveInteractionApiError extends Error {
@@ -40,27 +42,29 @@ export class LiveInteractionApiError extends Error {
   get isGroupLocked(): boolean {
     return this.code === LI_ERROR_GROUP_LOCKED
   }
+
+  /** The group is not there any more (404, or 409 RTS_GROUP_DELETED) */
+  get isGroupGone(): boolean {
+    return this.status === 404 || this.code === LI_ERROR_GROUP_DELETED
+  }
 }
 
 /**
  * Only the fields the API takes for the question's type. The builder keeps the values of a type the
  * user switched away from, so without this a TEXT question could go out with options, or a POLL
- * with correct answers. The builder keeps an image inside the text (`<img>`); the API takes plain text
- * with the image in questionImageUrl, or an option's imageUrl, sent only when there is one.
+ * with correct answers. Question and option texts are the editors' rich text (HTML, images included) and go as they
+ * are; questionImageUrl and an option's imageUrl go only when the form already has them (from the API).
  */
 export function toApiQuestion(question: LiQuestion): LiQuestion {
-  const questionParts = splitTextWithImage(question.text)
-  const questionImageUrl = question.questionImageUrl || questionParts.imageUrl
+  const questionImageUrl = question.questionImageUrl
   const withImage = (apiQuestion: LiQuestion): LiQuestion =>
     questionImageUrl ? { ...apiQuestion, questionImageUrl } : apiQuestion
   if (question.type === 'SINGLE' || question.type === 'MULTI') {
     const mode = question.mode || 'GRADED'
-    const options = (question.options || []).map(option => {
-      const parts = splitTextWithImage(option.text)
-      const imageUrl = option.imageUrl || parts.imageUrl
-      return imageUrl ? { imageUrl, id: option.id, text: parts.text } : { id: option.id, text: parts.text }
-    })
-    const apiQuestion: LiQuestion = { mode, options, type: question.type, text: questionParts.text }
+    const options = (question.options || []).map(option => option.imageUrl
+      ? { id: option.id, text: option.text, imageUrl: option.imageUrl }
+      : { id: option.id, text: option.text })
+    const apiQuestion: LiQuestion = { mode, options, type: question.type, text: question.text }
     if (mode === 'GRADED') {
       // a correct answer pointing at a deleted option would be refused, or worse, kept
       const optionIds = new Set(options.map(option => option.id))
@@ -70,7 +74,7 @@ export function toApiQuestion(question: LiQuestion): LiQuestion {
   }
   return withImage({
     type: question.type,
-    text: questionParts.text,
+    text: question.text,
     maxChars: question.maxChars || LI_DEFAULT_MAX_CHARS,
   })
 }
@@ -117,6 +121,28 @@ export class LiveInteractionService {
   }
 
   /**
+   * Copies a form, with its questions, into a session as a new form (POST /rts/v1/question-group/copy). The source is
+   * not changed and may be locked. The result is the new form, as create returns it, with sourceGroupId.
+   * Fails e.g. with 404 (source not found), 409 RTS_GROUP_DELETED, 409 RTS_RESOURCE_LIMIT_REACHED, or 403 for a batch.
+   */
+  copyGroup(copy: LiCopyRequest): Observable<LiCopyResult> {
+    const request: any = {
+      programId: copy.programId,
+      sessionId: copy.sessionId,
+      groupId: copy.groupId,
+      target: {
+        programId: copy.target.programId,
+        sessionId: copy.target.sessionId,
+        batchId: copy.target.batchId || null,
+      },
+    }
+    if (copy.title) {
+      request.title = copy.title
+    }
+    return this.unwrap(this.http.post<RtsResponse<LiCopyResult>>(`${this.apiBase}/question-group/copy`, { request }))
+  }
+
+  /**
    * One form with its questions (backend: only a Content Creator of the program may read it; 403 otherwise, 404 when
    * it does not exist, 409 RTS_GROUP_DELETED when deleted). sessionId narrows it to the session's form.
    */
@@ -132,25 +158,42 @@ export class LiveInteractionService {
   }
 
   /**
-   * Saves a form's title, description and questions. The questions sent replace the whole list.
+   * Saves a form's title, description and questions (PUT …/question-group/{groupId}, sessionId in the body).
+   * The questions sent replace the whole list.
    * Fails with a LiveInteractionApiError whose isGroupLocked is true once the group is locked.
    */
   updateGroup(programId: string, groupId: string, update: LiQuestionGroupUpdate): Observable<LiUpdateResult> {
     const url = `${this.apiBase}/program/${encodeURIComponent(programId)}/question-group/${encodeURIComponent(groupId)}`
-    const request = {
+    const request: any = {
       title: update.title,
       description: update.description || '',
       updatedOn: update.updatedOn || '',
       questions: update.questions.map(toApiQuestion),
     }
+    // the backend checks the form belongs to the session ({ request: { sessionId, … } })
+    if (update.sessionId) {
+      request.sessionId = update.sessionId
+    }
     return this.unwrap(this.http.put<RtsResponse<LiUpdateResult>>(url, { request }))
   }
 
-  /** A page of forms for the Use Existing picker */
-  searchGroups(search: LiSearchRequest): Observable<LiSearchResult> {
+  /**
+   * Deletes a form (DELETE /rts/v1/program/{programId}/question-group/{groupId}?sessionId=). Fails with a
+   * LiveInteractionApiError, e.g. 404 when it does not exist or 409 RTS_GROUP_DELETED when already deleted.
+   */
+  deleteGroup(programId: string, groupId: string, sessionId?: string | null): Observable<void> {
+    const base = `${this.apiBase}/program/${encodeURIComponent(programId)}/question-group/${encodeURIComponent(groupId)}`
+    const url = sessionId ? `${base}?sessionId=${encodeURIComponent(sessionId)}` : base
+    return this.unwrap(this.http.delete<RtsResponse<any>>(url)).pipe(map(() => undefined))
+  }
+
+  /**
+   * A page of forms for the Use Existing picker (POST …/question-group/search with
+   * { request: { filters: {}, page, limit } }): no organisation or created-by filter.
+   */
+  searchGroups(search: LiSearchRequest = {}): Observable<LiSearchResult> {
     const request = {
-      filter: search.filter,
-      query: search.query || '',
+      filters: {},
       page: search.page || 0,
       limit: search.limit || LI_DEFAULT_PAGE_SIZE,
     }

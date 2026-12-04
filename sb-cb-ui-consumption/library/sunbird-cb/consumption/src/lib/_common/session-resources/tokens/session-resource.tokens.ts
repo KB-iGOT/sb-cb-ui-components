@@ -28,6 +28,12 @@ export abstract class SessionResourceDataSource {
 
   /** Stores the session's whole resource list, after every add, change or delete. Rejects when it fails. */
   abstract saveResources(sessionId: string, resources: SessionResource[]): Promise<void>
+
+  /**
+   * Optional. Called when the user deletes a resource, before the list without it is stored, for what goes
+   * with it, e.g. deleting a Live Interaction form. Rejects to keep the resource; the list is then not stored.
+   */
+  removeResource?(sessionId: string, resource: SessionResource): Promise<void>
 }
 
 /** The host's data source; <sb-uic-session-resources [dataSource]> takes precedence when both are given */
