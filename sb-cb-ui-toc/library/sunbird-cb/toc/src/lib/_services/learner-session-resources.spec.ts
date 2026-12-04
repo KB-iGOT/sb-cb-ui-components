@@ -145,9 +145,15 @@ describe('learnerSessionResources', () => {
       expect(p).toEqual(expect.objectContaining({ kind: 'liveInteraction', groupId: 'g2', url: '' }))
     })
 
-    it('a Live Interaction without groupId → unknown', () => {
+    it('creator Live Interaction stored as { identifier: groupId, type: LiveInteraction } → that group', () => {
+      const c = creator('LiveInteraction', '', { identifier: 'do_g3' })
+      expect(c).toEqual(expect.objectContaining({ kind: 'liveInteraction', groupId: 'do_g3', key: 'do_g3', url: '' }))
+    })
+
+    it('a Live Interaction without a group → unknown', () => {
       expect(pc('Live Interaction', '').kind).toBe('unknown')
-      expect(creator('liveInteraction', '', { identifier: 'x' }).kind).toBe('unknown')
+      expect(pc('Live Interaction', '', { identifier: 'x' }).kind).toBe('unknown')
+      expect(creator('liveInteraction', '', { identifier: '' }).kind).toBe('unknown')
     })
 
     it('anything else → unknown', () => {

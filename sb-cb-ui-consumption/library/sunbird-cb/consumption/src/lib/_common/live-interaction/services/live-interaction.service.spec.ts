@@ -89,33 +89,42 @@ describe('LiveInteractionService', () => {
 
       const req = httpMock.expectOne('apis/proxies/v8/rts/v1/question-group')
       expect(req.request.method).toBe('POST')
-      expect(req.request.body).toEqual({ request: group })
+      const { batchId, ...request } = group
+      expect(req.request.body).toEqual({ request })
       expect(req.request.headers.get('x-authenticated-user-token')).toBe('user-token')
-      req.flush(envelope('api.rts.questiongroup.create', {
+      const saved = { questionId: 'q-1', type: 'TEXT', mode: null, text: 'Why?', questionImageUrl: null, options: [],
+        correctOptionIds: [], maxChars: 100 }
+      req.flush(envelope('api.rts.group.create', {
         groupId: 'do_A',
         programId: 'do_P1',
+        sessionId: 'S1',
+        batchId: null,
         questionCount: 5,
         updatedOn: '2026-11-26T10:00:00Z',
-        link: { batchId: '', rtsCode: null },
+        questions: [saved],
       }))
 
       expect(result).toEqual({
         groupId: 'do_A',
         programId: 'do_P1',
+        sessionId: 'S1',
+        batchId: null,
         questionCount: 5,
         updatedOn: '2026-11-26T10:00:00Z',
-        link: { batchId: '', rtsCode: null },
+        questions: [saved],
       })
     })
 
-    it('should send a null batch and an empty description when none are given', () => {
+    it('should leave out the batch, and send an empty description, when none are given', () => {
       const { batchId, description, ...rest } = group
-      service.createGroup(rest).subscribe()
+      let result: any
+      service.createGroup(rest).subscribe(r => result = r)
 
       const req = httpMock.expectOne('apis/proxies/v8/rts/v1/question-group')
-      expect(req.request.body.request.batchId).toBeNull()
+      expect('batchId' in req.request.body.request).toBe(false)
       expect(req.request.body.request.description).toBe('')
       req.flush(envelope('api.rts.questiongroup.create', { groupId: 'do_A' }))
+      expect(result.questions).toEqual([])
     })
 
     it('should send the batch id from the Program Coordinator flow', () => {
@@ -353,6 +362,28 @@ describe('LiveInteractionService', () => {
     it('should send only the id and text of each option', () => {
       const question: any = { ...poll, options: [{ id: 'o1', text: 'A', isCorrect: true }, { id: 'o2', text: 'B' }] }
       expect(toApiQuestion(question).options).toEqual([{ id: 'o1', text: 'A' }, { id: 'o2', text: 'B' }])
+    })
+
+    it('should send an option image in imageUrl and its text as plain text', () => {
+      const question: any = { ...poll, options: [
+        { id: 'o1', text: 'Mission &amp; Karmayogi<img src="https://host/a.jpg?x=1&amp;y=2" alt="">' },
+        { id: 'o2', text: '<img src="https://host/b.jpg" alt="">' },
+        { id: 'o3', text: 'Skill India' },
+      ] }
+      expect(toApiQuestion(question).options).toEqual([
+        { id: 'o1', text: 'Mission & Karmayogi', imageUrl: 'https://host/a.jpg?x=1&y=2' },
+        { id: 'o2', text: '', imageUrl: 'https://host/b.jpg' },
+        { id: 'o3', text: 'Skill India' },
+      ])
+    })
+
+    it('should send the question image in questionImageUrl, only when there is one', () => {
+      const withImage = toApiQuestion({ ...poll, text: 'Which initiative?<img src="https://host/q.jpg" alt="">' })
+      expect(withImage.text).toBe('Which initiative?')
+      expect(withImage.questionImageUrl).toBe('https://host/q.jpg')
+      expect(toApiQuestion({ type: 'TEXT', text: 'Why?', questionImageUrl: 'https://host/q2.jpg' }))
+        .toEqual({ type: 'TEXT', text: 'Why?', maxChars: 180, questionImageUrl: 'https://host/q2.jpg' })
+      expect('questionImageUrl' in toApiQuestion({ ...poll, text: 'Plain' })).toBe(false)
     })
   })
 })

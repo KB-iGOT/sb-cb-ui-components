@@ -89,9 +89,15 @@ export function toQuestionDraft(question: LiQuestion): LiQuestionDraft {
   const draft = newQuestionDraft()
   draft.type = question.type
   draft.mode = question.mode || 'GRADED'
-  draft.text = question.text || ''
+  // the API keeps images apart from the text; the builder keeps them inside it
+  draft.text = question.questionImageUrl
+    ? joinTextWithImage(question.text || '', question.questionImageUrl)
+    : question.text || ''
   if (question.options && question.options.length) {
-    draft.options = question.options.map(option => ({ id: option.id, text: option.text || '' }))
+    draft.options = question.options.map(option => ({
+      id: option.id,
+      text: option.imageUrl ? joinTextWithImage(option.text || '', option.imageUrl) : option.text || '',
+    }))
   }
   draft.correctOptionIds = [...(question.correctOptionIds || [])]
   draft.maxChars = question.maxChars || LI_DEFAULT_MAX_CHARS

@@ -210,9 +210,18 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
     this.persist([...this.list, resource], 'addLink')
   }
 
-  /** a form was made in the builder */
+  /** a form was made or updated in the builder */
   onFormSaved(event: LiFormSaved): void {
-    const existing = this.list.find(item => item.groupId === event.groupId)
+    const editing = this.editing
+    // the form itself is saved; the edit is over even if saving the list fails (the row's ✎ starts it again)
+    this.editing = null
+    if (editing && editing.type === 'liveInteraction' && event.action === 'created') {
+      // a locked form being edited was saved as a copy (Use as Template): the copy takes its place
+      const copy = this.liveInteractionResource(event.groupId, event.title)
+      this.persist(this.list.map(item => item === editing ? { ...copy, order: item.order } : item), 'replaceLiveInteraction')
+      return
+    }
+    const existing = this.list.find(item => (item.groupId || item.identifier) === event.groupId && item.type === 'liveInteraction')
     if (existing) {
       this.persist(this.list.map(item => item === existing ? { ...item, name: event.title } : item), 'updateLiveInteraction')
       return
@@ -280,9 +289,13 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   }
 
   canEdit(resource: SessionResource): boolean {
-    // a Live Interaction form is edited from its own data, and the API to read it is not available yet (spec Q2)
-    return !resource.readonly && !this.isLocked(resource) && resource.type !== 'liveInteraction'
-      && !!sessionResourceType(resource.type)
+    return !resource.readonly && !this.isLocked(resource) && !!sessionResourceType(resource.type)
+  }
+
+  /** the Live Interaction form being edited (its question group id), for the Live Interaction editor */
+  get editingGroupId(): string | null {
+    const editing = this.editing
+    return editing && editing.type === 'liveInteraction' ? editing.groupId || editing.identifier : null
   }
 
   trackByKey(_index: number, type: SessionResourceTypeConfig): string {
@@ -352,8 +365,7 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
       typeLabel: type ? type.label : resource.type,
       canEdit: !locked && this.canEdit(resource) && !this.disabled,
       editHint: locked ? lockedHint
-        : resource.readonly ? 'Saved before resources; it can be deleted but not edited'
-          : resource.type === 'liveInteraction' ? 'Live Interaction forms can\'t be edited here yet' : '',
+        : resource.readonly ? 'Saved before resources; it can be deleted but not edited' : '',
       canDelete: !locked && !this.disabled,
       deleteHint: locked ? lockedHint : '',
     }

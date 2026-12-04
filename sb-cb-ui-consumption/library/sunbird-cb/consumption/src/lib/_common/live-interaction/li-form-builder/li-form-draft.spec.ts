@@ -1,3 +1,4 @@
+import { toApiQuestion } from '../services/live-interaction.service'
 import {
   changeQuestionType,
   joinTextWithImage,
@@ -65,6 +66,27 @@ describe('li-form-draft', () => {
     })
     expect(choice.options.length).toBe(3)
     expect(choice.maxChars).toBe(180)
+  })
+
+  it('keeps a saved question\'s images inside its texts, as the editors show them, and sends them back apart', () => {
+    const draft = toQuestionDraft({
+      type: 'SINGLE', mode: 'GRADED', text: 'Which initiative?', questionImageUrl: 'https://host/q.jpg', maxChars: null,
+      options: [
+        { id: 'o1', text: 'Mission Karmayogi', imageUrl: 'https://host/a.jpg' },
+        { id: 'o2', text: 'Digital India', imageUrl: null },
+      ],
+      correctOptionIds: ['o1'],
+    })
+    expect(draft.text).toBe('Which initiative?<img src="https://host/q.jpg" alt="">')
+    expect(draft.options).toEqual([
+      { id: 'o1', text: 'Mission Karmayogi<img src="https://host/a.jpg" alt="">' },
+      { id: 'o2', text: 'Digital India' },
+    ])
+    expect(toApiQuestion(fromQuestionDraft(draft))).toEqual({
+      type: 'SINGLE', mode: 'GRADED', text: 'Which initiative?', questionImageUrl: 'https://host/q.jpg',
+      options: [{ id: 'o1', text: 'Mission Karmayogi', imageUrl: 'https://host/a.jpg' }, { id: 'o2', text: 'Digital India' }],
+      correctOptionIds: ['o1'],
+    })
   })
 
   it('does not share option arrays with the question it was made from', () => {

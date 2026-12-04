@@ -222,6 +222,15 @@ describe('LiFormBuilderComponent', () => {
     expect(service.createGroup).toHaveBeenCalledWith(expect.objectContaining({ title: 'Warm up (copy)', description: 'kept as is' }))
   })
 
+  it('shows a form that read says is locked as locked before any Update', () => {
+    setInputs({ groupId: 'g7', form: { ...savedForm, locked: true } })
+    fixture.detectChanges()
+    expect(component.locked).toBe(true)
+    expect(component.canSubmit).toBe(false)
+    expect(fixture.nativeElement.textContent).toContain('already has responses')
+    expect(service.updateGroup).not.toHaveBeenCalled()
+  })
+
   it('shows other failures and keeps what was typed', () => {
     service.createGroup.mockReturnValue(failWith(new LiveInteractionApiError('SERVER_ERROR', 500)))
     fillNewForm()

@@ -31,8 +31,8 @@
         [sessionId]="sessionId" [batchId]="batchId" [remainingSlots]="remainingSlots"
         [attachedGroupIds]="attachedGroupIds" [discardLabel]="discardLabel" [titleMinLength]="titleMinLength"
         [titleMaxLength]="titleMaxLength" [titlePattern]="liveInteractionTitlePattern"
-        [titlePatternError]="liveInteractionTitlePatternError" [disabled]="saving" (formSaved)="onFormSaved($event)"
-        (formsPicked)="onFormsPicked($event)">
+        [titlePatternError]="liveInteractionTitlePatternError" [disabled]="saving" [editGroupId]="editingGroupId"
+        (formSaved)="onFormSaved($event)" (formsPicked)="onFormsPicked($event)" (cancelled)="onEditorCancelled()">
       </sb-uic-live-interaction-resource>
     </div>
 

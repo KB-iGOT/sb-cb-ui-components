@@ -70,7 +70,7 @@ describe('SessionResourcesComponent', () => {
   it('lists resources in order, with their type labels', () => {
     create([li, html])
     expect(component.rows.map(row => [row.resource.identifier, row.typeLabel])).toEqual([['do_html', 'HTML'], ['g1', 'Live Interaction']])
-    expect(component.rows.map(row => row.canEdit)).toEqual([true, false])
+    expect(component.rows.map(row => row.canEdit)).toEqual([true, true])
   })
 
   it('is full at 3 resources, and still lets one be edited', () => {
@@ -156,11 +156,44 @@ describe('SessionResourcesComponent', () => {
     expect(emitted).toEqual([])
   })
 
-  it('does not edit legacy or Live Interaction rows', () => {
+  it('does not edit legacy rows', () => {
     create([{ ...html, readonly: true }, li])
-    expect(component.rows.map(row => row.canEdit)).toEqual([false, false])
-    component.edit(component.list[1])
+    expect(component.rows.map(row => row.canEdit)).toEqual([false, true])
+    component.edit(component.list[0])
     expect(component.editing).toBeNull()
+  })
+
+  it('edits a Live Interaction row by its group id, and renames the row on Update', async () => {
+    create([html, { identifier: 'do_g1', name: 'Warm up', type: 'liveInteraction', order: 2 }])
+    component.edit(component.list[1])
+    expect(component.selectedTypeKey).toBe('liveInteraction')
+    expect(component.editingGroupId).toBe('do_g1')
+
+    component.onFormSaved({ action: 'updated', groupId: 'do_g1', programId: 'p', sessionId: 's', batchId: null, title: 'Warm up 2',
+      questionCount: 2, updatedOn: 't' })
+    expect(component.editingGroupId).toBeNull()
+    await flush()
+    expect(component.list.map(resource => [resource.identifier, resource.name])).toEqual([['do_html', 'Agenda'], ['do_g1', 'Warm up 2']])
+    expect(dataSource.saveResources).toHaveBeenCalledTimes(1)
+  })
+
+  it('puts the copy of a locked form in its row when it is saved as a template', async () => {
+    create([html, li])
+    component.edit(component.list[1])
+    component.onFormSaved({ action: 'created', groupId: 'g7', programId: 'p', sessionId: 's', batchId: null, title: 'Warm up (copy)',
+      questionCount: 2, updatedOn: 't' })
+    await flush()
+    expect(component.list).toEqual([
+      html,
+      { identifier: 'g7', groupId: 'g7', name: 'Warm up (copy)', type: 'liveInteraction', order: 2 },
+    ])
+  })
+
+  it('ends the Live Interaction edit when the editor is cancelled', () => {
+    create([li])
+    component.edit(li)
+    component.onEditorCancelled()
+    expect(component.editingGroupId).toBeNull()
   })
 
   it('is read-only when disabled', () => {

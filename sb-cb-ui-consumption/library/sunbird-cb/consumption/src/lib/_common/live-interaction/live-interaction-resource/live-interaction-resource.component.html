@@ -1,6 +1,6 @@
 <div class="li-resource">
   <span class="li-label">Live Interaction</span>
-  <div class="li-resource-entry">
+  <div class="li-resource-entry" *ngIf="!isEditing">
     <button type="button" class="li-btn" [class.active]="builderOpen" [disabled]="disabled || full"
       [attr.aria-pressed]="builderOpen" (click)="createNew()">
       Create New Interaction
@@ -8,8 +8,14 @@
     <button type="button" class="li-btn" [disabled]="disabled || full" (click)="useExisting()">Use Existing</button>
   </div>
 
-  <sb-uic-li-form-builder *ngIf="builderOpen" class="li-resource-builder" [programId]="programId"
-    [sessionId]="sessionId" [batchId]="batchId" [disabled]="disabled" [discardLabel]="discardLabel"
+  <div class="li-resource-loading" *ngIf="loadingForm" role="status">
+    <mat-spinner diameter="16"></mat-spinner>
+    <span class="li-help">Loading the interaction…</span>
+  </div>
+
+  <sb-uic-li-form-builder *ngIf="builderOpen && !loadingForm" class="li-resource-builder" [programId]="programId"
+    [sessionId]="sessionId" [batchId]="batchId" [groupId]="editGroupId" [form]="editForm" [disabled]="disabled"
+    [discardLabel]="isEditing ? 'Cancel' : discardLabel"
     [titleMinLength]="titleMinLength" [titleMaxLength]="titleMaxLength" [titlePattern]="titlePattern"
     [titlePatternError]="titlePatternError" (saved)="onSaved($event)"
     (cancelled)="onCancelled()">

@@ -19,15 +19,18 @@ export interface LiQuestion {
   /** the stored question's id; read and create return it, it is not sent */
   questionId?: string
   type: LiQuestionType
-  /** SINGLE and MULTI only */
-  mode?: LiQuestionMode
+  /** SINGLE and MULTI only; read and create return null for the others */
+  mode?: LiQuestionMode | null
+  /** plain text; an image goes in questionImageUrl */
   text: string
+  /** the question's image; read and create return null when there is none */
+  questionImageUrl?: string | null
   /** SINGLE and MULTI only, 2 to 8 */
   options?: LiOption[]
   /** GRADED only: exactly 1 for SINGLE, at least 1 for MULTI */
   correctOptionIds?: string[]
-  /** TEXT and WORD_CLOUD only */
-  maxChars?: number
+  /** TEXT and WORD_CLOUD only; read and create return null for the others */
+  maxChars?: number | null
 }
 
 /** The body of create */
@@ -51,11 +54,15 @@ export interface LiQuestionGroupUpdate {
   questions: LiQuestion[]
 }
 
+/** The result of create: the new group with its questions, each with its questionId */
 export interface LiCreateResult {
   groupId: string
   programId: string
+  sessionId?: string
+  batchId?: string | null
   questionCount: number
   updatedOn: string
+  questions?: LiQuestion[]
   link?: { batchId: string, rtsCode: string | null }
 }
 
@@ -126,6 +133,8 @@ export interface LiFormValue {
   description?: string
   /** edit only: the updatedOn from the last create, update or read of the group */
   updatedOn?: string
+  /** edit only: read says the form is locked (launched in a batch); only Use as Template is offered */
+  locked?: boolean
   questions: LiQuestion[]
 }
 

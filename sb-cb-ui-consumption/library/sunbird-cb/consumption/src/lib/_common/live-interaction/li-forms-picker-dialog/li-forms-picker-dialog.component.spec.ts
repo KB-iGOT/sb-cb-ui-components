@@ -107,11 +107,17 @@ describe('LiveInteractionResourceComponent', () => {
   let component: LiveInteractionResourceComponent
   let closed: Subject<any>
   let dialog: { open: jest.Mock }
+  let read: Subject<any>
+  let liService: { readGroup: jest.Mock }
 
   beforeEach(() => {
     closed = new Subject<any>()
     dialog = { open: jest.fn(() => ({ afterClosed: () => closed })) }
-    component = new LiveInteractionResourceComponent(dialog as any)
+    read = new Subject<any>()
+    liService = { readGroup: jest.fn(() => read) }
+    component = new LiveInteractionResourceComponent(dialog as any, liService as any)
+    component.programId = 'do_P1'
+    component.sessionId = 'do_S1'
     component.remainingSlots = 2
     component.attachedGroupIds = ['g1']
   })
@@ -146,6 +152,59 @@ describe('LiveInteractionResourceComponent', () => {
     component.createNew()
     component.onCancelled()
     expect(component.builderOpen).toBe(false)
+  })
+
+  describe('editing an attached form', () => {
+    const question = { questionId: 'q1', type: 'TEXT', mode: null, text: 'Why?', maxChars: 50 }
+
+    function editGroup(groupId: string | null) {
+      component.editGroupId = groupId
+      component.ngOnChanges({ editGroupId: {} as any })
+    }
+
+    it('reads the form for the session and opens the builder on it', () => {
+      editGroup('do_g1')
+      expect(liService.readGroup).toHaveBeenCalledWith('do_P1', 'do_g1', 'do_S1')
+      expect(component.loadingForm).toBe(true)
+      expect(component.builderOpen).toBe(true)
+
+      read.next({ groupId: 'do_g1', programId: 'do_P1', title: 'Warm up', description: 'd', updatedOn: 'u1', locked: false,
+        questionCount: 1, questions: [question] })
+      expect(component.loadingForm).toBe(false)
+      expect(component.editForm).toEqual({ title: 'Warm up', description: 'd', updatedOn: 'u1', locked: false, questions: [question] })
+    })
+
+    it('passes on that the form is locked', () => {
+      editGroup('do_g1')
+      read.next({ groupId: 'do_g1', title: 'Warm up', locked: true, questionCount: 1, questions: [question] })
+      expect(component.editForm && component.editForm.locked).toBe(true)
+    })
+
+    it('leaves the builder without a form when the read fails, so it shows its load error', () => {
+      editGroup('do_g1')
+      read.error(new Error('403'))
+      expect(component.loadingForm).toBe(false)
+      expect(component.builderOpen).toBe(true)
+      expect(component.editForm).toBeNull()
+    })
+
+    it('does not offer Create New or Use Existing while editing', () => {
+      editGroup('do_g1')
+      component.builderOpen = false
+      component.createNew()
+      component.useExisting()
+      expect(component.builderOpen).toBe(false)
+      expect(dialog.open).not.toHaveBeenCalled()
+    })
+
+    it('closes the builder and drops a pending read when the edit ends', () => {
+      editGroup('do_g1')
+      editGroup(null)
+      expect(component.builderOpen).toBe(false)
+      expect(component.loadingForm).toBe(false)
+      read.next({ title: 'late', questions: [] })
+      expect(component.editForm).toBeNull()
+    })
   })
 
   it('does nothing when the session is full', () => {

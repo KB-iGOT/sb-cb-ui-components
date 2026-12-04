@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, OnDestroy, Output } from '@angular/core'
+import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges } from '@angular/core'
 import { MatDialog } from '@angular/material/dialog'
 import { Subscription } from 'rxjs'
 import {
@@ -7,11 +7,13 @@ import {
   LiPickerDialogResult,
 } from '../li-forms-picker-dialog/li-forms-picker-dialog.component'
 import { LI_TITLE_MAX_LENGTH, LI_TITLE_MIN_LENGTH } from '../constants/live-interaction.constants'
-import { LiFormSaved, LiveInteractionFormSummary } from '../models/live-interaction.model'
+import { LiFormSaved, LiFormValue, LiveInteractionFormSummary } from '../models/live-interaction.model'
+import { LiveInteractionService } from '../services/live-interaction.service'
 
 /**
  * The Live Interaction resource editor (spec §3.4): Create New Interaction opens the form builder here;
  * Use Existing opens the Audience Connect Forms picker. Either way the host gets the form(s) to attach.
+ * With editGroupId set it reads that form and opens the builder on it; Update saves it, Cancel drops the edit.
  */
 @Component({
   selector: 'sb-uic-live-interaction-resource',
@@ -19,7 +21,7 @@ import { LiFormSaved, LiveInteractionFormSummary } from '../models/live-interact
   styleUrls: ['./live-interaction-resource.component.scss'],
   standalone: false,
 })
-export class LiveInteractionResourceComponent implements OnDestroy {
+export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
   @Input() programId = ''
   @Input() sessionId = ''
   @Input() batchId: string | null = null
@@ -36,6 +38,8 @@ export class LiveInteractionResourceComponent implements OnDestroy {
   /** the builder's optional Resource Title pattern and its message */
   @Input() titlePattern: RegExp | string | null = null
   @Input() titlePatternError: string | null = null
+  /** set to edit that attached form (its question group id); null to add a new one */
+  @Input() editGroupId: string | null = null
 
   /** a form made in the builder; attach it */
   @Output() formSaved = new EventEmitter<LiFormSaved>()
@@ -45,14 +49,30 @@ export class LiveInteractionResourceComponent implements OnDestroy {
   @Output() cancelled = new EventEmitter<void>()
 
   builderOpen = false
+  /** the form being edited, as read; null while it loads, or when it could not be read */
+  editForm: LiFormValue | null = null
+  /** reading the form to edit */
+  loadingForm = false
   private dialogSub: Subscription | null = null
+  private readSub: Subscription | null = null
 
-  constructor(private dialog: MatDialog) { }
+  constructor(private dialog: MatDialog, private liveInteractionService: LiveInteractionService) { }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['editGroupId']) {
+      this.loadForEdit(this.editGroupId)
+    }
+  }
 
   ngOnDestroy(): void {
     if (this.dialogSub) {
       this.dialogSub.unsubscribe()
     }
+    this.cancelRead()
+  }
+
+  get isEditing(): boolean {
+    return !!this.editGroupId
   }
 
   get full(): boolean {
@@ -60,13 +80,13 @@ export class LiveInteractionResourceComponent implements OnDestroy {
   }
 
   createNew(): void {
-    if (!this.disabled && !this.full) {
+    if (!this.disabled && !this.full && !this.isEditing) {
       this.builderOpen = true
     }
   }
 
   useExisting(): void {
-    if (this.disabled || this.full) {
+    if (this.disabled || this.full || this.isEditing) {
       return
     }
     const data: LiPickerDialogData = { remainingSlots: this.remainingSlots, attachedGroupIds: this.attachedGroupIds }
@@ -97,5 +117,41 @@ export class LiveInteractionResourceComponent implements OnDestroy {
   onCancelled(): void {
     this.builderOpen = false
     this.cancelled.emit()
+  }
+
+  /** Reads the form and opens the builder on it; a failed read leaves the builder showing its load error */
+  private loadForEdit(groupId: string | null): void {
+    this.cancelRead()
+    this.editForm = null
+    if (!groupId) {
+      this.loadingForm = false
+      this.builderOpen = false
+      return
+    }
+    this.builderOpen = true
+    this.loadingForm = true
+    this.readSub = this.liveInteractionService.readGroup(this.programId, groupId, this.sessionId || null).subscribe({
+      next: result => {
+        this.loadingForm = false
+        this.editForm = {
+          title: result.title || '',
+          description: result.description || '',
+          updatedOn: result.updatedOn,
+          locked: !!result.locked,
+          questions: result.questions,
+        }
+      },
+      error: () => {
+        this.loadingForm = false
+        this.editForm = null
+      },
+    })
+  }
+
+  private cancelRead(): void {
+    if (this.readSub) {
+      this.readSub.unsubscribe()
+      this.readSub = null
+    }
   }
 }

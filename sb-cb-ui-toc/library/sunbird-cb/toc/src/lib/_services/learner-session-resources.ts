@@ -294,7 +294,8 @@ function coordinatorEntry(r: any): RawEntry {
 function liveEntry(
   r: any, title: string, identifier: string | undefined, durationSec: number | undefined, source: LearnerSessionResourceSource,
 ): RawEntry {
-  const groupId = str(r.groupId) || undefined
+  // the creator stores the question group id as the identifier; groupId is kept for rows saved before
+  const groupId = str(r.groupId) || (source === 'creator' ? identifier : undefined) || undefined
   if (!groupId) {
     // bad data: without a question group the learner can't join anything
     return { kind: 'unknown', title, url: '', identifier, durationSec, source }

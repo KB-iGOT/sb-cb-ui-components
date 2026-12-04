@@ -21,6 +21,7 @@ import {
   LiUpdateResult,
   RtsResponse,
 } from '../models/live-interaction.model'
+import { splitTextWithImage } from '../li-form-builder/li-form-draft'
 
 /** What every Live Interaction call fails with, so callers need not read the RTS envelope themselves */
 export class LiveInteractionApiError extends Error {
@@ -44,25 +45,34 @@ export class LiveInteractionApiError extends Error {
 /**
  * Only the fields the API takes for the question's type. The builder keeps the values of a type the
  * user switched away from, so without this a TEXT question could go out with options, or a POLL
- * with correct answers.
+ * with correct answers. The builder keeps an image inside the text (`<img>`); the API takes plain text
+ * with the image in questionImageUrl, or an option's imageUrl, sent only when there is one.
  */
 export function toApiQuestion(question: LiQuestion): LiQuestion {
+  const questionParts = splitTextWithImage(question.text)
+  const questionImageUrl = question.questionImageUrl || questionParts.imageUrl
+  const withImage = (apiQuestion: LiQuestion): LiQuestion =>
+    questionImageUrl ? { ...apiQuestion, questionImageUrl } : apiQuestion
   if (question.type === 'SINGLE' || question.type === 'MULTI') {
     const mode = question.mode || 'GRADED'
-    const options = (question.options || []).map(option => ({ id: option.id, text: option.text }))
-    const apiQuestion: LiQuestion = { type: question.type, mode, text: question.text, options }
+    const options = (question.options || []).map(option => {
+      const parts = splitTextWithImage(option.text)
+      const imageUrl = option.imageUrl || parts.imageUrl
+      return imageUrl ? { imageUrl, id: option.id, text: parts.text } : { id: option.id, text: parts.text }
+    })
+    const apiQuestion: LiQuestion = { mode, options, type: question.type, text: questionParts.text }
     if (mode === 'GRADED') {
       // a correct answer pointing at a deleted option would be refused, or worse, kept
       const optionIds = new Set(options.map(option => option.id))
       apiQuestion.correctOptionIds = (question.correctOptionIds || []).filter(id => optionIds.has(id))
     }
-    return apiQuestion
+    return withImage(apiQuestion)
   }
-  return {
+  return withImage({
     type: question.type,
-    text: question.text,
+    text: questionParts.text,
     maxChars: question.maxChars || LI_DEFAULT_MAX_CHARS,
-  }
+  })
 }
 
 /**
@@ -83,17 +93,27 @@ export class LiveInteractionService {
     this.apiBase = ((config && config.apiBase) || LI_DEFAULT_API_BASE).replace(/\/+$/, '')
   }
 
-  /** Saves a new form with all its questions in one call */
+  /**
+   * Saves a new form with all its questions in one call (POST /rts/v1/question-group). batchId goes only from the
+   * Program Coordinator flow; the creator's form belongs to the program's session. The result has the new groupId
+   * and the questions as saved, each with its questionId.
+   */
   createGroup(group: LiQuestionGroup): Observable<LiCreateResult> {
-    const request = {
+    const request: any = {
       programId: group.programId,
       sessionId: group.sessionId,
-      batchId: group.batchId === undefined ? null : group.batchId,
       title: group.title,
       description: group.description || '',
       questions: group.questions.map(toApiQuestion),
     }
+    if (group.batchId) {
+      request.batchId = group.batchId
+    }
     return this.unwrap(this.http.post<RtsResponse<LiCreateResult>>(`${this.apiBase}/question-group`, { request }))
+      .pipe(map(result => ({
+        ...result,
+        questions: result && Array.isArray(result.questions) ? result.questions : [],
+      })))
   }
 
   /**

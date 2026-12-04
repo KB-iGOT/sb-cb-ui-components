@@ -26,8 +26,8 @@ const COPY_SUFFIX = ' (copy)'
  *
  * - New form: leave groupId and form unset.
  * - Use as Template: pass the copy as form, without groupId. Add makes a new form.
- * - Edit: pass groupId and the form to edit (with its updatedOn). Until the read API is available the host
- *   has to supply the form; with groupId and no form the builder stays disabled rather than overwrite the
+ * - Edit: pass groupId and the form to edit (with its updatedOn and locked, as read gives them; the
+ *   live-interaction-resource reads it). With groupId and no form the builder stays disabled rather than overwrite the
  *   form with an empty one.
  *
  * After a save it emits saved and resets to an empty new form. Delete discards the draft and emits cancelled.
@@ -232,8 +232,8 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
         action: 'created' as const,
         groupId: result.groupId,
         programId: result.programId || programId,
-        sessionId,
-        batchId,
+        sessionId: result.sessionId || sessionId,
+        batchId: result.batchId === undefined ? batchId : result.batchId,
         title,
         questionCount: result.questionCount,
         updatedOn: result.updatedOn,
@@ -250,6 +250,8 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
     this.titleTouched = false
     this.description = (form && form.description) || ''
     this.updatedOn = groupId && form ? form.updatedOn : undefined
+    // known from read, so the user is told before changing anything, not after Update is refused
+    this.locked = !!(groupId && form && form.locked)
     this.questions = form && form.questions && form.questions.length
       ? form.questions.map(toQuestionDraft)
       : [newQuestionDraft()]
