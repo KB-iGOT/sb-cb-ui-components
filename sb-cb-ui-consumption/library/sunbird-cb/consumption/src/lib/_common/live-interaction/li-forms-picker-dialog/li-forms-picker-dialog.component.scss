@@ -53,8 +53,9 @@
   }
 
   td {
-    padding: 2px 8px;
+    padding: 10px 8px;
     border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    line-height: 20px;
   }
 
   tr.expanded td {
@@ -120,6 +121,11 @@ button.li-expand-btn {
   font-weight: 700;
 }
 
+.li-details-note {
+  font-size: 13px;
+  color: $li-muted;
+}
+
 .li-details-actions {
   display: flex;
   align-items: center;
@@ -135,6 +141,11 @@ button.li-expand-btn {
   overflow-y: auto;
   overscroll-behavior: contain;
   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+
+  // every image, its own or inside the rich text, opens bigger (hover) and in full (click)
+  ::ng-deep img {
+    cursor: zoom-in;
+  }
 }
 
 .li-question {
@@ -232,17 +243,17 @@ button.li-expand-btn {
 
 .li-pager {
   display: flex;
+  grid-column: 2;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  margin-top: 12px;
 }
 
 .li-pager-page {
-  min-width: 32px;
-  height: 32px;
+  min-width: 28px;
+  height: 28px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 14px;
   background: transparent;
   font-size: 14px;
   cursor: pointer;
@@ -257,8 +268,15 @@ button.li-expand-btn {
   padding: 0 4px;
 }
 
+// one row: the pager in the middle, Close on the right
 .li-picker-footer {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.li-picker-close {
+  grid-column: 3;
+  justify-self: end;
 }

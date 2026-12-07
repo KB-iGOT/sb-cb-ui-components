@@ -1,5 +1,4 @@
 import { Subject, of } from 'rxjs'
-import { LiCopyTitleDialogComponent } from '../li-copy-title-dialog/li-copy-title-dialog.component'
 import { LiFormsPickerDialogComponent } from './li-forms-picker-dialog.component'
 import { LiveInteractionResourceComponent } from '../live-interaction-resource/live-interaction-resource.component'
 
@@ -12,22 +11,20 @@ describe('LiFormsPickerDialogComponent', () => {
   let component: LiFormsPickerDialogComponent
   let service: { searchGroups: jest.Mock, readGroup: jest.Mock }
   let read: Subject<any>
-  let titleClosed: Subject<any>
-  let titleDialog: { open: jest.Mock }
+  let imageZoom: { showHover: jest.Mock, hideHover: jest.Mock, open: jest.Mock, close: jest.Mock }
   let dialogRef: { close: jest.Mock }
 
   const target = { programId: 'do_T', sessionId: 'do_TS', batchId: null }
 
   function create(data: any = { remainingSlots: 2, target }) {
     read = new Subject<any>()
-    titleClosed = new Subject<any>()
     service = {
       searchGroups: jest.fn(() => of({ totalCount: 25, items: [form('g1'), form('g2'), form('g3')] })),
       readGroup: jest.fn(() => read),
     }
-    titleDialog = { open: jest.fn(() => ({ afterClosed: () => titleClosed })) }
     dialogRef = { close: jest.fn() }
-    component = new LiFormsPickerDialogComponent(dialogRef as any, data, service as any, titleDialog as any)
+    imageZoom = { showHover: jest.fn(), hideHover: jest.fn(), open: jest.fn(), close: jest.fn() }
+    component = new LiFormsPickerDialogComponent(dialogRef as any, data, service as any, imageZoom as any)
     component.ngOnInit()
   }
 
@@ -110,6 +107,14 @@ describe('LiFormsPickerDialogComponent', () => {
     expect(component.items.map(item => component.isAttached(item))).toEqual([true, false, false])
   })
 
+  it('makes a form the session already has view-only: neither Edit nor Use acts on it', () => {
+    create({ remainingSlots: 2, attachedGroupIds: ['g1'], target })
+    const read = { groupId: 'g1', programId: 'p', sessionId: 's', title: 'Form g1', questionCount: 0, locked: false, questions: [] }
+    component.edit(form('g1'), read as any)
+    component.useTemplate(form('g1'), read as any)
+    expect(dialogRef.close).not.toHaveBeenCalled()
+  })
+
   describe('Edit Interaction and Use Interaction', () => {
     const read = (locked: boolean) => ({ groupId: 'g2', programId: 'p', sessionId: 's', title: 'Form g2', questionCount: 0, locked, questions: [] })
 
@@ -119,29 +124,54 @@ describe('LiFormsPickerDialogComponent', () => {
       expect(dialogRef.close).toHaveBeenLastCalledWith({ action: 'edit', form: form('g2'), read: read(true) })
     })
 
-    it('Use asks for the copy\'s title, with the source title and the title rules, then closes with the new form', () => {
-      create({ remainingSlots: 2, target, titleMinLength: 10, titleMaxLength: 100 })
-      component.useTemplate(form('g2'), read(true) as any)
-      expect(titleDialog.open).toHaveBeenCalledWith(LiCopyTitleDialogComponent, expect.objectContaining({ data: {
-        copy: { programId: 'p', sessionId: 's', groupId: 'g2', target: { programId: 'do_T', sessionId: 'do_TS', batchId: null } },
-        title: 'Form g2', titleMinLength: 10, titleMaxLength: 100, titlePattern: undefined, titlePatternError: undefined,
-      } }))
-      // one Title Change at a time
-      component.useTemplate(form('g3'), read(false) as any)
-      expect(titleDialog.open).toHaveBeenCalledTimes(1)
+    it('Use attaches the form itself, with its own session as the source; no copy API, no Title Change', () => {
+      create({ remainingSlots: 2, target: { programId: 'do_T', sessionId: 'do_TS', batchId: 'b1' } })
+      component.useTemplate(form('g2'), { ...read(true), updatedOn: 'u2', questionCount: 3 } as any)
+      expect(dialogRef.close).toHaveBeenLastCalledWith({ action: 'used', saved: {
+        action: 'used', groupId: 'g2', programId: 'p', sessionId: 'do_TS', batchId: 'b1', title: 'Form g2',
+        questionCount: 3, updatedOn: 'u2', sourceSessionId: 's',
+      } })
+    })
+  })
 
-      const saved = { action: 'created', groupId: 'g9', title: 'Renamed' }
-      titleClosed.next(saved)
-      expect(dialogRef.close).toHaveBeenLastCalledWith({ action: 'copied', saved })
+  describe('images in questions and options', () => {
+    const on = (target: any) => ({ target, preventDefault: jest.fn() } as any)
+
+    it('shows a bigger view of an image on hover, and drops it when the pointer leaves or the list scrolls', () => {
+      create()
+      const image = document.createElement('img')
+      component.onImageOver(on(image))
+      expect(imageZoom.showHover).toHaveBeenCalledWith(image)
+      component.onImageOut(on(image))
+      component.onQuestionsScroll()
+      expect(imageZoom.hideHover).toHaveBeenCalledTimes(2)
     })
 
-    it('stays open when Title Change is cancelled', () => {
+    it('opens an image in full on click', () => {
       create()
-      component.useTemplate(form('g2'), read(false) as any)
-      titleClosed.next(undefined)
-      expect(dialogRef.close).not.toHaveBeenCalled()
-      component.useTemplate(form('g2'), read(false) as any)
-      expect(titleDialog.open).toHaveBeenCalledTimes(2)
+      const image = document.createElement('img')
+      const click = on(image)
+      component.onImageClick(click)
+      expect(imageZoom.open).toHaveBeenCalledWith(image)
+      expect(click.preventDefault).toHaveBeenCalled()
+    })
+
+    it('ignores everything but images', () => {
+      create()
+      const text = document.createElement('span')
+      component.onImageOver(on(text))
+      component.onImageOut(on(text))
+      component.onImageClick(on(text))
+      expect(imageZoom.showHover).not.toHaveBeenCalled()
+      expect(imageZoom.hideHover).not.toHaveBeenCalled()
+      expect(imageZoom.open).not.toHaveBeenCalled()
+    })
+
+    it('closes any view when the dialog goes', () => {
+      create()
+      component.ngOnDestroy()
+      expect(imageZoom.hideHover).toHaveBeenCalled()
+      expect(imageZoom.close).toHaveBeenCalled()
     })
   })
 
@@ -207,8 +237,7 @@ describe('LiveInteractionResourceComponent', () => {
   it('opens the picker with the free slots and attached forms', () => {
     component.useExisting()
     expect(dialog.open.mock.calls[0][1].data).toEqual({ remainingSlots: 2, attachedGroupIds: ['g1'],
-      target: { programId: 'do_P1', sessionId: 'do_S1', batchId: null }, titleMinLength: 1, titleMaxLength: 70,
-      titlePattern: null, titlePatternError: null })
+      target: { programId: 'do_P1', sessionId: 'do_S1', batchId: null } })
     closed.next(undefined)
     expect(component.builderOpen).toBe(false)
   })
@@ -236,13 +265,13 @@ describe('LiveInteractionResourceComponent', () => {
       expect(component.builderForm).toEqual({ title: 'Warm up (Copy)', description: 'd', questions: [withoutId] })
     })
 
-    it('Use Interaction attaches the form the picker copied', () => {
+    it('Use Interaction attaches the form the picker hands back as it is', () => {
       const saved: any[] = []
       component.formSaved.subscribe((event: any) => saved.push(event))
       component.useExisting()
-      const copy = { action: 'created', groupId: 'g9', programId: 'do_P1', sessionId: 'do_S1', batchId: null,
-        title: 'Warm up (Copy)', questionCount: 1, updatedOn: 'u9' }
-      closed.next({ action: 'copied', saved: copy })
+      const copy = { action: 'used', groupId: 'g7', programId: 'do_P1', sessionId: 'do_S1', batchId: null,
+        title: 'Warm up', questionCount: 1, updatedOn: 'u7', sourceSessionId: 'do_S0' }
+      closed.next({ action: 'used', saved: copy })
       expect(saved).toEqual([copy])
       expect(component.builderOpen).toBe(false)
     })
@@ -253,7 +282,7 @@ describe('LiveInteractionResourceComponent', () => {
       expect(component.builderOpen).toBe(true)
 
       component.useExisting()
-      closed.next({ action: 'copied', saved: { action: 'created', groupId: 'g9', title: 'Renamed' } })
+      closed.next({ action: 'used', saved: { action: 'used', groupId: 'g9', title: 'Warm up' } })
       expect(component.builderOpen).toBe(false)
       expect(component.picked).toBeNull()
       expect(component.builderForm).toBeNull()
@@ -306,6 +335,13 @@ describe('LiveInteractionResourceComponent', () => {
         questionCount: 1, questions: [question] })
       expect(component.loadingForm).toBe(false)
       expect(component.editForm).toEqual({ title: 'Warm up', description: 'd', updatedOn: 'u1', locked: false, questions: [question] })
+    })
+
+    it('reads a form attached from another session with that session, and tells the builder', () => {
+      component.editSessionId = 'do_S0'
+      editGroup('do_g1')
+      expect(liService.readGroup).toHaveBeenCalledWith('do_P1', 'do_g1', 'do_S0')
+      expect(component.formSessionId).toBe('do_S0')
     })
 
     it('passes on that the form is locked', () => {

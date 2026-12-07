@@ -1,9 +1,9 @@
 import { Component, Inject, OnDestroy, OnInit } from '@angular/core'
-import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog'
+import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog'
 import { Subscription } from 'rxjs'
 import { LI_DEFAULT_PAGE_SIZE, LI_QUESTION_MODES, LI_QUESTION_TYPES } from '../constants/live-interaction.constants'
-import { LiCopyTitleDialogComponent, LiCopyTitleDialogData } from '../li-copy-title-dialog/li-copy-title-dialog.component'
 import { LiFormSaved, LiOption, LiQuestion, LiReadResult, LiveInteractionFormSummary } from '../models/live-interaction.model'
+import { LiImageZoomService } from '../services/li-image-zoom.service'
 import { LiveInteractionService } from '../services/live-interaction.service'
 
 export interface LiPickerDialogData {
@@ -11,13 +11,8 @@ export interface LiPickerDialogData {
   remainingSlots: number
   /** forms the session already has; marked in the list */
   attachedGroupIds?: string[]
-  /** the session a form is copied into by Use Interaction */
+  /** the session Use Interaction attaches a form to */
   target: { programId: string, sessionId: string, batchId?: string | null }
-  /** the copy's title rules in Title Change, as the builder's */
-  titleMinLength?: number
-  titleMaxLength?: number
-  titlePattern?: RegExp | string | null
-  titlePatternError?: string | null
 }
 
 /** A form's questions, read when its row is first expanded */
@@ -29,20 +24,21 @@ export interface LiPickerFormDetails {
 
 /**
  * - edit: open the builder on a copy of that form, to change; Create saves it as a new form.
- * - copied: Use Interaction copied the form into the session (Title Change, then the copy API); attach the new form.
+ * - used: Use Interaction; attach that form as it is (its groupId, with the session it belongs to). No copy is made.
  * - createNew: open an empty builder.
  */
 export type LiPickerDialogResult =
   | { action: 'edit', form: LiveInteractionFormSummary, read: LiReadResult }
-  | { action: 'copied', saved: LiFormSaved }
+  | { action: 'used', saved: LiFormSaved }
   | { action: 'createNew' }
   | undefined
 
 /**
  * The "Live Interaction" dialog for Use Existing (spec §3.6): the forms, a page at a time from search with no
  * organisation or created-by filter. Expanding a row reads that form (read API) and shows each question with its
- * options. Edit Interaction opens the builder on a copy; Use Interaction asks for the copy's title (Title Change) and
- * copies it into the session (copy API).
+ * options. Edit Interaction opens the builder on a copy; Use Interaction attaches the form itself (its groupId and
+ * source session), with no copy API call. A form the session already has is view-only: its row reads View and has
+ * neither action (it is edited from the session's own resource row).
  */
 @Component({
   selector: 'sb-uic-li-forms-picker-dialog',
@@ -63,8 +59,6 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
   details = new Map<string, LiPickerFormDetails>()
 
   private searchSub: Subscription | null = null
-  /** Title Change is open */
-  private titleSub: Subscription | null = null
   private readSubs: Subscription[] = []
   private attached: Set<string>
 
@@ -72,7 +66,7 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
     private dialogRef: MatDialogRef<LiFormsPickerDialogComponent, LiPickerDialogResult>,
     @Inject(MAT_DIALOG_DATA) public data: LiPickerDialogData,
     private liveInteractionService: LiveInteractionService,
-    private dialog: MatDialog,
+    private imageZoom: LiImageZoomService,
   ) {
     this.attached = new Set((data && data.attachedGroupIds) || [])
   }
@@ -85,9 +79,8 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
     if (this.searchSub) {
       this.searchSub.unsubscribe()
     }
-    if (this.titleSub) {
-      this.titleSub.unsubscribe()
-    }
+    this.imageZoom.hideHover()
+    this.imageZoom.close()
     this.readSubs.forEach(sub => sub.unsubscribe())
   }
 
@@ -181,6 +174,33 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
     return [type ? type.label : question.type, mode ? mode.label : ''].filter(Boolean).join(' · ')
   }
 
+  /** An image in a question or option (its own, or inside the rich text): a bigger view beside it */
+  onImageOver(event: Event): void {
+    const image = imageOf(event)
+    if (image) {
+      this.imageZoom.showHover(image)
+    }
+  }
+
+  onImageOut(event: Event): void {
+    if (imageOf(event)) {
+      this.imageZoom.hideHover()
+    }
+  }
+
+  /** Clicking an image opens it in full; the list scrolling moves the image from under its preview */
+  onImageClick(event: Event): void {
+    const image = imageOf(event)
+    if (image) {
+      event.preventDefault()
+      this.imageZoom.open(image)
+    }
+  }
+
+  onQuestionsScroll(): void {
+    this.imageZoom.hideHover()
+  }
+
   /** a choice question's correct options; none for a poll */
   isCorrect(question: LiQuestion, option: LiOption): boolean {
     return question.mode !== 'POLL' && (question.correctOptionIds || []).indexOf(option.id) >= 0
@@ -188,38 +208,33 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
 
   /** Edit Interaction: the builder opens on a copy, so the form itself is never changed */
   edit(form: LiveInteractionFormSummary, read: LiReadResult): void {
+    if (this.isAttached(form)) {
+      return
+    }
     this.dialogRef.close({ action: 'edit', form, read })
   }
 
-  /** Use Interaction: Title Change names the copy and makes it; then this dialog closes with the new form */
+  /**
+   * Use Interaction: the form is attached to the session as it is. Nothing is copied: the session refers to the
+   * form's groupId and the session that owns it (sourceSessionId).
+   */
   useTemplate(form: LiveInteractionFormSummary, read: LiReadResult): void {
     const target = this.data && this.data.target
-    if (this.titleSub || !target) {
+    if (!target || this.isAttached(form)) {
       return
     }
-    const data: LiCopyTitleDialogData = {
-      copy: {
-        programId: read.programId || form.programId,
-        sessionId: read.sessionId || form.sessionId,
-        groupId: read.groupId || form.groupId,
-        target: { programId: target.programId, sessionId: target.sessionId, batchId: target.batchId || null },
-      },
+    const saved: LiFormSaved = {
+      action: 'used',
+      groupId: read.groupId || form.groupId,
+      programId: read.programId || form.programId,
+      sessionId: target.sessionId,
+      batchId: target.batchId || null,
       title: read.title || form.title || '',
-      titleMinLength: this.data.titleMinLength,
-      titleMaxLength: this.data.titleMaxLength,
-      titlePattern: this.data.titlePattern,
-      titlePatternError: this.data.titlePatternError,
+      questionCount: read.questionCount,
+      updatedOn: read.updatedOn || '',
+      sourceSessionId: read.sessionId || form.sessionId || null,
     }
-    const ref = this.dialog.open<LiCopyTitleDialogComponent, LiCopyTitleDialogData, LiFormSaved | undefined>(
-      LiCopyTitleDialogComponent,
-      { data, width: '480px', maxWidth: '95vw', panelClass: 'sb-uic-li-picker-panel' },
-    )
-    this.titleSub = ref.afterClosed().subscribe(saved => {
-      this.titleSub = null
-      if (saved) {
-        this.dialogRef.close({ saved, action: 'copied' })
-      }
-    })
+    this.dialogRef.close({ saved, action: 'used' })
   }
 
   createNew(): void {
@@ -237,4 +252,9 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
   trackByIndex(index: number): number {
     return index
   }
+}
+
+function imageOf(event: Event): HTMLImageElement | null {
+  const target = event.target as HTMLElement | null
+  return target && target.tagName === 'IMG' ? target as HTMLImageElement : null
 }

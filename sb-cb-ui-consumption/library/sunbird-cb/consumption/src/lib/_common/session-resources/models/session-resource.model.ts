@@ -16,6 +16,11 @@ export interface SessionResource {
   artifactUrl?: string
   /** Live Interaction: the question group id */
   groupId?: string
+  /**
+   * Live Interaction attached as it is from another session (Use Interaction): the session that owns the form.
+   * The form is read and updated with it. Not set for a form made in this session.
+   */
+  sourceSessionId?: string
   /** 1..3, the table's Sr. No. */
   order: number
   /** shown and opened, but not edited or deleted, e.g. the legacy single `sessionContent` file */

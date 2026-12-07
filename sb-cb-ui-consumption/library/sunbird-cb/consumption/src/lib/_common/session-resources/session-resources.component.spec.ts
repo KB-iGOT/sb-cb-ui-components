@@ -119,6 +119,22 @@ describe('SessionResourcesComponent', () => {
     expect(component.list.map(resource => resource.name)).toEqual(['Agenda', 'Quiz 2'])
   })
 
+  it('attaches a form used as it is with the session that owns it, and edits it with that session', async () => {
+    create([html])
+    component.onFormSaved({ action: 'used', groupId: 'g5', programId: 'p', sessionId: 'do_session', batchId: null, title: 'Poll',
+      questionCount: 1, updatedOn: 't', sourceSessionId: 'do_other' })
+    await flush()
+    expect(component.list[1]).toEqual({ identifier: 'g5', groupId: 'g5', name: 'Poll', type: 'liveInteraction', order: 2,
+      sourceSessionId: 'do_other' })
+
+    component.edit(component.list[1])
+    expect(component.editingSessionId).toBe('do_other')
+    component.onFormSaved({ action: 'updated', groupId: 'g5', programId: 'p', sessionId: 'do_session', batchId: null, title: 'Poll 2',
+      questionCount: 1, updatedOn: 't2' })
+    await flush()
+    expect(component.list[1]).toEqual(expect.objectContaining({ name: 'Poll 2', sourceSessionId: 'do_other' }))
+  })
+
   it('attaches picked forms up to the free slots, skipping ones already there', async () => {
     create([li])
     const form = (groupId: string) => ({ groupId, title: groupId } as any)
@@ -139,6 +155,54 @@ describe('SessionResourcesComponent', () => {
     dialogClosed.next(true)
     await flush()
     expect(emitted[0]).toEqual([{ ...li, order: 1 }])
+  })
+
+  describe('the delete prompt', () => {
+    const prompt = () => dialog.open.mock.calls[0][1].data
+    const confirmLabel = () => prompt().buttons[1].text
+
+    it('asks to delete a file resource from the session', () => {
+      create([html])
+      component.remove(html)
+      expect(prompt().description).toBe('Delete "Agenda" from this session?')
+      expect(confirmLabel()).toBe('Delete')
+    })
+
+    it('says a Live Interaction the host deletes with its row is deleted permanently', () => {
+      create([li])
+      ;(dataSource as any).deletesPermanently = jest.fn(() => true)
+      component.remove(li)
+      expect((dataSource as any).deletesPermanently).toHaveBeenCalledWith('do_session', li)
+      expect(prompt().description).toBe('This live interaction "Warm up" will be deleted permanently. This can\'t be undone.')
+      expect(confirmLabel()).toBe('Delete')
+    })
+
+    it('says a Live Interaction from another session is only removed from this one', () => {
+      const used = { ...li, sourceSessionId: 'do_other' }
+      create([used])
+      ;(dataSource as any).deletesPermanently = jest.fn(() => false)
+      component.remove(used)
+      expect(prompt().description)
+        .toBe('This live interaction "Warm up" will be removed from this session. The live interaction itself will not be deleted.')
+      expect(confirmLabel()).toBe('Remove')
+    })
+
+    it('says removed when the host deletes nothing for good', () => {
+      create([li])
+      component.remove(li)
+      expect(confirmLabel()).toBe('Remove')
+    })
+  })
+
+  it('keeps the owning session of a picked form from another session, not of its own', async () => {
+    create()
+    component.onFormsPicked([
+      { groupId: 'g1', title: 'Other', sessionId: 'do_other' } as any,
+      { groupId: 'g2', title: 'Own', sessionId: 'do_session' } as any,
+    ])
+    await flush()
+    expect(component.list[0].sourceSessionId).toBe('do_other')
+    expect(component.list[1].sourceSessionId).toBeUndefined()
   })
 
   it('asks the host to remove what goes with a resource, then stores the list without it', async () => {

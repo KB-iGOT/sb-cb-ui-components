@@ -48,6 +48,11 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
   @Input() batchId: string | null = null
   /** set to edit that form */
   @Input() groupId: string | null = null
+  /**
+   * edit only: the session that owns the form, when it differs from sessionId (a form attached as it is from another
+   * session); the update is sent with it. A new form (Add, Use as Template) is always made in sessionId.
+   */
+  @Input() groupSessionId: string | null = null
   /** prefills the builder: the form to edit, or a copy to save as new */
   @Input() form: LiFormValue | null = null
   /** read-only, for example while the course is in review */
@@ -216,8 +221,11 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
     const batchId = this.batchId
     if (this.editingGroupId) {
       const groupId = this.editingGroupId
+      const groupSessionId = this.groupSessionId || sessionId
       return this.liveInteractionService
-        .updateGroup(programId, groupId, { sessionId, title, description: this.description, updatedOn: this.updatedOn, questions })
+        .updateGroup(programId, groupId, {
+          sessionId: groupSessionId, title, description: this.description, updatedOn: this.updatedOn, questions,
+        })
         .pipe(map(result => ({
           action: 'updated' as const,
           groupId: result.groupId || groupId,

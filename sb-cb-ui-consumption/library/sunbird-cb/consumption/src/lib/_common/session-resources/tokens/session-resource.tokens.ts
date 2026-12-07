@@ -34,6 +34,13 @@ export abstract class SessionResourceDataSource {
    * with it, e.g. deleting a Live Interaction form. Rejects to keep the resource; the list is then not stored.
    */
   removeResource?(sessionId: string, resource: SessionResource): Promise<void>
+
+  /**
+   * Optional. True when removeResource deletes something for good with the row, e.g. a Live Interaction form made in
+   * this session. Picks the delete prompt: "deleted permanently" when true, "removed from this session" when false.
+   * Not given: nothing is deleted for good.
+   */
+  deletesPermanently?(sessionId: string, resource: SessionResource): boolean
 }
 
 /** The host's data source; <sb-uic-session-resources [dataSource]> takes precedence when both are given */

@@ -32,6 +32,7 @@
         [attachedGroupIds]="attachedGroupIds" [discardLabel]="discardLabel" [titleMinLength]="titleMinLength"
         [titleMaxLength]="titleMaxLength" [titlePattern]="liveInteractionTitlePattern"
         [titlePatternError]="liveInteractionTitlePatternError" [disabled]="saving" [editGroupId]="editingGroupId"
+        [editSessionId]="editingSessionId"
         (formSaved)="onFormSaved($event)" (formsPicked)="onFormsPicked($event)" (cancelled)="onEditorCancelled()">
       </sb-uic-live-interaction-resource>
     </div>

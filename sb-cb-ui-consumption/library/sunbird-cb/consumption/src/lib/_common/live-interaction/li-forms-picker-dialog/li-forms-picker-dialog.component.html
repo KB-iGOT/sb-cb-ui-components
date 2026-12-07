@@ -28,9 +28,9 @@
             <td class="li-col-expand">
               <button type="button" class="li-btn li-expand-btn" [attr.aria-expanded]="expandedGroupId === form.groupId"
                 [attr.aria-controls]="'li-picker-details-' + form.groupId"
-                [matTooltip]="expandedGroupId === form.groupId ? '' : 'See the questions, then edit or use this interaction'"
+                [matTooltip]="expandedGroupId === form.groupId ? '' : (isAttached(form) ? 'See the questions of this interaction' : 'See the questions, then edit or use this interaction')"
                 (click)="toggleExpanded(form)">
-                {{ expandedGroupId === form.groupId ? 'Hide' : 'View & Use' }}
+                {{ expandedGroupId === form.groupId ? 'Hide' : (isAttached(form) ? 'View' : 'View & Use') }}
                 <mat-icon>{{ expandedGroupId === form.groupId ? 'expand_less' : 'expand_more' }}</mat-icon>
               </button>
             </td>
@@ -49,20 +49,22 @@
                 <ng-container *ngIf="info.form as read">
                   <div class="li-details-strip">
                     <span class="li-total">Total: {{ read.questionCount }} {{ read.questionCount === 1 ? 'question' : 'questions' }}</span>
-                    <div class="li-details-actions">
+                    <span *ngIf="isAttached(form)" class="li-details-note">Already added to this session</span>
+                    <div class="li-details-actions" *ngIf="!isAttached(form)">
                       <button type="button" class="li-btn"
                         matTooltip="Change a copy of it, then create it for this session" (click)="edit(form, read)">
                         <mat-icon>edit</mat-icon>
                         Edit Interaction
                       </button>
                       <button type="button" class="li-btn"
-                        matTooltip="Add a copy of it to this session as it is" (click)="useTemplate(form, read)">
+                        matTooltip="Add it to this session as it is" (click)="useTemplate(form, read)">
                         <mat-icon>content_copy</mat-icon>
                         Use Interaction
                       </button>
                     </div>
                   </div>
-                  <ol class="li-details-questions" tabindex="0" aria-label="Questions">
+                  <ol class="li-details-questions" tabindex="0" aria-label="Questions" (mouseover)="onImageOver($event)"
+                    (mouseout)="onImageOut($event)" (click)="onImageClick($event)" (scroll)="onQuestionsScroll()">
                     <li *ngFor="let question of read.questions; let q = index; trackBy: trackByIndex" class="li-question">
                       <div class="li-question-head">
                         <span class="li-question-no">Q{{ q + 1 }}.</span>
@@ -99,25 +101,23 @@
       <button type="button" class="li-btn" (click)="search()">Retry</button>
     </div>
     <div class="li-picker-state" *ngIf="!loading && !loadError && !items.length">No forms found</div>
-
   </mat-dialog-content>
 
-  <nav class="li-pager" *ngIf="pageCount > 1" aria-label="Pages">
-    <button type="button" class="li-icon-btn" aria-label="Previous page" [disabled]="page === 0" (click)="goTo(page - 1)">
-      <mat-icon>chevron_left</mat-icon>
-    </button>
-    <ng-container *ngFor="let p of pages">
-      <span *ngIf="p === null" class="li-pager-gap">…</span>
-      <button *ngIf="p !== null" type="button" class="li-pager-page" [class.current]="p === page"
-        [attr.aria-current]="p === page ? 'page' : null" (click)="goTo(p)">{{ p + 1 }}</button>
-    </ng-container>
-    <button type="button" class="li-icon-btn" aria-label="Next page" [disabled]="page >= pageCount - 1"
-      (click)="goTo(page + 1)">
-      <mat-icon>chevron_right</mat-icon>
-    </button>
-  </nav>
-
   <div class="li-picker-footer">
-    <button type="button" class="li-btn" (click)="close()">Close</button>
+    <nav class="li-pager" *ngIf="pageCount > 1" aria-label="Pages">
+      <button type="button" class="li-icon-btn" aria-label="Previous page" [disabled]="page === 0" (click)="goTo(page - 1)">
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+      <ng-container *ngFor="let p of pages">
+        <span *ngIf="p === null" class="li-pager-gap">…</span>
+        <button *ngIf="p !== null" type="button" class="li-pager-page" [class.current]="p === page"
+          [attr.aria-current]="p === page ? 'page' : null" (click)="goTo(p)">{{ p + 1 }}</button>
+      </ng-container>
+      <button type="button" class="li-icon-btn" aria-label="Next page" [disabled]="page >= pageCount - 1"
+        (click)="goTo(page + 1)">
+        <mat-icon>chevron_right</mat-icon>
+      </button>
+    </nav>
+    <button type="button" class="li-btn li-picker-close" (click)="close()">Close</button>
   </div>
 </div>

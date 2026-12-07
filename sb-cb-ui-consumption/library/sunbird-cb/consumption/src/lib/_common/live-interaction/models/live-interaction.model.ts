@@ -152,9 +152,12 @@ export interface LiFormValue {
   questions: LiQuestion[]
 }
 
-/** What the form builder emits once a form is saved, for the host to add or refresh its resource row */
+/**
+ * What the form builder emits once a form is saved, for the host to add or refresh its resource row; and what Use
+ * Interaction hands back (action 'used'): an existing form attached as it is, with no copy made.
+ */
 export interface LiFormSaved {
-  action: 'created' | 'updated'
+  action: 'created' | 'updated' | 'used'
   groupId: string
   programId: string
   sessionId: string
@@ -162,6 +165,11 @@ export interface LiFormSaved {
   title: string
   questionCount: number
   updatedOn: string
+  /**
+   * 'used' only: the session the form was made in, which owns it (its programId and groupId are the form's own).
+   * The form is read and updated with this session.
+   */
+  sourceSessionId?: string | null
 }
 
 /** The envelope every RTS response comes in */

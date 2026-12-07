@@ -179,6 +179,13 @@ describe('LiFormBuilderComponent', () => {
     expect(component.isEdit).toBe(false)
   })
 
+  it('updates a form attached from another session with the session that owns it', () => {
+    service.updateGroup.mockReturnValue(of({ groupId: 'g7', questionCount: 2, updatedOn: 'T2' }))
+    setInputs({ groupId: 'g7', groupSessionId: 'do_source', form: savedForm })
+    component.submit()
+    expect(service.updateGroup).toHaveBeenCalledWith('do_program', 'g7', expect.objectContaining({ sessionId: 'do_source' }))
+  })
+
   it('uses a form without groupId as a template for a new form', () => {
     service.createGroup.mockReturnValue(of({ groupId: 'g9', programId: 'do_program', questionCount: 2, updatedOn: 'T' }))
     setInputs({ form: savedForm })

@@ -14,7 +14,8 @@
   </div>
 
   <sb-uic-li-form-builder *ngIf="builderOpen && !loadingForm" class="li-resource-builder" [programId]="programId"
-    [sessionId]="sessionId" [batchId]="batchId" [groupId]="editGroupId" [form]="builderForm"
+    [sessionId]="sessionId" [groupSessionId]="isEditing ? formSessionId : null" [batchId]="batchId"
+    [groupId]="editGroupId" [form]="builderForm"
     [disabled]="disabled" [discardLabel]="isEditing || picked ? 'Cancel' : discardLabel" [submitLabel]="submitLabel"
     [titleMinLength]="titleMinLength" [titleMaxLength]="titleMaxLength" [titlePattern]="titlePattern"
     [titlePatternError]="titlePatternError" (saved)="onSaved($event)"

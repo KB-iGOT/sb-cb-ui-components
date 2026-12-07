@@ -14,9 +14,8 @@ import { LiveInteractionService } from '../services/live-interaction.service'
 /**
  * The Live Interaction resource editor (spec §3.4): Create New Interaction opens the form builder here;
  * Use Existing opens the Live Interaction picker: its Edit Interaction opens the builder on a copy of a form (Create
- * makes it a new form), and its Use Interaction names a copy (Title Change) and copies the form into the session (copy
- * API). Either way the host gets
- * the new form to attach (formSaved).
+ * makes it a new form), and its Use Interaction attaches the form itself, with no copy (action 'used', with the
+ * form's own session as sourceSessionId). Either way the host gets the form to attach (formSaved).
  * With editGroupId set it reads that form and opens the builder on it; Update saves it, Cancel drops the edit.
  */
 @Component({
@@ -44,6 +43,8 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
   @Input() titlePatternError: string | null = null
   /** set to edit that attached form (its question group id); null to add a new one */
   @Input() editGroupId: string | null = null
+  /** the session that owns the form being edited, when it was attached from another session (Use Interaction) */
+  @Input() editSessionId: string | null = null
 
   /** a form made in the builder; attach it */
   @Output() formSaved = new EventEmitter<LiFormSaved>()
@@ -65,7 +66,7 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
   constructor(private dialog: MatDialog, private liveInteractionService: LiveInteractionService) { }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['editGroupId']) {
+    if (changes['editGroupId'] || changes['editSessionId']) {
       this.loadForEdit(this.editGroupId)
     }
   }
@@ -79,6 +80,11 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
 
   get isEditing(): boolean {
     return !!this.editGroupId
+  }
+
+  /** the session the edited form belongs to: its source session when attached from another, else this one */
+  get formSessionId(): string {
+    return (this.isEditing && this.editSessionId) || this.sessionId
   }
 
   get full(): boolean {
@@ -110,10 +116,6 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
       remainingSlots: this.remainingSlots,
       attachedGroupIds: this.attachedGroupIds,
       target: { programId: this.programId, sessionId: this.sessionId, batchId: this.batchId },
-      titleMinLength: this.titleMinLength,
-      titleMaxLength: this.titleMaxLength,
-      titlePattern: this.titlePattern,
-      titlePatternError: this.titlePatternError,
     }
     const ref = this.dialog.open<LiFormsPickerDialogComponent, LiPickerDialogData, LiPickerDialogResult>(
       LiFormsPickerDialogComponent,
@@ -126,8 +128,8 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
       if (!result) {
         return
       }
-      if (result.action === 'copied') {
-        // the copy is made and goes straight to the session; a draft left open in the builder is dropped
+      if (result.action === 'used') {
+        // the form goes straight to the session as it is; a draft left open in the builder is dropped
         this.onSaved(result.saved)
         return
       }
@@ -160,7 +162,7 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
     this.picked = null
     this.builderOpen = true
     this.loadingForm = true
-    this.readSub = this.liveInteractionService.readGroup(this.programId, groupId, this.sessionId || null).subscribe({
+    this.readSub = this.liveInteractionService.readGroup(this.programId, groupId, this.formSessionId || null).subscribe({
       next: result => {
         this.loadingForm = false
         this.editForm = toFormValue(result)

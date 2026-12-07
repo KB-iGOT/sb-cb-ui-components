@@ -229,7 +229,9 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
     if (!this.remainingSlots) {
       return
     }
-    this.persist([...this.list, this.liveInteractionResource(event.groupId, event.title)], 'addLiveInteraction')
+    // Use Interaction attaches a form as it is: the row keeps the session that owns it
+    const sourceSessionId = event.action === 'used' ? event.sourceSessionId : null
+    this.persist([...this.list, this.liveInteractionResource(event.groupId, event.title, sourceSessionId)], 'addLiveInteraction')
   }
 
   /** forms were picked in Use Existing */
@@ -238,7 +240,8 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
     const added = forms
       .filter(form => !attached.has(form.groupId))
       .slice(0, this.remainingSlots)
-      .map(form => this.liveInteractionResource(form.groupId, form.title))
+      // attached as they are: a form from another session keeps the session that owns it
+      .map(form => this.liveInteractionResource(form.groupId, form.title, form.sessionId))
     if (added.length) {
       this.persist([...this.list, ...added], 'attachLiveInteraction')
     }
@@ -261,17 +264,18 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
     if (this.busy || this.isLocked(resource)) {
       return
     }
+    const prompt = this.removePrompt(resource)
     const ref = this.dialog.open(ConfirmationDialogComponent, {
       width: '420px',
       autoFocus: false,
       data: {
         iconName: 'delete',
         type: 'warning',
-        description: `Delete "${resource.name}" from this session?`,
+        description: prompt.description,
         buttonsPositionClass: 'justify-center',
         buttons: [
           { text: 'Cancel', response: false, classes: 'btn-out-line' },
-          { text: 'Delete', response: true, classes: 'succes-button' },
+          { text: prompt.confirm, response: true, classes: 'succes-button' },
         ],
       },
     })
@@ -286,6 +290,27 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
         this.deleteResource(resource)
       }
     })
+  }
+
+  /**
+   * The delete prompt. A Live Interaction the host deletes for good with its row (a form made in this session) says so;
+   * one attached from another session (Use Interaction) is only taken off this session, and the form stays.
+   */
+  private removePrompt(resource: SessionResource): { description: string, confirm: string } {
+    if (resource.type !== 'liveInteraction') {
+      return { description: `Delete "${resource.name}" from this session?`, confirm: 'Delete' }
+    }
+    const source = this.source
+    if (source && source.deletesPermanently && source.deletesPermanently(this.sessionId, resource)) {
+      return {
+        description: `This live interaction "${resource.name}" will be deleted permanently. This can't be undone.`,
+        confirm: 'Delete',
+      }
+    }
+    return {
+      description: `This live interaction "${resource.name}" will be removed from this session. The live interaction itself will not be deleted.`,
+      confirm: 'Remove',
+    }
   }
 
   /** What goes with the resource first (the host's removeResource, e.g. its Live Interaction form), then the list */
@@ -314,6 +339,12 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   get editingGroupId(): string | null {
     const editing = this.editing
     return editing && editing.type === 'liveInteraction' ? editing.groupId || editing.identifier : null
+  }
+
+  /** the session that owns that form, when it was attached as it is from another session (Use Interaction) */
+  get editingSessionId(): string | null {
+    const editing = this.editing
+    return editing && editing.type === 'liveInteraction' ? editing.sourceSessionId || null : null
   }
 
   trackByKey(_index: number, type: SessionResourceTypeConfig): string {
@@ -389,7 +420,12 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
     }
   }
 
-  private liveInteractionResource(groupId: string, title: string): SessionResource {
-    return { identifier: groupId, groupId, name: title, type: 'liveInteraction', order: this.list.length + 1 }
+  private liveInteractionResource(groupId: string, title: string, sourceSessionId?: string | null): SessionResource {
+    const resource: SessionResource = { identifier: groupId, groupId, name: title, type: 'liveInteraction', order: this.list.length + 1 }
+    // a form of this session's own is not "from" another session
+    if (sourceSessionId && sourceSessionId !== this.sessionId) {
+      resource.sourceSessionId = sourceSessionId
+    }
+    return resource
   }
 }
