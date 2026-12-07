@@ -815,6 +815,8 @@ describe('AccessControlComponent', () => {
       expect(component.spvUnauditedCount).toBe(320);
       expect(component.spvConsumedCount).toBe(21496);
       expect(component.spvUnallocatedCount).toBe(40000 - 600 - 320);
+      expect(component.spvUnauditedPercent).toBe('0.8');
+      expect(component.spvUnallocatedPercent).toBe('97.7');
       expect(component.spvOverAllocatedCount).toBe(0);
       // a group takes what the groups before it and the unaudited licences leave
       expect(component.spvMaxLicencesOf(component.userGroup.at(1))).toBe(40000 - 320 - 400);
@@ -996,6 +998,21 @@ describe('AccessControlComponent', () => {
       expect(component.spvHasUnsavedChanges).toBe(false);
     });
 
+    it('should ask the host to open Provider Settings from Edit in Provider Settings, without a discard confirm', () => {
+      const emitted: any[] = [];
+      component.accessControlData.subscribe(event => emitted.push(event));
+      component.spvDiscardConfirm = {} as any;
+      component.userGroup.at(1).get('licences')!.setValue(300);
+
+      component.spvEditProviderSettings();
+
+      expect(dialog.open).not.toHaveBeenCalled();
+      expect(emitted).toEqual([
+        expect.objectContaining({ userGroup: null, action: NsAccessControlConfig.SPV_EDIT_PROVIDER_SETTINGS_ACTION })
+      ]);
+      expect(component.spvLicencesOf(component.userGroup.at(1))).toBe(300);
+    });
+
     it('should apply the settings the host passes in after a save, a new group locked by its new id', () => {
       const settings = savedSettings();
       settings.accessControl.userGroups.push({
@@ -1037,6 +1054,24 @@ describe('AccessControlComponent', () => {
       component.removeCondition(1, 0);
 
       expect(dialog.open.mock.calls.map((call: any[]) => call[1].panelClass)).toEqual(['spv-access-settings-dialog']);
+    });
+
+    it('should not offer Central Deputation once an All India Service is selected', () => {
+      component.addUserGroup();
+      const group = component.userGroup.at(2);
+      const condition = component.ruleConditions(2).at(0);
+      condition.get('entity')?.setValue(SelectionType.Service);
+      dialog.open.mockReturnValue(dialogResult({
+        rule: { id: group.get('id')?.value },
+        condition: { id: condition.get('id')?.value },
+        selected: ['Indian Administrative Service (IAS)']
+      }));
+
+      component.openSelectionDialog(group.getRawValue(), condition.getRawValue(), 0, false);
+
+      expect(condition.get('selections')?.value).toEqual(['Indian Administrative Service (IAS)']);
+      expect(accessControlService.enableDeputation).not.toHaveBeenCalledWith(true);
+      expect(component.getAvailableEntities(2, 0).map(option => option.value)).not.toContain(SelectionType.CentralDeputation);
     });
 
     it('should warn under a group that matches nobody, instead of a toast', async () => {

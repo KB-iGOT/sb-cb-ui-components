@@ -409,7 +409,7 @@
             </ng-container>
 
             <ng-container *ngIf="!skeletonLoader">
-              <div class="flex flex-row gap-2 items-center">
+              <div class="flex flex-row flex-wrap gap-2 items-center">
                 <div class="flex flex-row tag-div rounded-2xl gap-1 items-center p-2"
                   *ngIf="tocConfig?.uiVisibility?.banner?.courseBadge !== false">
                   <mat-icon class="ws-mat-orange-text nodtranslate">video_library</mat-icon>
@@ -647,7 +647,7 @@
     </div>
   </div>
 
-  <div class="flex flex-row gap-6 fixed-width toc-v2-layout">
+  <div class="flex flex-row gap-6 fixed-width toc-v2-layout" [class.locked-footer-space]="isAssessmentLocked && !forPreview">
     <div class="toc-content">
       <ng-container *ngIf="contentReadData?.primaryCategory === primaryCategory.BLENDED_PROGRAM &&
         selectedBatchData?.content[0]?.batchAttributes?.batchLocationDetails &&
@@ -1130,7 +1130,7 @@
     </div>
   </ng-container>
   <ng-container *ngIf="contentReadData?.primaryCategory !== primaryCategory.BLENDED_PROGRAM">
-    <div class="mobile-enroll-div">    
+    <div class="mobile-enroll-div" [class.mobile-locked-footer]="isAssessmentLocked && !forPreview">
     <ng-container [ngTemplateOutlet]="enrollFunctionality"></ng-container>
   </div>
   </ng-container>

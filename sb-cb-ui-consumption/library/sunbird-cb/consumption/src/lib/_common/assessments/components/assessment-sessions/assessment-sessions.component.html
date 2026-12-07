@@ -152,16 +152,8 @@
   </div>
 
   <!-- Questions List -->
-  <div class="questions-list mt-5" *ngIf="questionsList && questionsList.length > 0">
-    <h4 class="questions-title">Questions ({{ questionsList.length }})</h4>
-    <div *ngFor="let question of questionsList; let i = index" class="question-item mb-3">
-      <sb-uic-assessment-question-list [questionData]="question" [questionIndex]="i + 1"
-        [isExpanded]="expandedQuestionIndex === i" [sectionLevelDefinition]="getCurrentSectionLevelDefinition()"
-        [assessmentData]="assessmentData" (questionExpanded)="onQuestionExpanded(i)"
-        (questionUpdated)="onQuestionUpdated($event)" (questionDeleted)="onQuestionDeleted($event)">
-      </sb-uic-assessment-question-list>
-    </div>
-  </div>
+  <ng-container *ngIf="questionsList && questionsList.length > 0" [ngTemplateOutlet]="questionsListBlock"
+    [ngTemplateOutletContext]="{ levelDefinition: getCurrentSectionLevelDefinition() }"></ng-container>
 </div>
 
 <!-- Basic Assessment Form -->
@@ -217,6 +209,11 @@
           </mat-error>
           <mat-error *ngIf="currentBasicSectionGroup?.get('totalQuestions')?.hasError('max')">
             Cannot add more than {{ maxTotalQuestions }} questions
+          </mat-error>
+          <mat-error *ngIf="currentBasicSectionGroup?.get('totalQuestions')?.hasError('totalBelowAdded')">
+            Cannot be less than the
+            {{ currentBasicSectionGroup?.get('totalQuestions')?.getError('totalBelowAdded')?.added }}
+            questions already added
           </mat-error>
         </mat-form-field>
       </div>
@@ -281,7 +278,8 @@
       </button>
     </div>
 
-    <ng-container *ngIf="aiQuestionsEnabled && assessmentData?.children?.[selectedSectionIndex]?.identifier && !isReadOnly"
+    <ng-container
+      *ngIf="aiQuestionsEnabled && assessmentData?.children?.[selectedSectionIndex]?.identifier && !isReadOnly"
       [ngTemplateOutlet]="aiQuestionsBanner"></ng-container>
     <div class="questions-btn-container flex flex-middle flex-center gap-5 mt-5"
       *ngIf="assessmentData?.children?.[selectedSectionIndex]?.identifier && !isReadOnly">
@@ -298,16 +296,8 @@
     </div>
   </div>
 
-  <div class="questions-list mt-5" *ngIf="questionsList && questionsList.length > 0">
-    <h4 class="questions-title">Questions ({{ questionsList.length }})</h4>
-    <div *ngFor="let question of questionsList; let i = index" class="question-item mb-3">
-      <sb-uic-assessment-question-list [questionData]="question" [questionIndex]="i + 1"
-        [isExpanded]="expandedQuestionIndex === i" [sectionLevelDefinition]="getCurrentSectionLevelDefinition()"
-        [assessmentData]="assessmentData" (questionExpanded)="onQuestionExpanded(i)"
-        (questionUpdated)="onQuestionUpdated($event)" (questionDeleted)="onQuestionDeleted($event)">
-      </sb-uic-assessment-question-list>
-    </div>
-  </div>
+  <ng-container *ngIf="questionsList && questionsList.length > 0" [ngTemplateOutlet]="questionsListBlock"
+    [ngTemplateOutletContext]="{ levelDefinition: getCurrentSectionLevelDefinition() }"></ng-container>
 </div>
 
 <!-- Basic Assessment (single section) -->
@@ -328,6 +318,11 @@
           </mat-error>
           <mat-error *ngIf="basicAssessmentForm?.get('totalQuestions')?.hasError('max')">
             Cannot add more than {{ maxTotalQuestions }} questions
+          </mat-error>
+          <mat-error *ngIf="basicAssessmentForm?.get('totalQuestions')?.hasError('totalBelowAdded')">
+            Cannot be less than the
+            {{ basicAssessmentForm?.get('totalQuestions')?.getError('totalBelowAdded')?.added }}
+            questions already added
           </mat-error>
         </mat-form-field>
       </div>
@@ -407,16 +402,8 @@
   </div>
 
   <!-- Questions List for Basic Assessment -->
-  <div class="questions-list mt-5" *ngIf="hasBasicAssessmentSection() && questionsList && questionsList.length > 0">
-    <h4 class="questions-title">Questions ({{ questionsList.length }})</h4>
-    <div *ngFor="let question of questionsList; let i = index" class="question-item mb-3">
-      <sb-uic-assessment-question-list [questionData]="question" [questionIndex]="i + 1"
-        [isExpanded]="expandedQuestionIndex === i" [sectionLevelDefinition]="null" [assessmentData]="assessmentData"
-        (questionExpanded)="onQuestionExpanded(i)" (questionUpdated)="onQuestionUpdated($event)"
-        (questionDeleted)="onQuestionDeleted($event)">
-      </sb-uic-assessment-question-list>
-    </div>
-  </div>
+  <ng-container *ngIf="hasBasicAssessmentSection() && questionsList && questionsList.length > 0"
+    [ngTemplateOutlet]="questionsListBlock" [ngTemplateOutletContext]="{ levelDefinition: null }"></ng-container>
 </div>
 
 <!-- Option Weightage Assessment Form -->
@@ -461,16 +448,8 @@
   </div>
 
   <!-- Questions List for Option Weightage Assessment -->
-  <div class="questions-list mt-5" *ngIf="hasOptionWeightageSection() && questionsList && questionsList.length > 0">
-    <h4 class="questions-title">Questions ({{ questionsList.length }})</h4>
-    <div *ngFor="let question of questionsList; let i = index" class="question-item mb-3">
-      <sb-uic-assessment-question-list [questionData]="question" [questionIndex]="i + 1"
-        [isExpanded]="expandedQuestionIndex === i" [sectionLevelDefinition]="null" [assessmentData]="assessmentData"
-        (questionExpanded)="onQuestionExpanded(i)" (questionUpdated)="onQuestionUpdated($event)"
-        (questionDeleted)="onQuestionDeleted($event)">
-      </sb-uic-assessment-question-list>
-    </div>
-  </div>
+  <ng-container *ngIf="hasOptionWeightageSection() && questionsList && questionsList.length > 0"
+    [ngTemplateOutlet]="questionsListBlock" [ngTemplateOutletContext]="{ levelDefinition: null }"></ng-container>
 </div>
 
 <!-- Message for non-basic, non-advanced assessments -->
@@ -481,6 +460,34 @@
     <p>Assessment sessions are only available for advanced assessments.</p>
   </div>
 </div>
+
+<!-- The questions of whichever form is active. They can be picked and deleted together. -->
+<ng-template #questionsListBlock let-levelDefinition="levelDefinition">
+  <div class="questions-list mt-5">
+    <div class="questions-list-head flex flex-middle mb-3">
+      <h4 class="questions-title margin-remove">Questions ({{ questionsList.length }})</h4>
+      <div class="bulk-delete flex flex-middle" *ngIf="!isReadOnly">
+        <mat-checkbox class="select-all" [checked]="allQuestionsSelected" [indeterminate]="someQuestionsSelected"
+          (change)="selectAllQuestions($event.checked)">Select all</mat-checkbox>
+        <button type="button" mat-button class="btn-common btn-secondary delete-selected-btn"
+          (click)="deleteSelectedQuestions()" [disabled]="!selectedQuestionsInList.length"
+          [ngClass]="{'btn-disable': !selectedQuestionsInList.length}">
+          <mat-icon>delete</mat-icon>
+          Delete selected<ng-container *ngIf="selectedQuestionsInList.length"> ({{ selectedQuestionsInList.length
+            }})</ng-container>
+        </button>
+      </div>
+    </div>
+    <div *ngFor="let question of questionsList; let i = index" class="question-item mb-3">
+      <sb-uic-assessment-question-list [questionData]="question" [questionIndex]="i + 1"
+        [isExpanded]="expandedQuestionIndex === i" [sectionLevelDefinition]="levelDefinition"
+        [assessmentData]="assessmentData" [selectable]="true" [selected]="isQuestionSelected(question)"
+        (selectedChange)="onQuestionSelectionChange(question, $event)" (questionExpanded)="onQuestionExpanded(i)"
+        (questionUpdated)="onQuestionUpdated($event)" (questionDeleted)="onQuestionDeleted($event)">
+      </sb-uic-assessment-question-list>
+    </div>
+  </div>
+</ng-template>
 
 <!-- AI question generation, shown above the manual options of whichever form is active -->
 <ng-template #aiQuestionsBanner>

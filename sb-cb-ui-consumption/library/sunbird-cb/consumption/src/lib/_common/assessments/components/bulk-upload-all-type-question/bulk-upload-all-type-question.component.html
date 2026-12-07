@@ -143,10 +143,10 @@
                 <!-- Options -->
                 <div class="options-list">
                   <div class="option-item" *ngFor="let option of question.editorState?.options; let optIndex = index"
-                    [class.correct-option]="option.answer === true || (question.qType === 'MCQ-MCA-W' && option.answer >= 0)"
+                    [class.correct-option]="(option.answer === true && question.qType !== 'FTB') || (question.qType === 'MCQ-MCA-W' && option.answer >= 0)"
                     [class.incorrect-option]="option.answer === false && question.qType !== 'MTF' && question.qType !== 'FTB' && question.qType !== 'MCQ-MCA-W'">
                     <div class="option-indicator">
-                      <mat-icon *ngIf="option.answer === true" class="correct-icon">check_circle</mat-icon>
+                      <mat-icon *ngIf="option.answer === true && question.qType !== 'FTB'" class="correct-icon">check_circle</mat-icon>
                       <mat-icon *ngIf="option.answer === false && question.qType !== 'MTF' && question.qType !== 'FTB'"
                         class="incorrect-icon">cancel</mat-icon>
                       <span class="option-number" *ngIf="question.qType === 'MTF' || question.qType === 'FTB'">{{
@@ -159,8 +159,8 @@
                         → {{ option.answer }}
                       </span>
                       <span class="option-blank"
-                        *ngIf="question.qType === 'FTB' && option.answer && option.answer !== 'none'">
-                        ({{ option.answer.toLowerCase().split('b').join('Blank ') }})
+                        *ngIf="question.qType === 'FTB' && getBlankLabel(option.answer, optIndex)">
+                        ({{ getBlankLabel(option.answer, optIndex) }})
                       </span>
                       <span class="option-weight" *ngIf="question.qType === 'MCQ-MCA-W' && option.answer >= 0">
                         → {{ option.answer }}

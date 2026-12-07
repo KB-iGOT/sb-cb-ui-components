@@ -555,8 +555,18 @@
 }
 
 .spv-edit-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   color: #1b4ca1;
   text-decoration: underline;
+  cursor: pointer;
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.6;
+  }
 }
 
 // Enrolment check preference, and what No leaves to the Content Portal
