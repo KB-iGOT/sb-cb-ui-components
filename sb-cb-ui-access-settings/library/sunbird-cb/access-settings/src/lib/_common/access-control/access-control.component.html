@@ -47,8 +47,7 @@
             <span class="spv-label">Over All Limit</span>
             <div class="spv-field-meta">
               From Provider Settings.
-              <!-- a pointer to where the limit is edited, not a link -->
-              <span class="spv-edit-link">Edit in Provider Settings</span>
+              <button type="button" class="spv-edit-link" [disabled]="isSaving" (click)="spvEditProviderSettings()">Edit in Provider Settings</button>
             </div>
             <div class="spv-readonly-box">
               <span class="spv-readonly-value">{{ spvOverAllLimit | number }}</span>
@@ -162,7 +161,7 @@
               @if (spvUnallocatedCount > 0) {
                 <span class="spv-legend-item">
                   <span class="spv-legend-swatch spv-unallocated-swatch"></span>
-                  Unallocated · {{ spvUnallocatedCount | number }}
+                  Unallocated · {{ spvUnallocatedCount | number }} ({{ spvUnallocatedPercent }}%)
                 </span>
               }
             </div>
