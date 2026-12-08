@@ -604,7 +604,7 @@ export class AppTocBannerComponent implements OnInit, OnChanges, OnDestroy {
 
     const batchData = this.batchControl.value
     if (this.content && this.content.primaryCategory === NsContent.EPrimaryCategory.BLENDED_PROGRAM) {
-      this.raiseTelemetry('request-enroll')
+      this.raiseRequestToEnrollTelemetry()
       // conflicts check start
       const userList: any = this.userEnrollmentList && this.userEnrollmentList.filter(ele => {
         if (ele.content.primaryCategory === NsContent.EPrimaryCategory.BLENDED_PROGRAM) {
@@ -1612,6 +1612,25 @@ export class AppTocBannerComponent implements OnInit, OnChanges, OnDestroy {
       {
         pageIdExt: `btn-${subType}`,
         module: WsEvents.EnumTelemetrymodules.CONTENT,
+      },
+      this.getSearchJourneyCdata()
+    )
+  }
+
+  private raiseRequestToEnrollTelemetry() {
+    this.events.raiseInteractTelemetry(
+      {
+        type: 'click',
+        subType: 'request-to-enroll',
+        id: this.content ? this.content.identifier : '',
+      },
+      {
+        id: this.content ? this.content.identifier : '',
+        type: this.content ? this.content.primaryCategory : '',
+      },
+      {
+        pageIdExt: 'btn-enroll',
+        module: WsEvents.EnumTelemetrymodules.LEARN,
       },
       this.getSearchJourneyCdata()
     )

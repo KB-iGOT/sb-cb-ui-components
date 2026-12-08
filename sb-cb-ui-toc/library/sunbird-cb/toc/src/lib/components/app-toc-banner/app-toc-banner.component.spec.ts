@@ -428,15 +428,15 @@ describe('AppTocBannerComponent', () => {
       })
     }
 
-    it('raises a request-enroll event with the journey cdata for a blended program', () => {
+    it('raises a request-to-enroll event with the journey cdata for a blended program', () => {
       const component = createTelemetryComponent(NsContent.EPrimaryCategory.BLENDED_PROGRAM)
 
       component.requestToEnrollDialog()
 
       expect(component.events.raiseInteractTelemetry).toHaveBeenCalledWith(
-        { type: 'click', subType: 'request-enroll', id: COURSE_ID },
+        { type: 'click', subType: 'request-to-enroll', id: COURSE_ID },
         { id: COURSE_ID, type: NsContent.EPrimaryCategory.BLENDED_PROGRAM },
-        expect.objectContaining({ pageIdExt: 'btn-request-enroll' }),
+        { pageIdExt: 'btn-enroll', module: 'learn' },
         [journeyCdata]
       )
       expect(component.openRequestToEnroll).toHaveBeenCalledWith({ batchId: 'batch_0' })
