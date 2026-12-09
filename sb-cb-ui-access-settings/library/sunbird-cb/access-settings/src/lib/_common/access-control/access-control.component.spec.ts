@@ -215,6 +215,24 @@ describe('AccessControlComponent', () => {
 
       expect(criteria.filter((entry) => entry.criteriaKey === 'rootOrgId')).toEqual([{ criteriaKey: 'rootOrgId', criteriaValue: ['org-a'] }]);
     });
+
+    it.each([
+      ['Creation Portal', NsAccessControlConfig.Application.Creation_Portal],
+      ['SPV', NsAccessControlConfig.Application.SPV]
+    ])('should not add the own organisation on %s, where a group is not tied to the author organisation', (_name, application) => {
+      component.config.application = application;
+      const criteria: any[] = [
+        { criteriaKey: 'service', criteriaValue: ['indian administrative service (ias)'] },
+        { criteriaKey: 'Cadre', criteriaValue: ['bihar'] }
+      ];
+
+      (component as any).appendOwnOrganisationCriteria(criteria);
+
+      expect(criteria).toEqual([
+        { criteriaKey: 'service', criteriaValue: ['indian administrative service (ias)'] },
+        { criteriaKey: 'Cadre', criteriaValue: ['bihar'] }
+      ]);
+    });
   });
 
   describe('isSavedAllOrganisationsCriteria', () => {
