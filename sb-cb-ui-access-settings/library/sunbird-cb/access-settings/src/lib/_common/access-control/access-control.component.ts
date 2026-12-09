@@ -1086,7 +1086,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
               };
 
               const hasAIS = result.selected.some((s: string) => isAllIndiaService(s));
-              if (hasAIS && !this.isSpvPortal) {
+              if (hasAIS && this.isCentralDeputationEnabled) {
                 this.accessControlService.enableDeputation(true);
               } else {
                 this.accessControlService.enableDeputation(false);
@@ -1730,7 +1730,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     });
 
     // Enable/disable deputation based on whether ANY group has AIS
-    if (hasAISInAnyGroup) {
+    if (hasAISInAnyGroup && this.isCentralDeputationEnabled) {
       this.accessControlService.enableDeputation(true);
     } else {
       this.accessControlService.enableDeputation(false);
@@ -2388,7 +2388,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
       });
 
       // Enable/disable deputation based on whether ANY group has AIS
-      if (hasAISInAnyGroup) {
+      if (hasAISInAnyGroup && this.isCentralDeputationEnabled) {
         this.accessControlService.enableDeputation(true);
       } else {
         this.accessControlService.enableDeputation(false);
@@ -2922,6 +2922,11 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
   // spv_portal. The page shows the provider's licences and its enrolment check preference; with Yes each user group
   // also holds licences, taken from the Over All Limit in priority order. A saved group or a group learners have
   // enrolled through has its conditions locked. Save emits what to save, the host saves it and calls completeSpvSave().
+
+  get isCentralDeputationEnabled(): boolean {
+    const application = this.config?.application;
+    return application !== NsAccessControlConfig.Application.Creation_Portal && application !== NsAccessControlConfig.Application.SPV;
+  }
 
   get isSpvPortal(): boolean {
     return this.config?.application === NsAccessControlConfig.Application.SPV;
