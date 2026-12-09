@@ -30,18 +30,22 @@ export interface LiQuestionDraft {
   touched: boolean
 }
 
-export type LiQuestionIssue = 'text' | 'optionCount' | 'optionText' | 'correctSingle' | 'correctMulti' | 'maxChars'
+export type LiQuestionIssue = 'text' | 'optionCount' | 'optionText' | 'optionDuplicate' | 'correctSingle' | 'correctMulti'
+  | 'maxChars'
 
 export const LI_QUESTION_ISSUE_MESSAGES: Record<LiQuestionIssue, string> = {
   text: 'Enter the question',
   optionCount: `Add ${LI_MIN_OPTIONS} to ${LI_MAX_OPTIONS} options`,
   optionText: 'Every option needs text or an image',
+  optionDuplicate: 'Each option must be different',
   correctSingle: 'Mark the correct option',
   correctMulti: 'Mark at least one correct option',
   maxChars: 'Enter a character limit of 1 or more',
 }
 
 let nextKey = 1
+
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': '\'', '&nbsp;': ' ', '&#160;': ' ' }
 
 export function isChoiceType(type: LiQuestionType): boolean {
   return type === 'SINGLE' || type === 'MULTI'
@@ -57,6 +61,51 @@ export function hasRichContent(html: string | null | undefined): boolean {
   }
   const text = html.replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;/gi, ' ')
   return text.trim().length > 0
+}
+
+/**
+ * What makes two options the same: the visible text (case, spaces and markup ignored) and the images. '' for an empty
+ * option, which optionText reports instead.
+ */
+export function optionSameKey(html: string | null | undefined): string {
+  if (!hasRichContent(html)) {
+    return ''
+  }
+  const value = html || ''
+  const images: string[] = []
+  const imagePattern = /<img\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/gi
+  let match = imagePattern.exec(value)
+  while (match) {
+    images.push(match[1])
+    match = imagePattern.exec(value)
+  }
+  const text = value
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/(p|div|li)>/gi, ' ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(amp|lt|gt|quot|nbsp|#39|#160);/g, entity => ENTITIES[entity] || entity)
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+  return `${text}\u0000${images.join('\u0000')}`
+}
+
+/** The ids of the options that repeat an earlier option of the question (the first of each kind is not listed) */
+export function duplicateOptionIds(options: LiOption[]): Set<string> {
+  const seen = new Set<string>()
+  const repeats = new Set<string>()
+  options.forEach(option => {
+    const key = optionSameKey(option.text)
+    if (!key) {
+      return
+    }
+    if (seen.has(key)) {
+      repeats.add(option.id)
+    } else {
+      seen.add(key)
+    }
+  })
+  return repeats
 }
 
 /** The next free option id in the question: 'o' and one more than the highest number used */
@@ -150,6 +199,9 @@ export function questionIssues(draft: LiQuestionDraft): LiQuestionIssue[] {
     if (draft.options.some(option => !hasRichContent(option.text))) {
       issues.push('optionText')
     }
+    if (duplicateOptionIds(draft.options).size > 0) {
+      issues.push('optionDuplicate')
+    }
     if (draft.mode === 'GRADED') {
       const optionIds = new Set(draft.options.map(option => option.id))
       const correct = draft.correctOptionIds.filter(id => optionIds.has(id)).length
@@ -174,8 +226,6 @@ export interface LiTextWithImage {
   /** '' when there is none */
   imageUrl: string
 }
-
-const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': '\'', '&nbsp;': ' ', '&#160;': ' ' }
 
 function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')

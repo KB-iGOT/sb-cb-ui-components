@@ -373,6 +373,34 @@ describe('RtsSocketConnection in pass mode: who is joining', () => {
     ])
     expect(sockets[0].url).toBe('wss://x/rts/ws?pass=p')
   })
+
+  it('uses a pass handed to connect for the first socket only (the wsUrl on the page\'s host); a reconnect validates again', () => {
+    jest.useFakeTimers()
+    try {
+      const join = jest.fn(() => of({ pass: 'fresh' }))
+      const sockets: MockSocket[] = []
+      const connection = new RtsSocketConnection({ join } as any, resolveLiPlayConfig({}), {
+        role: 'COORDINATOR', view: 'DECK', location: { protocol: 'https:', host: 'portal.example.net' },
+        webSocketFactory: url => {
+          const socket = new MockSocket(url)
+          sockets.push(socket)
+          return socket
+        },
+      })
+      connection.connect('code', { pass: 'launched', wsUrl: '/rts/ws', role: 'COORDINATOR' })
+      expect(join).not.toHaveBeenCalled()
+      expect(sockets[0].url).toBe('wss://portal.example.net/rts/ws?pass=launched')
+      expect(connection.passCount).toBe(1)
+      sockets[0].open()
+      sockets[0].drop(1006)
+      jest.advanceTimersByTime(1000)
+      expect(join).toHaveBeenCalledTimes(1)
+      expect(sockets[1].url).toBe('wss://portal.example.net/rts/ws?pass=fresh')
+      connection.close()
+    } finally {
+      jest.useRealTimers()
+    }
+  })
 })
 
 describe('RtsSocketConnection in query mode (protocol §1.3)', () => {

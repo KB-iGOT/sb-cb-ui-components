@@ -22,7 +22,7 @@
 
   <ng-container [ngSwitch]="activeTab()">
     <div *ngSwitchCase="'lobby'" class="li-lobby" role="tabpanel">
-      <sb-uic-li-qr-panel class="li-lobby-qr" [imageUrl]="qrUrl()" [qrAlt]="labels.qrAlt" [code]="rtsCode()"
+      <sb-uic-li-qr-panel class="li-lobby-qr" [imageUrl]="qrUrl()" [qrAlt]="labels.qrAlt" [code]="joinCode()"
         [codeLabel]="labels.joinCode" [blurred]="qrBlurred()" [ctaLabel]="ended() ? null : labels.launch"
         [ctaBusy]="launching()" [ctaBusyLabel]="labels.launching" [ctaDisabled]="!canLaunch()"
         [message]="ended() ? labels.sessionEnded : null" [messageActionLabel]="labels.viewReport"

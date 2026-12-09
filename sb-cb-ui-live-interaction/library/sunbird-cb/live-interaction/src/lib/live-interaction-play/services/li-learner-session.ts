@@ -5,6 +5,7 @@ import {
   LI_LEARNER_HOST,
   LiAnswerValue,
   LiExpandRequest,
+  LiJoinCodeProblem,
   LiJoinProblem,
   LiLearnerHost,
   LiOpenResult,
@@ -24,6 +25,7 @@ import { LiClock } from './li-clock'
 import { LiCurrentUser } from './li-current-user'
 import {
   liAnswerValid,
+  LiJoinRefusal,
   liCanAnswer,
   liJoinRefusal,
   liLearnerScreen,
@@ -64,6 +66,7 @@ export class LiLearnerSession implements OnDestroy {
   private readonly minimizedSignal = signal(false)
   private readonly preStatusSignal = signal<LiRunStatus | null>(null)
   private readonly joinProblemSignal = signal<LiJoinProblem | null>(null)
+  private readonly codeProblemSignal = signal<LiJoinCodeProblem | null>(null)
   private readonly submissionSignal = signal<LiSubmission | null>(null)
   private readonly expandSubject = new Subject<LiExpandRequest>()
   /** where Expand goes back to, as the host gave it */
@@ -81,6 +84,8 @@ export class LiLearnerSession implements OnDestroy {
   /** the status lookup's answer before Join (B10) */
   readonly preStatus = this.preStatusSignal.asReadonly()
   readonly joinProblem = this.joinProblemSignal.asReadonly()
+  /** the last Join's code was refused (wrong code, or too many tries); cleared by the next Join */
+  readonly codeProblem = this.codeProblemSignal.asReadonly()
   /** this learner's answer to the live (or last) push */
   readonly submission = this.submissionSignal.asReadonly()
   /** the host can tell the status before Join */
@@ -106,7 +111,12 @@ export class LiLearnerSession implements OnDestroy {
     const push = this.store.push()
     return liCanAnswer(this.screen(), this.store.status(), this.submissionSignal(), push ? push.pushId : null)
   })
-  readonly pipView = computed(() => liPipView(this.screen(), this.joinedSignal()))
+  /**
+   * Before Join only a status lookup knows the run is live; without one (the learner portal calls nothing before Join)
+   * an opened, not joined Live Interaction has no PiP, so leaving its page shows nothing until the learner joins.
+   */
+  readonly pipView = computed(() => this.joinedSignal() || this.statusLookup
+    ? liPipView(this.screen(), this.joinedSignal()) : null)
   /** the PiP shows: a Live Interaction is open, it has something to say, and its stage is off screen or minimized */
   readonly pipVisible = computed(() => !!this.contextSignal() && this.pipView() !== null
     && (!this.onStageSignal() || this.minimizedSignal()))
@@ -129,6 +139,8 @@ export class LiLearnerSession implements OnDestroy {
   private pollTimer: any = null
   private statusSub: Subscription | null = null
   private codeSub: Subscription | null = null
+  /** the 6-digit code the learner joined with; sent with every JOIN of this run (reconnects too) */
+  private joinCode = ''
 
   constructor(
     @Inject(LI_LEARNER_HOST) host: LiLearnerHost,
@@ -176,15 +188,21 @@ export class LiLearnerSession implements OnDestroy {
     this.open(ctx, title, returnTo)
   }
 
-  /** Join: the join code, then the socket. The stage shows connecting until SESSION_STATE. */
-  join(): void {
+  /**
+   * Join: the join code, then the socket. The stage shows connecting until SESSION_STATE. rtsCode is the coordinator's
+   * 6-digit code (config.learnerJoinCode), sent with JOIN; a wrong one brings the learner back to Started with
+   * codeProblem set.
+   */
+  join(rtsCode?: string | null): void {
     const ctx = this.contextSignal()
     if (!ctx || this.joinedSignal()) {
       return
     }
+    this.joinCode = (rtsCode || '').trim()
     this.stopPolling()
     this.joinedSignal.set(true)
     this.joinProblemSignal.set(null)
+    this.codeProblemSignal.set(null)
     this.connectWithCode(ctx)
   }
 
@@ -327,7 +345,7 @@ export class LiLearnerSession implements OnDestroy {
     this.store.reset()
     // a refused join is final, not a reason to reconnect: not enrolled; not started yet or over (back to the status)
     const host = {
-      join: (rtsCode: string, options?: any) => this.host.join(rtsCode, options).pipe(catchError(error => {
+      join: (rtsCode: string, options?: any) => this.host.join(rtsCode, this.withJoinCode(options)).pipe(catchError(error => {
         const refusal = liJoinRefusal(error)
         if (refusal) {
           // closed first, so the connection does not schedule a reconnect for this error
@@ -348,14 +366,33 @@ export class LiLearnerSession implements OnDestroy {
     connection.connect(code)
   }
 
-  /** validate said no: not enrolled stays on screen; not live / over goes back to the status before Join */
-  private onJoinRefused(refusal: 'NOT_ENROLLED' | 'NOT_LIVE' | 'ENDED'): void {
+  /** the join options with this run's code, when the learner gave one */
+  private withJoinCode(options?: any): any {
+    return this.joinCode ? { ...(options || {}), rtsCode: this.joinCode } : options
+  }
+
+  /**
+   * validate said no: not enrolled stays on screen; a wrong code (or too many tries) goes back to Started to enter it
+   * again; not live / over goes back to the status before Join
+   */
+  private onJoinRefused(refusal: LiJoinRefusal): void {
     if (refusal === 'NOT_ENROLLED') {
       this.joinProblemSignal.set('NOT_ENROLLED')
       return
     }
     this.dropConnection(false)
     this.joinedSignal.set(false)
+    if (refusal === 'INVALID_CODE' || refusal === 'TOO_MANY') {
+      this.codeProblemSignal.set(refusal)
+      this.preStatusSignal.set('LIVE')
+      this.startPolling()
+      return
+    }
+    if (refusal === 'NOT_LIVE' && !this.statusLookup) {
+      // no lookup to wait on: back to Started (the code field), saying it has not started yet
+      this.codeProblemSignal.set('NOT_LIVE')
+      return
+    }
     this.preStatusSignal.set(refusal === 'ENDED' ? 'ENDED' : 'WAITING')
     if (refusal === 'NOT_LIVE') {
       this.startPolling()
@@ -405,10 +442,14 @@ export class LiLearnerSession implements OnDestroy {
           }
         }
       },
-      // a failed lookup keeps the last answer; the next poll tries again
-      error: () => {
+      // not enrolled is final (as on Join); any other failed lookup keeps the last answer and the next poll tries again
+      error: error => {
         settled = true
         this.statusSub = null
+        if (liJoinRefusal(error) === 'NOT_ENROLLED' && liSameContext(this.contextSignal(), ctx) && !this.joinedSignal()) {
+          this.joinProblemSignal.set('NOT_ENROLLED')
+          this.stopPolling()
+        }
       },
     })
     // only a lookup still under way blocks the next poll
@@ -446,6 +487,8 @@ export class LiLearnerSession implements OnDestroy {
     this.joinedSignal.set(false)
     this.preStatusSignal.set(null)
     this.joinProblemSignal.set(null)
+    this.codeProblemSignal.set(null)
+    this.joinCode = ''
     this.submissionSignal.set(null)
   }
 }

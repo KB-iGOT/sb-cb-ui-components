@@ -3,6 +3,7 @@ import { LI_MAX_OPTIONS, LI_MIN_OPTIONS } from '../constants/live-interaction.co
 import {
   LiQuestionDraft,
   LiTextWithImage,
+  duplicateOptionIds,
   hasRichContent,
   joinTextWithImage,
   nextOptionId,
@@ -91,6 +92,16 @@ export class LiOptionListComponent {
 
   isEmpty(option: LiOption): boolean {
     return !hasRichContent(option.text)
+  }
+
+  /** the option repeats an earlier one of this question */
+  isDuplicate(option: LiOption): boolean {
+    return duplicateOptionIds(this.question.options).has(option.id)
+  }
+
+  /** shown as an error: empty, or the same as an earlier option */
+  isInvalid(option: LiOption): boolean {
+    return this.showErrors && (this.isEmpty(option) || this.isDuplicate(option))
   }
 
   /** Single Choice keeps one correct option, so marking one clears the other */

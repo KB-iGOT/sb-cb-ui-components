@@ -25,6 +25,19 @@ describe('LiOptionListComponent', () => {
     expect(changes).toBe(6)
   })
 
+  it('marks an option that repeats an earlier one, once errors are shown', () => {
+    const [first, second] = component.question.options
+    first.text = '<p>Option A</p>'
+    second.text = '<p>Option A</p>'
+    expect(component.isDuplicate(first)).toBe(false)
+    expect(component.isDuplicate(second)).toBe(true)
+    expect(component.isInvalid(second)).toBe(false)
+    component.showErrors = true
+    expect(component.isInvalid(second)).toBe(true)
+    second.text = '<p>Option B</p>'
+    expect(component.isInvalid(second)).toBe(false)
+  })
+
   it('does not remove below 2 options', () => {
     expect(component.canRemove).toBe(false)
     component.removeOption(0)

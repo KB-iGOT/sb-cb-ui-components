@@ -62,6 +62,9 @@ export interface LiSubmission {
 /** Why the learner could not get in, beyond what the socket reports */
 export type LiJoinProblem = 'NOT_ENROLLED' | 'UNREACHABLE'
 
+/** a Join refused for its code: a wrong code (400 RTS_INVALID_CODE), or too many tries (429) */
+export type LiJoinCodeProblem = 'INVALID_CODE' | 'TOO_MANY' | 'NOT_LIVE'
+
 /** The PiP's Expand: which Live Interaction, and where the host said to return to (e.g. the player URL) */
 export interface LiExpandRequest {
   context: LiContext

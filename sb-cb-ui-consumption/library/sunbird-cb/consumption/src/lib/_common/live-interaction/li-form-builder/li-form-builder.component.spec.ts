@@ -6,7 +6,7 @@ import { LiveInteractionModule } from '../live-interaction.module'
 import { LiFormSaved, LiFormValue } from '../models/live-interaction.model'
 import { LiveInteractionApiError, LiveInteractionService } from '../services/live-interaction.service'
 import { LiImageUploadService } from '../services/li-image-upload.service'
-import { LiFormBuilderComponent, withCopySuffix } from './li-form-builder.component'
+import { LiFormBuilderComponent, liSaveErrorMessage, withCopySuffix } from './li-form-builder.component'
 
 /** An observable that fails with the error; this repo's rxjs has no throwError(factory) */
 function failWith(error: any): Observable<never> {
@@ -315,6 +315,34 @@ describe('LiFormBuilderComponent', () => {
     expect(button('Add Questions')).toBeUndefined()
     component.addQuestion()
     expect(component.questions.length).toBe(1)
+  })
+
+  it('shows the field the server refused, in words', () => {
+    const refused = { status: 400, error: { params: { err: 'RTS_INVALID_REQUEST', errmsg: 'questions[0].options[1].text: duplicate option text' } } }
+    service.createGroup.mockReturnValue(failWith(new LiveInteractionApiError('RTS_INVALID_REQUEST', 400, refused)))
+    fillNewForm()
+    component.submit()
+    fixture.detectChanges()
+    expect(component.saveError).toBe('Couldn\'t save the interaction. Question 1, option 2: duplicate option text.')
+    expect(fixture.nativeElement.textContent).toContain('Question 1, option 2: duplicate option text.')
+  })
+
+  describe('liSaveErrorMessage', () => {
+    const invalid = (errmsg: string) => new LiveInteractionApiError('RTS_INVALID_REQUEST', 400, { error: { params: { errmsg } } })
+
+    it('names the question, and the option when there is one', () => {
+      expect(liSaveErrorMessage(invalid('questions[2].maxChars: must be at least 1')))
+        .toBe('Couldn\'t save the interaction. Question 3: must be at least 1.')
+    })
+
+    it('passes any other reason for an invalid request through', () => {
+      expect(liSaveErrorMessage(invalid('title is too long.'))).toBe('Couldn\'t save the interaction: title is too long.')
+    })
+
+    it('keeps the general message for other failures', () => {
+      expect(liSaveErrorMessage(new LiveInteractionApiError('SERVER_ERROR', 500))).toBe('Couldn\'t save the interaction. Please try again.')
+      expect(liSaveErrorMessage(null)).toBe('Couldn\'t save the interaction. Please try again.')
+    })
   })
 
   describe('withCopySuffix', () => {

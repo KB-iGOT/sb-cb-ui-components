@@ -326,3 +326,52 @@ button.li-btn.li-part-leave {
     padding: 24px 8px;
   }
 }
+
+// Started: the coordinator's 6-digit code, then Join
+.li-part-join-form {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.li-part-code-label {
+  font-size: 14px;
+  line-height: 20px;
+  color: li('text');
+}
+
+.li-part-code {
+  width: 200px;
+  height: 48px;
+  padding: 0 12px;
+  border: 1px solid li('border');
+  border-radius: li('radius');
+  background: #fff;
+  font-family: li('font-body');
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 8px;
+  text-align: center;
+  color: li('text');
+
+  &::placeholder {
+    color: li('border');
+  }
+
+  &:focus {
+    outline: none;
+    border-color: li('primary');
+    box-shadow: 0 0 0 2px li('primary-soft');
+  }
+
+  &.li-part-code--error {
+    border-color: li('error');
+  }
+}
+
+button.li-btn.li-part-join:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

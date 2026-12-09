@@ -12,6 +12,7 @@ import {
   RTS_STOP_CLOSE_CODES,
   RtsCloseInfo,
   RtsFrame,
+  RtsJoinResult,
 } from '../models/li-play.model'
 import { LiPlayFeatures } from '../tokens/li-play.tokens'
 import { liQuestionIndexFromId } from './rts-adapter'
@@ -192,6 +193,8 @@ export class FakeRtsConnection implements RtsConnection {
 
   role: LiRole | null
   rtsCode: string | null = null
+  /** the pass handed to the last connect, if any */
+  connectJoin: RtsJoinResult | null = null
   /** one per connect and reconnect */
   passCount = 0
   /** every request sent, LEAVE included */
@@ -260,8 +263,9 @@ export class FakeRtsConnection implements RtsConnection {
     return this.current ? this.current.pushId : null
   }
 
-  connect(rtsCode: string): void {
+  connect(rtsCode: string, join?: RtsJoinResult | null): void {
     this.rtsCode = rtsCode
+    this.connectJoin = join || null
     this.openMirror()
     this.open()
   }

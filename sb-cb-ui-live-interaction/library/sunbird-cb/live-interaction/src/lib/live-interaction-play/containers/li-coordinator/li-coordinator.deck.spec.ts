@@ -82,6 +82,9 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     fixture.componentRef.setInput('context', context)
     fixture.componentRef.setInput('tab', 'deck')
     fixture.detectChanges()
+    // the PC has launched: the socket is open (Launch's validate is covered in li-coordinator.component.spec)
+    fake.connect('ABC123')
+    fixture.detectChanges()
     element = fixture.nativeElement
   }
 

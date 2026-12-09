@@ -87,6 +87,9 @@ describe('LiCoordinatorComponent: Reports', () => {
     fixture.componentRef.setInput('context', context)
     fixture.componentRef.setInput('tab', tab)
     fixture.detectChanges()
+    // the PC has launched: the socket is open (Launch's validate is covered in li-coordinator.component.spec)
+    fake.connect('ABC123')
+    fixture.detectChanges()
     element = fixture.nativeElement
   }
 
@@ -343,7 +346,10 @@ describe('LiCoordinatorComponent: Reports', () => {
     const other = { ...context, sessionId: 'session-2' }
     fixture.componentRef.setInput('context', other)
     render()
-    // the same (fake) room answers for the new context: it is ENDED, so the new run's report loads
+    expect(getReport).toHaveBeenCalledTimes(1)
+    // the PC launches the new one; the same (fake) room answers for it: it is ENDED, so the new run's report loads
+    fake.connect('ABC123')
+    render()
     expect(getReport).toHaveBeenCalledTimes(2)
     expect(getReport).toHaveBeenLastCalledWith(other, 'room-fake')
     expect(component.report()).toBeNull()

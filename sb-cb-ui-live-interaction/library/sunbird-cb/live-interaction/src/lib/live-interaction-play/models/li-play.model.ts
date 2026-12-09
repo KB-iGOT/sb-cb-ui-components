@@ -200,6 +200,18 @@ export interface RtsJoinResult {
   liveStatus?: string
   view?: 'DECK' | 'STAGE'
   expiresIn?: number
+  /** validate (coordinator): the batch session's 6-digit join code, shown under the QR */
+  rtsCode?: string
+  /** validate: the QR as a PNG data URI */
+  qrImage?: string
+  /** validate: what the QR encodes (the learner's join link) */
+  qrData?: string
+  /** validate: the form's title */
+  title?: string
+  /** validate: when it was first launched (ISO) */
+  launchedOn?: string
+  /** validate: the signed-in user's name */
+  userName?: string
 }
 
 /** What a closed socket means for the screen */

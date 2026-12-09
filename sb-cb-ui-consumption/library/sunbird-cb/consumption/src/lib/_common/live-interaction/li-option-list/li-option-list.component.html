@@ -15,7 +15,7 @@
       <div class="li-option-field">
         <ng-container *ngIf="richText; else plainOption">
           <sb-uic-li-rich-text *ngIf="!disabled; else readonlyOption" size="option" placeholder="Add Option"
-            [value]="option.text" [invalid]="showErrors && isEmpty(option)" (valueChange)="onRichText(option, $event)">
+            [value]="option.text" [invalid]="isInvalid(option)" (valueChange)="onRichText(option, $event)">
           </sb-uic-li-rich-text>
           <ng-template #readonlyOption>
             <div class="li-rich-readonly" [innerHTML]="option.text"></div>
@@ -23,7 +23,7 @@
         </ng-container>
         <ng-template #plainOption>
           <input class="li-input" type="text" placeholder="Add Option" [attr.aria-label]="'Option ' + (i + 1)"
-            [value]="textOf(option)" [disabled]="disabled" [class.invalid]="showErrors && isEmpty(option)"
+            [value]="textOf(option)" [disabled]="disabled" [class.invalid]="isInvalid(option)"
             (input)="onText(option, $any($event.target).value)">
         </ng-template>
       </div>
@@ -58,6 +58,7 @@
         </button>
       </ng-container>
     </div>
+    <p class="li-error" *ngIf="showErrors && isDuplicate(option)" [class.graded]="graded">Same as another option</p>
     <p class="li-error" *ngIf="uploadErrors.get(option.id) as uploadError" [class.graded]="graded">{{ uploadError }}</p>
   </div>
 </div>

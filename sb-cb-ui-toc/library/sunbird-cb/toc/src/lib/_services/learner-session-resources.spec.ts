@@ -145,6 +145,13 @@ describe('learnerSessionResources', () => {
       expect(p).toEqual(expect.objectContaining({ kind: 'liveInteraction', groupId: 'g2', url: '' }))
     })
 
+    it('reads rtsQuestionGroupId first, for creator and PC rows', () => {
+      const c = creator('LiveInteraction', '', { identifier: 'do_i1', rtsQuestionGroupId: 'q1' })
+      expect(c).toEqual(expect.objectContaining({ kind: 'liveInteraction', groupId: 'q1', url: '' }))
+      const p = pc('Live Interaction', '', { rtsQuestionGroupId: 'q2', groupId: 'old' })
+      expect(p).toEqual(expect.objectContaining({ kind: 'liveInteraction', groupId: 'q2', url: '' }))
+    })
+
     it('creator Live Interaction stored as { identifier: groupId, type: LiveInteraction } → that group', () => {
       const c = creator('LiveInteraction', '', { identifier: 'do_g3' })
       expect(c).toEqual(expect.objectContaining({ kind: 'liveInteraction', groupId: 'do_g3', key: 'do_g3', url: '' }))

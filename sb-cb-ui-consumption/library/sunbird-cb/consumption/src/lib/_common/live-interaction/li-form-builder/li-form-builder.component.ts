@@ -186,7 +186,7 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
         if (err && err.isGroupLocked) {
           this.locked = true
         } else {
-          this.saveError = 'Couldn\'t save the interaction. Please try again.'
+          this.saveError = liSaveErrorMessage(err)
         }
         this.error.emit(err)
       },
@@ -275,6 +275,31 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
     }
     this.saving = false
   }
+}
+
+const SAVE_FAILED = 'Couldn\'t save the interaction. Please try again.'
+
+/**
+ * What a refused save tells the user. A request the server found invalid (RTS_INVALID_REQUEST) names the field, e.g.
+ * "questions[0].options[1].text: duplicate option text", which reads as "Question 1, option 2: duplicate option text.";
+ * any other failure gets the general message.
+ */
+export function liSaveErrorMessage(err: LiveInteractionApiError | null | undefined): string {
+  const message = err ? err.serverMessage : ''
+  if (!err || !message || err.code !== 'RTS_INVALID_REQUEST') {
+    return SAVE_FAILED
+  }
+  const field = /^questions\[(\d+)\](?:\.options\[(\d+)\])?(?:\.[\w.]+)?\s*:\s*(.+)$/.exec(message)
+  if (!field) {
+    return `Couldn't save the interaction: ${withFullStop(message)}`
+  }
+  const where = `Question ${Number(field[1]) + 1}` + (field[2] !== undefined ? `, option ${Number(field[2]) + 1}` : '')
+  return `Couldn't save the interaction. ${where}: ${withFullStop(field[3])}`
+}
+
+function withFullStop(text: string): string {
+  const trimmed = text.trim()
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`
 }
 
 /** The title with " (Copy)" on the end, shortened so it stays within the title limit */

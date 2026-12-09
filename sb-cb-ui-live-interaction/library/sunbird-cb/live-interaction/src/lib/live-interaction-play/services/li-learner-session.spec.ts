@@ -83,6 +83,27 @@ describe('LiLearnerSession', () => {
       expect(getStatus).toHaveBeenCalledTimes(1)
     })
 
+    it('a lookup refused as not enrolled (403 RTS_NOT_ENROLLED) shows Not enrolled and stops asking', () => {
+      jest.useFakeTimers()
+      make()
+      const refused = { status: 403, error: { params: { err: 'RTS_NOT_ENROLLED' }, responseCode: 'RTS_NOT_ENROLLED' } }
+      host.getStatus = jest.fn(() => throwError(refused))
+      session.open(CTX)
+      expect(session.screen()).toBe('not-enrolled')
+      jest.advanceTimersByTime(5000)
+      expect(host.getStatus).toHaveBeenCalledTimes(1)
+    })
+
+    it('a lookup that fails for a passing reason keeps connecting and asks again', () => {
+      jest.useFakeTimers()
+      make()
+      host.getStatus = jest.fn(() => throwError({ status: 502 }))
+      session.open(CTX)
+      expect(session.screen()).toBe('connecting')
+      jest.advanceTimersByTime(1000)
+      expect(host.getStatus).toHaveBeenCalledTimes(2)
+    })
+
     it('without a status lookup (no B10), Join is offered', () => {
       make({ lookup: false })
       session.open(CTX)
@@ -384,6 +405,64 @@ describe('LiLearnerSession', () => {
       expect(join).toHaveBeenCalledTimes(1)
     })
 
+    it('409 RTS_SESSION_NOT_LIVE on join without a status lookup → back to Started with the not-live problem', () => {
+      const join = jest.fn(() => throwError({ status: 409, error: { params: { err: 'RTS_SESSION_NOT_LIVE' } } }))
+      host = { getRtsCode: () => of('CODE'), join }
+      session = new LiLearnerSession(host, null, liSocketConnectionFactory)
+      session.open(CTX)
+      expect(session.screen()).toBe('started')
+      session.join('054105')
+      expect(session.joined()).toBe(false)
+      expect(session.screen()).toBe('started')
+      expect(session.codeProblem()).toBe('NOT_LIVE')
+      // the next Join clears it
+      join.mockImplementation(() => of({ pass: 'p', role: 'PARTICIPANT' }) as any)
+      session.join('054105')
+      expect(session.codeProblem()).toBeNull()
+    })
+
+    it('sends the learner\'s 6-digit code with every JOIN', () => {
+      const join = jest.fn((_code: string, _options?: any) => throwError({ status: 409, error: { params: { err: 'RTS_SESSION_NOT_LIVE' } } }))
+      host = { getRtsCode: () => of('CODE'), join }
+      session = new LiLearnerSession(host, null, liSocketConnectionFactory)
+      session.open(CTX)
+      session.join(' 054105 ')
+      expect(join).toHaveBeenCalledWith('CODE', expect.objectContaining({ role: 'PARTICIPANT', rtsCode: '054105' }))
+    })
+
+    it('sends no code when Join has none', () => {
+      const join = jest.fn((_code: string, _options?: any) => throwError({ status: 409, error: { params: { err: 'RTS_SESSION_NOT_LIVE' } } }))
+      host = { getRtsCode: () => of('CODE'), join }
+      session = new LiLearnerSession(host, null, liSocketConnectionFactory)
+      session.open(CTX)
+      session.join()
+      expect(join.mock.calls[0][1]).not.toHaveProperty('rtsCode')
+    })
+
+    it('400 RTS_INVALID_CODE on join → back to Started with the code problem; the next Join clears it', () => {
+      const join = jest.fn(() => throwError({ status: 400, error: { params: { err: 'RTS_INVALID_CODE' } } }))
+      host = { getStatus: () => of('LIVE' as LiRunStatus), getRtsCode: () => of('CODE'), join }
+      session = new LiLearnerSession(host, { statusPollMs: 60000 }, liSocketConnectionFactory)
+      session.open(CTX)
+      session.join('111111')
+      expect(session.joined()).toBe(false)
+      expect(session.screen()).toBe('started')
+      expect(session.codeProblem()).toBe('INVALID_CODE')
+      join.mockImplementation(() => throwError({ status: 409, error: { params: { err: 'RTS_SESSION_NOT_LIVE' } } }))
+      session.join('054105')
+      expect(session.codeProblem()).toBeNull()
+    })
+
+    it('429 on join (too many wrong codes) → back to Started with the too-many problem', () => {
+      const join = jest.fn(() => throwError({ status: 429, error: { params: { err: 'RTS_TOO_MANY_REQUESTS' } } }))
+      host = { getStatus: () => of('LIVE' as LiRunStatus), getRtsCode: () => of('CODE'), join }
+      session = new LiLearnerSession(host, { statusPollMs: 60000 }, liSocketConnectionFactory)
+      session.open(CTX)
+      session.join('111111')
+      expect(session.screen()).toBe('started')
+      expect(session.codeProblem()).toBe('TOO_MANY')
+    })
+
     it('409 RTS_RUN_ENDED on join → Ended', () => {
       const join = jest.fn(() => throwError({ status: 409, error: { params: { err: 'RTS_RUN_ENDED' } } }))
       host = { getRtsCode: () => of('CODE'), join }
@@ -411,6 +490,17 @@ describe('LiLearnerSession', () => {
   })
 
   describe('PiP', () => {
+    it('without a status lookup, nothing shows before Join; it shows once joined', () => {
+      make({ lookup: false, fakeStatus: 'LIVE' })
+      session.open(CTX)
+      session.setOnStage(false)
+      expect(session.screen()).toBe('started')
+      expect(session.pipView()).toBeNull()
+      expect(session.pipVisible()).toBe(false)
+      session.join()
+      expect(session.pipVisible()).toBe(true)
+    })
+
     it('shows while a Live Interaction is open and the stage is not on screen', () => {
       make()
       expect(session.pipVisible()).toBe(false)

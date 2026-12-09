@@ -47,9 +47,19 @@
         <h2 class="li-part-title">{{ labels.learnerStartedTitle }}</h2>
         <p class="li-part-body">{{ labels.learnerStartedBody }}</p>
         <span class="li-part-pill li-part-pill--green"><span class="li-part-dot" aria-hidden="true"></span>{{ labels.learnerStartedPill }}</span>
-        <button type="button" class="li-btn li-btn-primary li-part-action li-part-join" (click)="join()">
-          <mat-icon aria-hidden="true">play_arrow</mat-icon>{{ labels.learnerJoin }}
-        </button>
+        <form class="li-part-join-form" novalidate (submit)="$event.preventDefault(); join()">
+          <ng-container *ngIf="askCode">
+            <label class="li-part-code-label" for="li-part-code">{{ labels.learnerCodeLabel }}</label>
+            <input id="li-part-code" class="li-part-code" type="text" inputmode="numeric" autocomplete="one-time-code"
+              [attr.maxlength]="codeLength" [placeholder]="labels.learnerCodePlaceholder" [value]="code()"
+              [class.li-part-code--error]="!!codeProblem()" [attr.aria-invalid]="!!codeProblem()"
+              [attr.aria-describedby]="codeProblem() ? 'li-part-code-problem' : null" (input)="onCodeInput($event)">
+            <p *ngIf="codeProblem() as problem" id="li-part-code-problem" class="li-part-problem" role="alert">{{ problem }}</p>
+          </ng-container>
+          <button type="submit" class="li-btn li-btn-primary li-part-action li-part-join" [disabled]="!canJoin()">
+            <mat-icon aria-hidden="true">play_arrow</mat-icon>{{ labels.learnerJoin }}
+          </button>
+        </form>
       </section>
 
       <section *ngSwitchCase="'waiting'" class="li-part-screen li-part-status" data-screen="waiting">

@@ -241,10 +241,19 @@ describe('LiveInteractionService', () => {
       const req = httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/copy')
       expect(req.request.method).toBe('POST')
       expect(req.request.body).toEqual({ request: {
-        programId: 'do_P1', sessionId: 'do_S1', groupId: 'do_A',
+        programId: 'do_P1', sessionId: 'do_S1', rtsQuestionGroupId: 'do_A',
         target: { programId: 'do_P2', sessionId: 'do_S2', batchId: null }, title: 'Quiz (Copy)',
       } })
       req.flush(envelope('api.rts.group.copy', { groupId: 'do_B', sourceGroupId: 'do_A', programId: 'do_P2', questionCount: 2 }))
+      expect(result).toEqual(expect.objectContaining({ groupId: 'do_B', sourceGroupId: 'do_A' }))
+    })
+
+    it('should read the new form\'s id and its source from the renamed keys', () => {
+      let result: any
+      service.copyGroup({ ...source, target: { programId: 'do_P2', sessionId: 'do_S2' } }).subscribe(r => result = r)
+
+      httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/copy')
+        .flush(envelope('api.rts.group.copy', { rtsQuestionGroupId: 'do_B', sourceRtsQuestionGroupId: 'do_A' }))
       expect(result).toEqual(expect.objectContaining({ groupId: 'do_B', sourceGroupId: 'do_A' }))
     })
 
@@ -269,11 +278,12 @@ describe('LiveInteractionService', () => {
       ],
     }
 
-    it('should get the form with its questions, for the session', () => {
+    it('should post the program, session and form id, and return the form with its questions', () => {
       let result: any
       service.readGroup('do_P1', 'do_A', 'S1').subscribe(r => result = r)
-      const req = httpMock.expectOne('apis/proxies/v8/rts/v1/program/do_P1/question-group/do_A?sessionId=S1')
-      expect(req.request.method).toBe('GET')
+      const req = httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/read')
+      expect(req.request.method).toBe('POST')
+      expect(req.request.body).toEqual({ request: { programId: 'do_P1', sessionId: 'S1', rtsQuestionGroupId: 'do_A' } })
       req.flush(envelope('api.rts.questiongroup.read', read))
       expect(result).toEqual(read)
     })
@@ -281,15 +291,16 @@ describe('LiveInteractionService', () => {
     it('should leave out the session when not given, and default the questions', () => {
       let result: any
       service.readGroup('do_P1', 'do_A').subscribe(r => result = r)
-      httpMock.expectOne('apis/proxies/v8/rts/v1/program/do_P1/question-group/do_A')
-        .flush(envelope('api.rts.questiongroup.read', { groupId: 'do_A', programId: 'do_P1', title: 'Empty' }))
+      const req = httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/read')
+      expect(req.request.body).toEqual({ request: { programId: 'do_P1', rtsQuestionGroupId: 'do_A' } })
+      req.flush(envelope('api.rts.questiongroup.read', { groupId: 'do_A', programId: 'do_P1', title: 'Empty' }))
       expect(result).toEqual({ groupId: 'do_A', programId: 'do_P1', title: 'Empty', questionCount: 0, questions: [] })
     })
 
     it('should fail with the API error (e.g. 403 when not a content creator)', () => {
       let failed: any
       service.readGroup('do_P1', 'do_A').subscribe({ error: error => failed = error })
-      httpMock.expectOne('apis/proxies/v8/rts/v1/program/do_P1/question-group/do_A')
+      httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/read')
         .flush({ params: { status: 'FAILED', err: 'RTS_FORBIDDEN' }, responseCode: 'RTS_FORBIDDEN' }, { status: 403, statusText: 'Forbidden' })
       expect(failed).toBeInstanceOf(LiveInteractionApiError)
       expect(failed.status).toBe(403)
@@ -322,6 +333,17 @@ describe('LiveInteractionService', () => {
       req.flush(envelope('api.rts.questiongroup.search', { totalCount: 231, items: [item] }))
 
       expect(result).toEqual({ totalCount: 231, items: [item] })
+    })
+
+    it('should give each item its groupId from rtsQuestionGroupId', () => {
+      let result: any
+      service.searchGroups().subscribe(r => result = r)
+
+      const { groupId, ...renamed } = item
+      httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/search')
+        .flush(envelope('api.rts.questiongroup.search', { totalCount: 1, items: [{ ...renamed, rtsQuestionGroupId: groupId }] }))
+
+      expect(result.items[0].groupId).toBe('do_A')
     })
 
     it('should ask for the first page of 10, with empty filters, by default', () => {

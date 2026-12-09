@@ -6,6 +6,8 @@ export interface SessionResourceRow {
   resource: SessionResource
   typeLabel: string
   canEdit: boolean
+  /** false leaves the ✎ out, e.g. a Live Interaction used from another session; absent means shown */
+  showEdit?: boolean
   /** why edit is off, for its tooltip */
   editHint: string
   canDelete: boolean

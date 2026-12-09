@@ -22,6 +22,9 @@ import { liQuestionTypeLabel } from '../../ui/li-question-list/li-question-list.
 import { liAskToLeave } from '../../ui/li-leave-dialog/li-leave-dialog.component'
 import { liSameContext } from '../li-coordinator/li-coordinator.component'
 
+/** the coordinator's join code: 6 digits */
+export const LI_JOIN_CODE_LENGTH = 6
+
 /** the NOT_RECORDED reasons that are not a failure to retry: the answer is on record, or answers are closed */
 const SETTLED_REASONS = ['ALREADY_ANSWERED', 'ANSWERS_STOPPED']
 
@@ -52,6 +55,26 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
 
   readonly labels = this.session.config.labels
   readonly endingSoonSec = this.session.config.endingSoonSec
+  /** Join asks for the coordinator's 6-digit code */
+  readonly askCode = this.session.config.learnerJoinCode
+  readonly codeLength = LI_JOIN_CODE_LENGTH
+
+  /** the join code as typed: digits only, at most 6 */
+  readonly code = signal('')
+  readonly codeComplete = computed(() => this.code().length === LI_JOIN_CODE_LENGTH)
+  /** Join is on: the code is complete when one is asked for */
+  readonly canJoin = computed(() => !this.askCode || this.codeComplete())
+  /** under the code field: the last Join's code was refused */
+  readonly codeProblem = computed(() => {
+    const problem = this.mine() ? this.session.codeProblem() : null
+    if (problem === 'INVALID_CODE') {
+      return this.labels.learnerCodeInvalid
+    }
+    if (problem === 'NOT_LIVE') {
+      return this.labels.learnerCodeNotLive
+    }
+    return problem === 'TOO_MANY' ? this.labels.learnerCodeTooMany : null
+  })
 
   /** the context this stage was given, as a signal for the computeds */
   private readonly contextSignal = signal<LiContext | null>(null)
@@ -200,9 +223,22 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
+  /** keeps the field to digits, at most 6 (a pasted "054 105" becomes 054105) */
+  onCodeInput(event: Event): void {
+    const input = event.target as HTMLInputElement | null
+    const digits = (input && input.value ? input.value : '').replace(/\D/g, '').slice(0, LI_JOIN_CODE_LENGTH)
+    if (input && input.value !== digits) {
+      input.value = digits
+    }
+    this.code.set(digits)
+  }
+
   join(): void {
+    if (!this.canJoin()) {
+      return
+    }
     this.telemetry.interact('learner', LI_TELEMETRY_ACTIONS.learnerJoin)
-    this.session.join()
+    this.session.join(this.askCode ? this.code() : null)
   }
 
   submit(answer: LiAnswerValue): void {

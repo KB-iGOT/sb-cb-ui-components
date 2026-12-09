@@ -119,7 +119,7 @@ describe('SessionResourcesComponent', () => {
     expect(component.list.map(resource => resource.name)).toEqual(['Agenda', 'Quiz 2'])
   })
 
-  it('attaches a form used as it is with the session that owns it, and edits it with that session', async () => {
+  it('attaches a form used as it is with the session that owns it, and offers no edit for it', async () => {
     create([html])
     component.onFormSaved({ action: 'used', groupId: 'g5', programId: 'p', sessionId: 'do_session', batchId: null, title: 'Poll',
       questionCount: 1, updatedOn: 't', sourceSessionId: 'do_other' })
@@ -127,12 +127,12 @@ describe('SessionResourcesComponent', () => {
     expect(component.list[1]).toEqual({ identifier: 'g5', groupId: 'g5', name: 'Poll', type: 'liveInteraction', order: 2,
       sourceSessionId: 'do_other' })
 
+    const row = component.rows.find(item => item.resource.identifier === 'g5')!
+    expect(row.showEdit).toBe(false)
+    expect(row.canEdit).toBe(false)
+    expect(row.canDelete).toBe(true)
     component.edit(component.list[1])
-    expect(component.editingSessionId).toBe('do_other')
-    component.onFormSaved({ action: 'updated', groupId: 'g5', programId: 'p', sessionId: 'do_session', batchId: null, title: 'Poll 2',
-      questionCount: 1, updatedOn: 't2' })
-    await flush()
-    expect(component.list[1]).toEqual(expect.objectContaining({ name: 'Poll 2', sourceSessionId: 'do_other' }))
+    expect(component.editing).toBeNull()
   })
 
   it('attaches picked forms up to the free slots, skipping ones already there', async () => {

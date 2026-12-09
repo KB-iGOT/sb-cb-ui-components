@@ -21,7 +21,7 @@
         <td class="sr-col-type">{{ row.typeLabel }}</td>
         <td class="sr-col-added-by" *ngIf="showAddedBy">{{ row.resource.addedBy || '' }}</td>
         <td class="sr-col-actions">
-          <span [matTooltip]="row.canEdit ? 'Edit' : row.editHint">
+          <span *ngIf="row.showEdit !== false" [matTooltip]="row.canEdit ? 'Edit' : row.editHint">
             <button type="button" class="li-icon-btn" [disabled]="!row.canEdit"
               [attr.aria-label]="'Edit ' + row.resource.name" (click)="edit.emit(row.resource)">
               <mat-icon>edit</mat-icon>

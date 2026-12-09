@@ -332,7 +332,12 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   }
 
   canEdit(resource: SessionResource): boolean {
-    return !resource.readonly && !this.isLocked(resource) && !!sessionResourceType(resource.type)
+    return !resource.readonly && !this.isLocked(resource) && !this.isAttached(resource) && !!sessionResourceType(resource.type)
+  }
+
+  /** a Live Interaction used as it is from another session (Use Existing): it is not edited here, so it has no ✎ */
+  private isAttached(resource: SessionResource): boolean {
+    return resource.type === 'liveInteraction' && !!resource.sourceSessionId
   }
 
   /** the Live Interaction form being edited (its question group id), for the Live Interaction editor */
@@ -413,6 +418,7 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
       resource,
       typeLabel: type ? type.label : resource.type,
       canEdit: !locked && this.canEdit(resource) && !this.disabled,
+      showEdit: !this.isAttached(resource),
       editHint: locked ? lockedHint
         : resource.readonly ? 'Saved before resources; it can be deleted but not edited' : '',
       canDelete: !locked && !this.disabled,

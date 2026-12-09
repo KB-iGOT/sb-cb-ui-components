@@ -1,6 +1,7 @@
 import { toApiQuestion } from '../services/live-interaction.service'
 import {
   changeQuestionType,
+  duplicateOptionIds,
   joinTextWithImage,
   splitTextWithImage,
   fromQuestionDraft,
@@ -122,9 +123,35 @@ describe('li-form-draft', () => {
     })
   })
 
+  describe('duplicateOptionIds', () => {
+    it('lists the later copies only, and leaves empty options to optionText', () => {
+      expect(Array.from(duplicateOptionIds([
+        { id: 'o1', text: '<p>Option A</p>' },
+        { id: 'o2', text: '<p>Option A</p>' },
+        { id: 'o3', text: 'option&nbsp;a' },
+        { id: 'o4', text: '<p></p>' },
+        { id: 'o5', text: '<p></p>' },
+        { id: 'o6', text: '<p>Option B</p>' },
+      ]))).toEqual(['o2', 'o3'])
+    })
+
+    it('tells options with the same text apart by their image', () => {
+      expect(duplicateOptionIds([
+        { id: 'o1', text: '<p>Logo<img src="https://cdn/a.png"></p>' },
+        { id: 'o2', text: '<p>Logo<img src="https://cdn/b.png"></p>' },
+      ]).size).toBe(0)
+    })
+  })
+
   describe('questionIssues', () => {
     it('has none for a complete graded single choice question', () => {
       expect(questionIssues(readySingle())).toEqual([])
+    })
+
+    it('reports options that repeat another (case, spaces and markup ignored)', () => {
+      const draft = readySingle()
+      draft.options[1].text = '<p>  a </p>'
+      expect(questionIssues(draft)).toEqual(['optionDuplicate'])
     })
 
     it('needs the question text', () => {

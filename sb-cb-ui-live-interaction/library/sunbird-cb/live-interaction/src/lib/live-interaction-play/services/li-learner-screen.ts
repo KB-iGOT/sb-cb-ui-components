@@ -217,13 +217,23 @@ export function liJoinErrorCode(error: any): string {
   return code ? String(code) : ''
 }
 
+/** a refused join's reason (liJoinRefusal) */
+export type LiJoinRefusal = 'NOT_ENROLLED' | 'NOT_LIVE' | 'ENDED' | 'INVALID_CODE' | 'TOO_MANY'
+
 /**
  * What a refused validate / join means for the learner (§1.2): not enrolled (403 RTS_NOT_ENROLLED / RTS_FORBIDDEN),
- * not started yet (409 RTS_SESSION_NOT_LIVE) or over (409 RTS_RUN_ENDED / RTS_BATCH_CLOSED); null: a passing problem
- * (5xx, network) worth retrying.
+ * not started yet (409 RTS_SESSION_NOT_LIVE), over (409 RTS_RUN_ENDED / RTS_BATCH_CLOSED), a wrong join code (400
+ * RTS_INVALID_CODE) or too many tries (429 RTS_TOO_MANY_REQUESTS); null: a passing problem (5xx, network) worth
+ * retrying.
  */
-export function liJoinRefusal(error: any): 'NOT_ENROLLED' | 'NOT_LIVE' | 'ENDED' | null {
+export function liJoinRefusal(error: any): LiJoinRefusal | null {
   const code = liJoinErrorCode(error).replace(/^RTS_/, '')
+  if (code === 'INVALID_CODE') {
+    return 'INVALID_CODE'
+  }
+  if (code === 'TOO_MANY_REQUESTS' || (error && error.status === 429)) {
+    return 'TOO_MANY'
+  }
   if (code === 'NOT_ENROLLED' || code === 'FORBIDDEN') {
     return 'NOT_ENROLLED'
   }

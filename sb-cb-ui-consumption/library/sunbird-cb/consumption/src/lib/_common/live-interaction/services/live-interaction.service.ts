@@ -38,6 +38,14 @@ export class LiveInteractionApiError extends Error {
     this.name = 'LiveInteractionApiError'
   }
 
+  /** the server's own reason (params.errmsg), or '' */
+  get serverMessage(): string {
+    const original = this.original || {}
+    const body = original.error && typeof original.error === 'object' ? original.error : original
+    const message = body && body.params && body.params.errmsg
+    return typeof message === 'string' ? message.trim() : ''
+  }
+
   /** The group already has what locks it, so it cannot be edited; use it as a template instead */
   get isGroupLocked(): boolean {
     return this.code === LI_ERROR_GROUP_LOCKED
@@ -47,6 +55,22 @@ export class LiveInteractionApiError extends Error {
   get isGroupGone(): boolean {
     return this.status === 404 || this.code === LI_ERROR_GROUP_DELETED
   }
+}
+
+/**
+ * The RTS API names a form's id rtsQuestionGroupId (and a copy's source sourceRtsQuestionGroupId); responses from
+ * before the rename say groupId / sourceGroupId. The library's model keeps groupId, so every response is mapped here.
+ */
+export function withGroupId<T extends { groupId?: string }>(result: T): T {
+  if (!result) {
+    return result
+  }
+  const raw = result as any
+  const mapped: any = { ...raw, groupId: raw.rtsQuestionGroupId || raw.groupId }
+  if (raw.sourceRtsQuestionGroupId || raw.sourceGroupId) {
+    mapped.sourceGroupId = raw.sourceRtsQuestionGroupId || raw.sourceGroupId
+  }
+  return mapped
 }
 
 /**
@@ -115,7 +139,7 @@ export class LiveInteractionService {
     }
     return this.unwrap(this.http.post<RtsResponse<LiCreateResult>>(`${this.apiBase}/question-group`, { request }))
       .pipe(map(result => ({
-        ...result,
+        ...withGroupId(result),
         questions: result && Array.isArray(result.questions) ? result.questions : [],
       })))
   }
@@ -129,7 +153,7 @@ export class LiveInteractionService {
     const request: any = {
       programId: copy.programId,
       sessionId: copy.sessionId,
-      groupId: copy.groupId,
+      rtsQuestionGroupId: copy.groupId,
       target: {
         programId: copy.target.programId,
         sessionId: copy.target.sessionId,
@@ -140,21 +164,27 @@ export class LiveInteractionService {
       request.title = copy.title
     }
     return this.unwrap(this.http.post<RtsResponse<LiCopyResult>>(`${this.apiBase}/question-group/copy`, { request }))
+      .pipe(map(result => withGroupId(result)))
   }
 
   /**
-   * One form with its questions (backend: only a Content Creator of the program may read it; 403 otherwise, 404 when
-   * it does not exist, 409 RTS_GROUP_DELETED when deleted). sessionId narrows it to the session's form.
+   * One form with its questions: POST /rts/v1/question-group/read with
+   * { request: { programId, sessionId, rtsQuestionGroupId } } (backend: only a Content Creator of the program may read
+   * it; 403 otherwise, 404 when it does not exist, 409 RTS_GROUP_DELETED when deleted). sessionId narrows it to the
+   * session's form; it is left out when not given.
    */
   readGroup(programId: string, groupId: string, sessionId?: string | null): Observable<LiReadResult> {
-    const base = `${this.apiBase}/program/${encodeURIComponent(programId)}/question-group/${encodeURIComponent(groupId)}`
-    const url = sessionId ? `${base}?sessionId=${encodeURIComponent(sessionId)}` : base
-    return this.unwrap(this.http.get<RtsResponse<LiReadResult>>(url)).pipe(map(result => ({
-      ...result,
-      questionCount: result && typeof result.questionCount === 'number' ? result.questionCount
-        : (result && Array.isArray(result.questions) ? result.questions.length : 0),
-      questions: result && Array.isArray(result.questions) ? result.questions : [],
-    })))
+    const request: any = { programId, rtsQuestionGroupId: groupId }
+    if (sessionId) {
+      request.sessionId = sessionId
+    }
+    return this.unwrap(this.http.post<RtsResponse<LiReadResult>>(`${this.apiBase}/question-group/read`, { request }))
+      .pipe(map(result => ({
+        ...withGroupId(result),
+        questionCount: result && typeof result.questionCount === 'number' ? result.questionCount
+          : (result && Array.isArray(result.questions) ? result.questions.length : 0),
+        questions: result && Array.isArray(result.questions) ? result.questions : [],
+      })))
   }
 
   /**
@@ -200,7 +230,7 @@ export class LiveInteractionService {
     return this.unwrap(this.http.post<RtsResponse<LiSearchResult>>(`${this.apiBase}/question-group/search`, { request }))
       .pipe(map(result => ({
         totalCount: (result && result.totalCount) || 0,
-        items: (result && Array.isArray(result.items)) ? result.items : [],
+        items: (result && Array.isArray(result.items)) ? result.items.map(item => withGroupId(item)) : [],
       })))
   }
 

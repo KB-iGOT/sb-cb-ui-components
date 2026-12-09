@@ -85,8 +85,21 @@ describe('LiParticipantComponent', () => {
     status = 'LIVE'
     session.leave()
     render()
-    button('Join live interaction').click()
+    joinWithCode()
     render()
+  }
+
+  /** types the code into the Started screen's field (as the learner would) */
+  function enterCode(value: string): void {
+    const input = one('.li-part-code') as HTMLInputElement
+    input.value = value
+    input.dispatchEvent(new Event('input'))
+    render()
+  }
+
+  function joinWithCode(code = '054105'): void {
+    enterCode(code)
+    button('Join live interaction').click()
   }
 
   it('opens its Live Interaction on the session and hides the PiP while on screen', () => {
@@ -121,12 +134,48 @@ describe('LiParticipantComponent', () => {
       expect(screen()).toBe('started')
       expect(text('.li-part-pill')).toBe('Live now · you can join')
       const interact = jest.spyOn(telemetry(), 'interact')
-      button('Join live interaction').click()
+      joinWithCode()
       expect(screen()).toBe('waiting')
       expect(interact).toHaveBeenCalledWith('learner', 'li-learner-join')
       expect(text('.li-part-title')).toBe('Waiting for the first question')
       expect(one('.li-part-dots')).toBeTruthy()
       expect(button('Leave session')).toBeTruthy()
+    })
+
+    it('Started: Join waits for the 6-digit code; only digits are kept', () => {
+      setUp()
+      fake.drive('START_SESSION')
+      status = 'LIVE'
+      session.leave()
+      expect(screen()).toBe('started')
+      expect(one('.li-part-code-label').textContent).toContain('6-digit code')
+      expect(button('Join live interaction').disabled).toBe(true)
+      enterCode('05a4 1')
+      expect((one('.li-part-code') as HTMLInputElement).value).toBe('0541')
+      expect(button('Join live interaction').disabled).toBe(true)
+      const join = jest.spyOn(session, 'join')
+      enterCode('054 105 9')
+      expect((one('.li-part-code') as HTMLInputElement).value).toBe('054105')
+      expect(button('Join live interaction').disabled).toBe(false)
+      button('Join live interaction').click()
+      expect(join).toHaveBeenCalledWith('054105')
+    })
+
+    it('Started: a wrong code shows under the field, and the learner can try again', () => {
+      setUp({
+        host: {
+          getStatus: () => of('LIVE' as LiRunStatus),
+          getRtsCode: () => of('CODE'),
+          join: () => throwError({ status: 400, error: { params: { err: 'RTS_INVALID_CODE' } } }),
+        },
+        real: true,
+      })
+      expect(screen()).toBe('started')
+      joinWithCode('111111')
+      expect(screen()).toBe('started')
+      expect(text('.li-part-problem')).toBe('That code isn\'t right. Check the code on the screen and try again.')
+      expect(one('.li-part-code').getAttribute('aria-invalid')).toBe('true')
+      expect(button('Join live interaction').disabled).toBe(false)
     })
 
     it('Question open: the card with its number, the countdown and the form; Submit → Response recorded', async () => {
@@ -232,7 +281,7 @@ describe('LiParticipantComponent', () => {
         real: true,
         host: { getStatus: () => of('LIVE'), getRtsCode: () => of('CODE'), join: () => throwError({ status: 403 }) },
       })
-      button('Join live interaction').click()
+      joinWithCode()
       expect(screen()).toBe('not-enrolled')
       expect(text('.li-part-title')).toBe('You\'re not enrolled in this batch.')
     })
@@ -314,7 +363,7 @@ describe('LiParticipantComponent', () => {
         host: { getStatus: () => of('LIVE'), getRtsCode: () => of('CODE'), join: () => throwError({ status: 403 }) },
       })
       expect(button('Minimize')).toBeTruthy()
-      button('Join live interaction').click()
+      joinWithCode()
       render()
       expect(button('Minimize')).toBeUndefined()
     })

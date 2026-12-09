@@ -25,8 +25,11 @@ export interface RtsConnection {
   readonly closed$: Observable<RtsCloseInfo>
   /** from the last join */
   readonly role: LiRole | null
-  /** join with the code, then open the socket */
-  connect(rtsCode: string): void
+  /**
+   * join with the code, then open the socket. join: a pass the caller already has (e.g. from the coordinator's LAUNCH
+   * validate), used for the first socket only; reconnects ask for a new one.
+   */
+  connect(rtsCode: string, join?: RtsJoinResult | null): void
   /** send a request; resolves with its OK _RESULT, rejects with RtsRequestError (ERROR, TIMEOUT, NOT_CONNECTED, CLOSED) */
   request<T = any>(event: string, data?: any): Promise<RtsFrame<T>>
   /** reconnect after giving up (the Retry button) */
@@ -151,6 +154,8 @@ export class RtsSocketConnection implements RtsConnection {
   passCount = 0
 
   private rtsCode: string | null = null
+  /** a pass handed to connect, for the next attempt only */
+  private firstJoin: RtsJoinResult | null = null
   private socket: WebSocketLike | null = null
   private joinSub: Subscription | null = null
   private retryTimer: any = null
@@ -173,8 +178,9 @@ export class RtsSocketConnection implements RtsConnection {
     return this.stateSubject.value
   }
 
-  connect(rtsCode: string): void {
+  connect(rtsCode: string, join?: RtsJoinResult | null): void {
     this.rtsCode = rtsCode
+    this.firstJoin = join && join.pass ? join : null
     this.restart()
   }
 
@@ -252,6 +258,14 @@ export class RtsSocketConnection implements RtsConnection {
     this.stateSubject.next(this.failures > 0 ? 'reconnecting' : 'connecting')
     if (this.config.socketMode === 'query') {
       this.openQuerySocket()
+      return
+    }
+    const given = this.firstJoin
+    this.firstJoin = null
+    if (given) {
+      this.passCount += 1
+      this.role = given.role || this.role
+      this.openSocket(given)
       return
     }
     let joined = false

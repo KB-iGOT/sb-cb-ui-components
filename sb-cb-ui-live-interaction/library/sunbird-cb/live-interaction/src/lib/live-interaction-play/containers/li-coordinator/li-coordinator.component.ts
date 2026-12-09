@@ -30,7 +30,9 @@ import {
   LiQuestionGroupDetail,
   LiQuestionRunStatus,
   LiReport,
+  RtsCloseInfo,
   RtsFrame,
+  RtsJoinResult,
 } from '../../models/li-play.model'
 import { LiClock } from '../../services/li-clock'
 import { LiCurrentUser, LiPlayUser } from '../../services/li-current-user'
@@ -53,6 +55,7 @@ import {
 } from '../../services/rts-adapter'
 import { RTS_ERROR_TIMEOUT, RtsConnection, RtsRequestError, liSocketConnectionFactory } from '../../services/rts-connection'
 import { RtsSessionStore } from '../../services/rts-session.store'
+import { liValidateErrorMessage } from '../../services/li-validate'
 import {
   LI_TELEMETRY_ACTIONS,
   LiTelemetry,
@@ -141,7 +144,9 @@ const LI_DECK_TICK_MS = 1000
  * Question Deck (control bar, show results, live results, the question list and the participants panel), and
  * Reports (sb-uic-li-reports), whose report this container loads through LI_PLAY_HOST.getReport once the run ENDED.
  * The deck keeps a cursor, separate from the live question: Prev / Next / a list row move it, Start pushes it.
- * It owns its connection and store; on init it joins and connects, on destroy it sends LEAVE and closes.
+ * It owns its connection and store. Nothing connects on init: Launch validates (LAUNCH, DECK) through the host, opens
+ * the socket with that pass, then sends START_SESSION if the room is still WAITING. On destroy it sends LEAVE and
+ * closes.
  * The host provides LI_PLAY_HOST, and may provide LIVE_INTERACTION_PLAY_CONFIG and LI_RTS_CONNECTION_FACTORY.
  */
 @Component({
@@ -174,9 +179,12 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
 
   readonly activeTab = signal<LiCoordinatorTab>('lobby')
   readonly group = signal<LiQuestionGroupDetail | null>(null)
+  /** the connect key (getRtsCode): the socket's and the stage channel's; not shown */
   readonly rtsCode = signal<string | null>(null)
+  /** the batch session's 6-digit join code from validate, shown under the QR */
+  readonly joinCode = signal<string | null>(null)
   readonly qrUrl = signal<string | null>(null)
-  /** START_SESSION sent, no reply yet */
+  /** Launch in flight: validate, the socket, then START_SESSION, until its reply */
   readonly launching = signal(false)
   /** the join code could not be read */
   readonly setupFailed = signal(false)
@@ -214,8 +222,8 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   })
 
   readonly launched = computed(() => this.store.status() === 'LIVE' || this.store.status() === 'PAUSED' || this.ended())
-  /** "Live interaction is yet to be launched" */
-  readonly deckNotLaunched = computed(() => this.store.status() === 'WAITING')
+  /** "Live interaction is yet to be launched": before Launch (no socket yet) and while the room is WAITING */
+  readonly deckNotLaunched = computed(() => !this.launched())
 
   /** the not-launched hint around its View Lobby link */
   readonly lobbyHint = computed(() => {
@@ -391,8 +399,20 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   /** the QR is sharp only while the run is LIVE or PAUSED */
   readonly qrBlurred = computed(() => !this.store.isRunning())
   readonly ended = computed(() => this.store.status() === 'ENDED')
-  readonly canLaunch = computed(() =>
-    this.store.connection() === 'open' && this.store.status() === 'WAITING' && !this.launching())
+  /**
+   * Launch is offered before any socket (it validates, then connects) and on an open room still WAITING (a START_SESSION
+   * that failed); not while connecting, once running, or after the socket gave up (the banner's Retry reconnects)
+   */
+  readonly canLaunch = computed(() => {
+    if (!this.rtsCode() || this.launching() || this.ended()) {
+      return false
+    }
+    const connection = this.store.connection()
+    if (connection === 'open') {
+      return this.store.status() === 'WAITING'
+    }
+    return connection === 'idle'
+  })
 
   readonly statusPill = computed<{ kind: LiStatusPillKind, label: string } | null>(() => {
     switch (this.store.status()) {
@@ -400,7 +420,8 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       case 'LIVE': return { kind: 'live', label: this.labels.live }
       case 'PAUSED': return { kind: 'paused', label: this.labels.paused }
       case 'ENDED': return { kind: 'ended', label: this.labels.ended }
-      default: return null
+      // no socket yet (before Launch): not started
+      default: return this.store.connection() === 'idle' ? { kind: 'waiting', label: this.labels.waiting } : null
     }
   })
 
@@ -438,6 +459,8 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   private runSubs = new Subscription()
   /** bumped when the context changes, so replies for the old room are ignored */
   private run = 0
+  /** Launch opened the socket: on its SESSION_STATE, START_SESSION if the room is WAITING */
+  private startOnOpen = false
   /** the coordinator agreed to leave (or ended the run): later asks, e.g. the host's route guard, say yes at once */
   private leaveApproved = false
   private tickTimer: any = null
@@ -485,7 +508,11 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.subs.add(this.connection.events$.subscribe(frame => {
       this.followLivePush(frame)
       this.syncReport()
+      if (frame.event === 'SESSION_STATE') {
+        this.onLaunchConnected()
+      }
     }))
+    this.subs.add(this.connection.closed$.subscribe(info => this.onLaunchClosed(info)))
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -624,7 +651,10 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     })
   }
 
-  /** Launch Live Interaction: confirm, then START_SESSION; the button spins until the reply */
+  /**
+   * Launch Live Interaction: confirm, then validate (LAUNCH, DECK), open the socket with its pass and START_SESSION;
+   * the button spins until the reply. On an open room still WAITING, only START_SESSION is sent again.
+   */
   launch(): void {
     if (!this.canLaunch()) {
       return
@@ -632,7 +662,11 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.confirm(this.labels.launchConfirm, this.labels.launchConfirmYes, 'primary', 'play_circle').subscribe(confirmed => {
       if (confirmed && this.canLaunch()) {
         this.telemetry.interact('lobby', LI_TELEMETRY_ACTIONS.launch)
-        this.startSession()
+        if (this.store.connection() === 'open') {
+          this.startSession()
+        } else {
+          this.validateAndConnect()
+        }
       }
     })
   }
@@ -818,13 +852,73 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     if (this.destroyed) {
       return
     }
+    // the key only: the socket waits for Launch (validate first), and the QR comes with validate
     this.rtsCode.set(code)
     this.stageChannel.open(code)
-    this.runSubs.add(this.host.getQrImageUrl(code).pipe(take(1)).subscribe({
-      next: url => this.qrUrl.set(url || null),
-      error: () => this.qrUrl.set(null),
+  }
+
+  /** Launch's validate (LAUNCH, DECK); on success the join code and QR, then the socket with that pass */
+  private validateAndConnect(): void {
+    const code = this.rtsCode()
+    if (!code) {
+      return
+    }
+    const run = this.run
+    this.launching.set(true)
+    this.runSubs.add(this.host.join(code, { role: 'COORDINATOR', view: 'DECK' }).pipe(take(1)).subscribe({
+      next: (join: RtsJoinResult) => {
+        if (run !== this.run || this.destroyed) {
+          return
+        }
+        if (!join || !join.pass) {
+          this.launchFailed('')
+          return
+        }
+        this.joinCode.set(join.rtsCode || null)
+        if (join.qrImage) {
+          this.qrUrl.set(join.qrImage)
+        } else {
+          this.runSubs.add(this.host.getQrImageUrl(join.rtsCode || code).pipe(take(1)).subscribe({
+            next: url => this.qrUrl.set(url || null),
+            error: () => this.qrUrl.set(null),
+          }))
+        }
+        this.startOnOpen = true
+        this.connection.connect(code, join)
+      },
+      error: (error: any) => {
+        if (run === this.run && !this.destroyed) {
+          this.launchFailed(liValidateErrorMessage(error))
+        }
+      },
     }))
-    this.connection.connect(code)
+  }
+
+  /** the socket Launch opened is in: start the room if it is still WAITING (another coordinator may have) */
+  private onLaunchConnected(): void {
+    if (!this.startOnOpen) {
+      return
+    }
+    this.startOnOpen = false
+    if (this.store.status() === 'WAITING') {
+      this.startSession()
+    } else {
+      this.launching.set(false)
+    }
+  }
+
+  /** the socket Launch opened could not get in (gave up, or a stop code): Launch is offered again */
+  private onLaunchClosed(info: RtsCloseInfo): void {
+    if (this.startOnOpen && info && !info.willRetry) {
+      this.startOnOpen = false
+      this.launching.set(false)
+    }
+  }
+
+  private launchFailed(message: string): void {
+    this.startOnOpen = false
+    this.launching.set(false)
+    this.toast(message || this.labels.launchFailed)
   }
 
   /** another room: leave this one, clear what belongs to it, and start again */
@@ -836,9 +930,11 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.stageChannel.close()
     this.group.set(null)
     this.rtsCode.set(null)
+    this.joinCode.set(null)
     this.qrUrl.set(null)
     this.setupFailed.set(false)
     this.launching.set(false)
+    this.startOnOpen = false
     this.store.reset()
     this.telemetry.setContext(null)
     this.started = false

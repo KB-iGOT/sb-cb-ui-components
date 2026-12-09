@@ -197,6 +197,15 @@ export interface LiPlayLabels {
   learnerStartedBody: string
   learnerStartedPill: string
   learnerJoin: string
+  /** the join code field on Started (config.learnerJoinCode) */
+  learnerCodeLabel: string
+  learnerCodePlaceholder: string
+  /** 400 RTS_INVALID_CODE */
+  learnerCodeInvalid: string
+  /** 429 RTS_TOO_MANY_REQUESTS: too many wrong codes, or too many tries */
+  learnerCodeTooMany: string
+  /** 409 RTS_SESSION_NOT_LIVE on Join, when the host has no status lookup to wait on */
+  learnerCodeNotLive: string
   learnerWaitingTitle: string
   learnerWaitingBody: string
   learnerWaitingPill: string
@@ -315,6 +324,8 @@ export interface LiPlayConfig {
   endingSoonSec: number
   /** learner: how often to ask for the run's status (B10) before Join */
   statusPollMs: number
+  /** learner: Join asks for the coordinator's 6-digit code and sends it with JOIN (rtsCode) */
+  learnerJoinCode: boolean
 }
 
 /** What a host may provide; anything left out takes the default */
@@ -329,6 +340,7 @@ export interface LiPlayConfigInput {
   timer?: Partial<LiPlayTimerConfig>
   endingSoonSec?: number
   statusPollMs?: number
+  learnerJoinCode?: boolean
 }
 
 export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
@@ -474,6 +486,11 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   learnerStartedBody: 'The live room is now open. Tap Join to enter and wait for the first question.',
   learnerStartedPill: 'Live now · you can join',
   learnerJoin: 'Join live interaction',
+  learnerCodeLabel: 'Enter the 6-digit code shown by your coordinator',
+  learnerCodePlaceholder: '000000',
+  learnerCodeInvalid: 'That code isn\'t right. Check the code on the screen and try again.',
+  learnerCodeTooMany: 'Too many attempts. Please wait a few minutes, then try again.',
+  learnerCodeNotLive: 'This live interaction hasn\'t started yet. Join once your coordinator shows the code.',
   learnerWaitingTitle: 'Waiting for the first question',
   learnerWaitingBody: 'You\'re in the live room. Your coordinator will push the first question shortly — it appears here automatically.',
   learnerWaitingPill: 'Connected · waiting for first question',
@@ -565,6 +582,7 @@ export const LI_PLAY_DEFAULT_CONFIG: LiPlayConfig = {
   timer: LI_PLAY_DEFAULT_TIMER,
   endingSoonSec: LI_PLAY_DEFAULT_ENDING_SOON_SEC,
   statusPollMs: LI_PLAY_DEFAULT_STATUS_POLL_MS,
+  learnerJoinCode: true,
 }
 
 function positive(value: number | undefined, fallback: number): number {
@@ -595,6 +613,7 @@ export function resolveLiPlayConfig(input?: LiPlayConfigInput | null): LiPlayCon
     timer: resolveTimer(given.timer),
     endingSoonSec: positive(given.endingSoonSec, LI_PLAY_DEFAULT_ENDING_SOON_SEC),
     statusPollMs: positive(given.statusPollMs, LI_PLAY_DEFAULT_STATUS_POLL_MS),
+    learnerJoinCode: given.learnerJoinCode !== undefined ? !!given.learnerJoinCode : LI_PLAY_DEFAULT_CONFIG.learnerJoinCode,
   }
 }
 
@@ -634,6 +653,8 @@ export const LI_PLAY_HOST = new InjectionToken<LiPlayHost>('LI_PLAY_HOST')
 export interface LiJoinOptions {
   role?: LiRole
   view?: 'DECK' | 'STAGE'
+  /** a learner's JOIN: the 6-digit code the coordinator shows (validate checks it once the run is live) */
+  rtsCode?: string
 }
 
 /** validate's action for a screen (protocol §1.1): LAUNCH for the coordinator's deck, JOIN for the stage and learners */

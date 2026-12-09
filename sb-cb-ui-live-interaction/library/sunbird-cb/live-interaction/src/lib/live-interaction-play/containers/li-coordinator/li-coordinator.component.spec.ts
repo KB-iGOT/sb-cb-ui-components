@@ -45,6 +45,8 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
   let dialogAnswer: boolean | 'extra' | undefined
   let dialog: { open: jest.Mock }
   let snackBar: { open: jest.Mock }
+  /** setup opens the socket as if the PC had launched; false: the page as loaded, before Launch */
+  let launched: boolean
 
   function setup(options: FakeRtsOptions = {}, hostOverrides: Partial<LiPlayHost> = {}, extraProviders: any[] = []): void {
     fake = new FakeRtsConnection(options)
@@ -76,6 +78,10 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     component = fixture.componentInstance
     fixture.componentRef.setInput('context', context)
     fixture.detectChanges()
+    if (launched) {
+      fake.connect('ABC123')
+      fixture.detectChanges()
+    }
     element = fixture.nativeElement
   }
 
@@ -107,6 +113,7 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
   }
 
   beforeEach(() => {
+    launched = true
     MockBroadcastChannel.instances = []
     ;(globalThis as any).BroadcastChannel = MockBroadcastChannel
   })
@@ -130,18 +137,24 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(tabs[0].getAttribute('aria-selected')).toBe('true')
   })
 
-  it('joins with the rts code and connects on init', () => {
+  it('opens no socket and calls no validate on load: only the form and the connect key', () => {
+    launched = false
     setup()
+    expect(host.getQuestionGroup).toHaveBeenCalledWith('do_program', 'group-1')
     expect(host.getRtsCode).toHaveBeenCalledWith(context)
-    expect(fake.rtsCode).toBe('ABC123')
-    expect(fake.passCount).toBe(1)
-    expect(component.store.connection()).toBe('open')
+    expect(host.join).not.toHaveBeenCalled()
+    expect(host.getQrImageUrl).not.toHaveBeenCalled()
+    expect(fake.rtsCode).toBeNull()
+    expect(fake.passCount).toBe(0)
+    expect(component.store.connection()).toBe('idle')
+    expect(element.querySelector('sb-uic-li-banner')).toBeNull()
   })
 
-  it('opens the lobby blurred with Launch, nobody joined and the empty-list text', () => {
+  it('opens the lobby blurred with Launch enabled, no QR or join code yet, nobody joined and Not started', () => {
+    launched = false
     setup()
     expect(element.querySelector('.li-qr-card--blurred')).toBeTruthy()
-    expect(element.querySelector('.li-qr-image')!.getAttribute('src')).toBe('https://example.test/qr/ABC123.png')
+    expect(element.querySelector('.li-qr-image')).toBeNull()
     expect(launchButton()!.textContent!.trim()).toBe('Launch Live Interaction')
     expect(launchButton()!.disabled).toBe(false)
     expect(text('.li-lobby-heading')).toContain('Number of Users Joined: 0')
@@ -150,8 +163,12 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(text('.li-run-status')).toBe('Not started')
   })
 
-  it('launches after confirming: START_SESSION, then the QR turns sharp with the join code', async () => {
-    setup()
+  it('launches after confirming: validate (LAUNCH, DECK), the socket with its pass, START_SESSION, then the sharp QR and join code', async () => {
+    launched = false
+    const qrImage = 'data:image/png;base64,iVBORw0KGgo='
+    setup({}, { join: jest.fn(() => of({
+      pass: 'DYs-RMu8lHpcSB5cQHQaaA', wsUrl: '/rts/ws', role: 'COORDINATOR' as const, liveStatus: 'LIVE', rtsCode: '275292', qrImage,
+    })) })
     await launch()
     expect(dialog.open).toHaveBeenCalledTimes(1)
     expect(dialog.open.mock.calls[0][0]).toBe(LiConfirmDialogComponent)
@@ -162,10 +179,79 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
       type: 'primary',
       iconName: 'play_circle',
     })
+    expect(host.join).toHaveBeenCalledTimes(1)
+    expect(host.join).toHaveBeenCalledWith('ABC123', { role: 'COORDINATOR', view: 'DECK' })
+    expect(fake.rtsCode).toBe('ABC123')
+    expect(fake.connectJoin).toEqual(expect.objectContaining({ pass: 'DYs-RMu8lHpcSB5cQHQaaA' }))
     expect(fake.sent.map(item => item.event)).toEqual(['START_SESSION'])
+    expect(host.getQrImageUrl).not.toHaveBeenCalled()
     expect(element.querySelector('.li-qr-card--blurred')).toBeNull()
+    expect(element.querySelector('.li-qr-image')!.getAttribute('src')).toBe(qrImage)
     expect(launchButton()).toBeNull()
-    expect(text('.li-qr-code-value')).toBe('ABC123')
+    expect(text('.li-qr-code-value')).toBe('275292')
+    expect(text('.li-run-status')).toBe('Live')
+    expect(component.launching()).toBe(false)
+  })
+
+  it('does not connect when validate refuses Launch: the server\'s message, and Launch again', async () => {
+    launched = false
+    setup({}, { join: jest.fn(() => throwError({
+      status: 409, error: { params: { err: 'RTS_BATCH_CLOSED', errmsg: 'The batch has ended' }, responseCode: 'RTS_BATCH_CLOSED' },
+    })) })
+    await launch()
+    expect(host.join).toHaveBeenCalledTimes(1)
+    expect(fake.rtsCode).toBeNull()
+    expect(fake.passCount).toBe(0)
+    expect(snackBar.open).toHaveBeenCalledWith('The batch has ended', undefined, { duration: 4000 })
+    expect(component.launching()).toBe(false)
+    expect(launchButton()!.disabled).toBe(false)
+  })
+
+  it('says Launch failed when validate fails without a message, or returns no pass', async () => {
+    launched = false
+    let calls = 0
+    setup({}, { join: jest.fn(() => (++calls === 1 ? throwError(() => ({ status: 0 })) : of({ pass: '' }))) })
+    await launch()
+    await launch()
+    expect(snackBar.open.mock.calls.map(call => call[0])).toEqual([
+      'Could not launch the Live Interaction. Please try again.', 'Could not launch the Live Interaction. Please try again.',
+    ])
+    expect(fake.passCount).toBe(0)
+  })
+
+  it('sends no START_SESSION when the room is already running (launched before, e.g. after a refresh)', async () => {
+    launched = false
+    setup({ status: 'LIVE' }, { join: jest.fn(() => of({ pass: 'p', role: 'COORDINATOR' as const, rtsCode: '275292' })) })
+    await launch()
+    expect(fake.passCount).toBe(1)
+    expect(fake.sent).toEqual([])
+    expect(text('.li-run-status')).toBe('Live')
+    expect(component.launching()).toBe(false)
+  })
+
+  it('stops spinning when the socket Launch opened cannot get in, and the banner\'s Retry reconnects', async () => {
+    launched = false
+    setup({ latencyMs: 5 })
+    jest.useFakeTimers()
+    try {
+      await launch()
+      expect(component.launching()).toBe(true)
+      fake.simulateUnreachable()
+      render()
+      expect(component.launching()).toBe(false)
+      expect(text('.li-banner-text')).toBe('Can\'t reach live service')
+      expect(launchButton()!.disabled).toBe(true)
+    } finally {
+      fixture.destroy()
+      jest.useRealTimers()
+    }
+  })
+
+  it('on an open room still WAITING (START_SESSION failed), Launch sends only START_SESSION', async () => {
+    setup()
+    await launch()
+    expect(host.join).not.toHaveBeenCalled()
+    expect(fake.sent.map(item => item.event)).toEqual(['START_SESSION'])
     expect(text('.li-run-status')).toBe('Live')
   })
 
@@ -343,7 +429,7 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(deps[0].host).toBe(host)
   })
 
-  it('leaves the old room and starts again when the context changes', async () => {
+  it('leaves the old room and waits for Launch again when the context changes', async () => {
     let codes = 0
     setup({}, { getRtsCode: jest.fn(() => of(++codes === 1 ? 'ABC123' : 'XYZ789')) })
     await launch()
@@ -356,7 +442,7 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     render()
     expect(fake.passCount).toBe(1)
 
-    // the new room has nobody in it and has not started
+    // the new room has nobody in it and has not started; nothing connects until Launch
     fake.participants = []
     fake.status = 'WAITING'
     fixture.componentRef.setInput('context', { ...context, sessionId: 'session-2' })
@@ -364,15 +450,19 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(fake.sent.map(item => item.event)).toEqual(['START_SESSION', 'LEAVE'])
     expect(host.getRtsCode).toHaveBeenLastCalledWith({ ...context, sessionId: 'session-2' })
     expect(host.getQuestionGroup).toHaveBeenCalledTimes(2)
-    expect(host.getQrImageUrl).toHaveBeenLastCalledWith('XYZ789')
-    expect(fake.rtsCode).toBe('XYZ789')
-    expect(fake.passCount).toBe(2)
+    expect(fake.passCount).toBe(1)
     expect(component.rtsCode()).toBe('XYZ789')
+    expect(component.joinCode()).toBeNull()
     expect(MockBroadcastChannel.instances.map(channel => channel.name)).toEqual(['li-ABC123', 'li-XYZ789'])
     expect(rowIds()).toEqual([])
     expect(text('.li-lobby-count')).toBe('0')
     expect(element.querySelector('.li-qr-card--blurred')).toBeTruthy()
     expect(launchButton()!.disabled).toBe(false)
+
+    await launch()
+    expect(host.join).toHaveBeenLastCalledWith('XYZ789', { role: 'COORDINATOR', view: 'DECK' })
+    expect(fake.rtsCode).toBe('XYZ789')
+    expect(fake.passCount).toBe(2)
   })
 
   it('shows "Can\'t reach live service" with Retry after the last failed attempt, disables Launch, and retries', () => {
@@ -388,15 +478,18 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(launchButton()!.disabled).toBe(false)
   })
 
-  it('shows "Can\'t reach live service" when the join code cannot be read, and Retry asks again', () => {
+  it('shows "Can\'t reach live service" when the connect key cannot be read, and Retry asks again (still no socket)', () => {
+    launched = false
     let calls = 0
     setup({}, { getRtsCode: jest.fn(() => (++calls === 1 ? throwError(() => new Error('404')) : of('ABC123'))) })
     expect(text('.li-banner-text')).toBe('Can\'t reach live service')
-    expect(fake.passCount).toBe(0)
+    expect(launchButton()!.disabled).toBe(true)
     ;(element.querySelector('sb-uic-li-banner button') as HTMLButtonElement).click()
     render()
-    expect(fake.passCount).toBe(1)
+    expect(host.getRtsCode).toHaveBeenCalledTimes(2)
+    expect(fake.passCount).toBe(0)
     expect(element.querySelector('sb-uic-li-banner')).toBeNull()
+    expect(launchButton()!.disabled).toBe(false)
   })
 
   it('shows the session is full on close 4429', () => {
