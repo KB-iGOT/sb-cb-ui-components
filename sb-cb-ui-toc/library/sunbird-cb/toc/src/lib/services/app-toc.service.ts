@@ -84,6 +84,11 @@ export class AppTocService {
   }
   setWFDataSubject: Subject<any> = new Subject()
   resumeData: Subject<NsContent.IContinueLearningData | null> = new Subject<any>()
+  /**
+   * The last resumeData sent. resumeData is a plain Subject, so a page that asks for the session progress after the
+   * progress read finished (the viewer: enrolment list after the hierarchy) would never get it.
+   */
+  private latestResumeData: any = null
   private showSubtitleOnBanners = false
   private canShowDescription = false
   // role-based toc page form config (route pageData.data) stashed by the TOC
@@ -145,6 +150,7 @@ export class AppTocService {
   }
 
   updateResumaData(data: any) {
+    this.latestResumeData = data
     this.resumeData.next(data)
   }
 
@@ -165,6 +171,12 @@ export class AppTocService {
         this.sessionCompletionPercentage(batchData, resumeDataPass)
       }
     } else {
+      // progress read already done: apply it now (sessions match by sessionId, so another course's data is ignored)
+      const latest = this.latestResumeData
+      if (latest && latest.length && batchData && batchData.content && batchData.content.length) {
+        this.sessionCompletionPercentage(batchData, latest)
+      }
+      // and follow later reads
       this.resumeDataSubscription = this.resumeData.subscribe(
         (dataResult: any) => {
           if (dataResult && dataResult.length && batchData.content && batchData.content.length) {

@@ -1,0 +1,5 @@
+<sb-uic-li-pip-card *ngIf="visible() && view() as current" [view]="current" [title]="title()"
+  [questionNumber]="questionNumber()" [endsAt]="endsAt()" [timerSec]="timerSec()" [clockOffset]="clockOffset()"
+  [position]="position()" [labels]="labels" (expand)="onExpand()" (closed)="onClose()" (rejoin)="onRejoin()"
+  (moved)="onMoved($event)">
+</sb-uic-li-pip-card>

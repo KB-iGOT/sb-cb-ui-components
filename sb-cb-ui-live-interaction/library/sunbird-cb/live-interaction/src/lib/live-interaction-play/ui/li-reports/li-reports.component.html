@@ -1,0 +1,42 @@
+<section class="li-reports" [attr.data-view]="view">
+  <ng-container [ngSwitch]="view">
+    <p *ngSwitchCase="'waiting'" class="li-reports-state li-reports-waiting">
+      <mat-icon aria-hidden="true">bar_chart</mat-icon>
+      <span>{{ labels.reportsBeforeEnd }}</span>
+    </p>
+
+    <p *ngSwitchCase="'live'" class="li-reports-state li-reports-live">
+      <mat-icon aria-hidden="true">sensors</mat-icon>
+      <span>{{ liveHint.before }}<button type="button" class="li-reports-link"
+          (click)="openDeck.emit()">{{ labels.tabDeck }}</button>{{ liveHint.after }}</span>
+    </p>
+
+    <p *ngSwitchCase="'unavailable'" class="li-reports-state li-reports-unavailable">
+      <mat-icon aria-hidden="true">hourglass_empty</mat-icon>
+      <span>{{ labels.reportsUnavailable }}</span>
+    </p>
+
+    <p *ngSwitchCase="'loading'" class="li-reports-state li-reports-loading" role="status">
+      <span class="li-reports-spinner" aria-hidden="true"></span>
+      <span>{{ labels.reportsLoading }}</span>
+    </p>
+
+    <div *ngSwitchCase="'error'" class="li-reports-state li-reports-error" role="alert">
+      <mat-icon aria-hidden="true">error_outline</mat-icon>
+      <span>{{ labels.reportsFailed }}</span>
+      <button type="button" class="li-btn li-reports-retry" (click)="retry.emit()">{{ labels.retry }}</button>
+    </div>
+
+    <ng-container *ngSwitchCase="'report'">
+      <h2 class="li-reports-heading">{{ labels.reportsHeading }}</h2>
+      <p *ngIf="!questions.length" class="li-reports-state li-reports-empty">{{ labels.noQuestions }}</p>
+      <ol *ngIf="questions.length" class="li-reports-list">
+        <li *ngFor="let question of questions; trackBy: trackByIndex" class="li-reports-item">
+          <sb-uic-li-report-question [question]="question" [report]="reportFor(question.index)"
+            [respondentsLoader]="respondentsLoader" [labels]="labels" (reportAction)="reportAction.emit($event)">
+          </sb-uic-li-report-question>
+        </li>
+      </ol>
+    </ng-container>
+  </ng-container>
+</section>

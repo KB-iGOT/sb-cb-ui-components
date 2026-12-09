@@ -1,0 +1,11 @@
+<article class="li-qcard" [class.li-qcard--large]="large" [ngClass]="'li-qcard--' + mode">
+  <header class="li-qcard-head">
+    <span class="li-qbadge li-qbadge--filled">{{ badge }}</span>
+    <span class="li-qcard-meta">{{ meta }}</span>
+    <span class="li-qcard-aside"><ng-content select="[liCardAside]"></ng-content></span>
+  </header>
+  <div *ngFor="let item of shown; trackBy: trackByQuestion" class="li-qcard-text" [innerHTML]="item.text"></div>
+  <div class="li-qcard-body">
+    <ng-content></ng-content>
+  </div>
+</article>
