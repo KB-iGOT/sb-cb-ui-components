@@ -12,9 +12,9 @@ Run these from this folder:
 |---|---|
 | `yarn install` | Installs the workspace. |
 | `yarn test` (or `npx jest`) | Runs the unit tests. `@sunbird-cb/utils-v2` imports `moment`, which this workspace does not install: jest maps it to `library/sunbird-cb/live-interaction/moment.jest.js`, a stand-in built on `dayjs`. |
-| `yarn build` | Builds `dist/sunbird-cb/live-interaction` in **full** compilation mode, for the dist linked into a portal's dev server (that server does not run the Angular linker on it). |
+| `yarn build` | Builds `dist/sunbird-cb/live-interaction` in **partial** compilation mode (`defaultConfiguration: production`): the build you publish, from `dist/sunbird-cb/live-interaction`. The linked portals run it too. |
 | `yarn build-watch` | The same build, rebuilt on every change. |
-| `yarn build:prod` | Builds in **partial** compilation mode, for publishing. ng-packagr refuses to publish a full build. |
+| `yarn build:prod` | The same as `yarn build`. For a **full** compilation build, run `yarn build --configuration development`; ng-packagr refuses to publish that one. |
 
 ## Telemetry and the current user
 
@@ -52,4 +52,4 @@ Then restart the portal's `ng serve`.
 
 The link lives in `node_modules`, so a `yarn install` or `npm install` in the portal removes it. Run the command again after every install. Don't add the package to the portal's `package.json` while it is linked.
 
-Once the package is published (`yarn build:prod`, then publish `dist/sunbird-cb/live-interaction`), add `@sunbird-cb/live-interaction` to the portal's `package.json` and remove the link.
+Once the package is published (`yarn build`, then publish `dist/sunbird-cb/live-interaction`), add `@sunbird-cb/live-interaction` to the portal's `package.json` and remove the link.

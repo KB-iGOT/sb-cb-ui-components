@@ -18,8 +18,12 @@
           "configurations": {
             "production": {
               "tsConfig": "library/sunbird-cb/live-interaction/tsconfig.lib.prod.json"
+            },
+            "development": {
+              "tsConfig": "library/sunbird-cb/live-interaction/tsconfig.lib.json"
             }
-          }
+          },
+          "defaultConfiguration": "production"
         }
       }
     }
