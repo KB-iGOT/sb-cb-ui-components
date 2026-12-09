@@ -5,7 +5,8 @@ import { CreateTermComponent } from '../create-term/create-term.component'
 import { ConnectorComponent } from '../connector/connector.component'
 import { LocalConnectionService } from '../../services/local-connection.service'
 import { IConnectionType } from '../../models/connection-type.model'
-import { Subscription } from 'rxjs'
+import { Subject, Subscription } from 'rxjs'
+import { filter, take, takeUntil, tap } from 'rxjs/operators'
 import { ConnectorService } from '../../services/connector.service'
 import { ApprovalService } from '../../services/approval.service'
 import { MatSnackBar } from '@angular/material/snack-bar'
@@ -15,12 +16,16 @@ import { Card } from '../../models/variable-type.model'
 import { CreateTermFromFrameworkComponent } from '../create-term-from-framework/create-term-from-framework.component'
 import { OrgHierarchyAddModalComponent } from '../org-hierarchy-add-modal/org-hierarchy-add-modal.component'
 import { TreeHierarchyService } from '../../tree-hierarchy.service'
-import { v4 as uuidv4 } from 'uuid'
 import { ConforamtionPopupComponent } from '../conforamtion-popup/conforamtion-popup.component'
 import { CategoryEditModuleComponent } from '../category-edit/category-edit-module/category-edit-module.component'
+import { MoveTermComponent } from '../move-term/move-term.component'
+import { NSOrgHierarchy } from '../../models/org-hierarchy.model'
 import _ from 'lodash'
 
 declare var LeaderLine: any
+
+/** Wait before reloading the tree after a hierarchy change (same as after the framework publish) */
+const HIERARCHY_REFRESH_DELAY_MS = 5000
 @Component({
     selector: 'lib-tree-view',
     templateUrl: './tree-view.component.html',
@@ -36,9 +41,16 @@ export class TreeViewComponent implements OnInit, OnDestroy {
   @Input() orgSelectedData: any
   @Input() childOrgData: any
   @Input() userRolesData: any
+  /**
+   * Optional first page of POST /org/v2/hierarchy/read/{orgId} (offset 0, no query, levelRequired) already read by
+   * the host app. Used for the first load only; later reloads (after link/unlink/move) read the API again.
+   */
+  @Input() orgHierarchyData: NSOrgHierarchy.IReadResult | null = null
   @Output() sentForApprove = new EventEmitter<any>()
   @Output() loaderEnable = new EventEmitter<any>()
   @Output() manageOrg = new EventEmitter<any>()
+  /** true when /org/v2/hierarchy/read returned a hierarchy, false when it failed / was empty (no framework) */
+  @Output() frameWorkCreated = new EventEmitter<boolean>()
   mapping = {};
   heightLighted = []
   localList = []
@@ -57,6 +69,15 @@ export class TreeViewComponent implements OnInit, OnDestroy {
   dataConfig: any
   isFraworkLoading = true
   loaderSubscription!: Subscription
+  maxCreatedLevel: number = 0
+  private afterAddOrEditSubscription: Subscription | undefined
+  private cardClickSubscription: Subscription | undefined
+  /** Org ids of the selected cards (in column order) to select again once the tree has reloaded */
+  private pendingSelectionPath: string[] = []
+  /** Cancels a running selection restore */
+  private restoreSelection$ = new Subject<void>()
+  /** true once orgHierarchyData was used, so later reloads fetch fresh data */
+  private preloadedHierarchyUsed = false
   constructor(private frameworkService: FrameworkService,
     private localSvc: LocalConnectionService,
     public dialog: MatDialog,
@@ -72,7 +93,7 @@ export class TreeViewComponent implements OnInit, OnDestroy {
     this.draftTerms = this.approvalList
     this.init()
     this.showActionBar = this.isApprovalView ? true : false
-    this.frameworkService.afterAddOrEditSubject.subscribe(responseData => {
+    this.afterAddOrEditSubscription = this.frameworkService.afterAddOrEditSubject.subscribe(responseData => {
       if (responseData && responseData.res && responseData.data) {
         this.refreshData(responseData)
       }
@@ -90,28 +111,64 @@ export class TreeViewComponent implements OnInit, OnDestroy {
 
   init() {
     this.initConfig()
-    this.frameworkService.getFrameworkInfo((this.orgSelectedData) ? this.orgSelectedData : '', (this.childOrgData) ? this.childOrgData : '').subscribe(() => {
+    this.subscribeToLoader()
+    // Without an org there is nothing to read; treat it as "no framework" instead of calling the API with an empty id
+    if (!this.orgSelectedData || !(this.orgSelectedData.identifier || this.orgSelectedData.id)) {
+      this.onHierarchyUnavailable()
+      return
+    }
+    // Org hierarchy trees load progressively from /org/v2/hierarchy/read; other trees keep the framework read
+    const preloaded = this.preloadedHierarchyUsed ? null : this.orgHierarchyData
+    this.preloadedHierarchyUsed = true
+    const source$ = this.frameworkService.loadOrgHierarchy(this.orgSelectedData, this.childOrgData, preloaded)
+    const selectionPath = this.pendingSelectionPath
+    this.pendingSelectionPath = []
+    this.restoreSelection$.next()
+    source$.subscribe((result: NSOrgHierarchy.IReadResult) => {
+      // An empty response means the org has no hierarchy framework yet
+      if (_.isEmpty(result)) {
+        this.onHierarchyUnavailable()
+        return
+      }
+      this.maxCreatedLevel = _.get(result, 'maxCreatedLevel', 0)
+      this.frameWorkCreated.emit(true)
       this.connectorSvc.removeAllLines()
       this.frameworkService.categoriesHash.value.forEach((cat: any) => {
         this.loaded[cat.code] = true
       })
       this.isLoading = false
       setTimeout(() => {
-        //  this.drawHeaderLine(res.result.framework.categories.length);
-        this.makeFirstTermSelected()
+        if (selectionPath.length && this.frameworkService.isOrgHierarchyMode) {
+          this.restoreSelectionPath(selectionPath)
+        } else {
+          this.makeFirstTermSelected()
+        }
       }, 500)
     }, (err) => {
       console.error('error in fetching framework', err)
+      this.onHierarchyUnavailable()
     })
+  }
 
+  private subscribeToLoader() {
+    if (this.loaderSubscription) {
+      this.loaderSubscription.unsubscribe()
+    }
     this.loaderSubscription = this.treeHierarchySvc.loaderState$.subscribe(
       data => {
         this.loaderEnable.emit(data)
         this.changeDetector.detectChanges()
       },
     )
-
   }
+
+  /** The hierarchy read failed or came back empty: stop the local spinners and tell the parent there is no framework */
+  private onHierarchyUnavailable() {
+    this.isLoading = false
+    this.isFraworkLoading = false
+    this.frameWorkCreated.emit(false)
+  }
+
   refreshData(resData: any) {
     const res = resData.res
     if (res && res.created) {
@@ -207,6 +264,8 @@ export class TreeViewComponent implements OnInit, OnDestroy {
       if (next && next.code) {
         this.frameworkService.selectionList.delete(next.code)
       }
+      // org hierarchy: fetch the selected card's children for the next column (no-op for framework trees)
+      this.frameworkService.selectHierarchyParent(data.selectedTerm.category, data.selectedTerm)
       // notify next
       this.frameworkService.insertUpdateDeleteNotifier.next({ action: data.selectedTerm.category, type: type ? type : 'select', data: data.selectedTerm })
     }
@@ -232,7 +291,7 @@ export class TreeViewComponent implements OnInit, OnDestroy {
   isEnableds() {
     //  return this.frameworkService.cardClkData
     if (this.frameworkService.CurrentCardClk) {
-      this.frameworkService.CurrentCardClk.subscribe((item) => {
+      this.cardClickSubscription = this.frameworkService.CurrentCardClk.subscribe((item) => {
         const dataCode: any = this.frameworkService.getNextCategory(item)
         if (dataCode && dataCode.code) {
           this.dataConfig = this.frameworkService.getConfig(dataCode.code)
@@ -343,14 +402,16 @@ export class TreeViewComponent implements OnInit, OnDestroy {
     }
   }
 
-  openOrganizationDialog(column: any, _index: any, typeSelected: string) {
-    const treeListData = this.frameworkService.getPreviousSelectedTerms(column.code)
+  /**
+   * Opens the add-organisation modal for `column`. The modal lists orgs from the unmapped-orgs API and the
+   * selection is linked via /org/v2/hierarchy/link, so no framework data is needed.
+   */
+  openOrganizationDialog(column: any) {
     const dialog = this.dialog.open(OrgHierarchyAddModalComponent, {
       data: {
-        previous: treeListData,
-        currentData: column,
+        previous: this.getPreviousSelectedCards(column.code),
+        currentData: this.withCategoryName(column, column && column.code),
         selectedOrgData: this.orgSelectedData,
-        type: typeSelected
       },
       autoFocus: true,
       restoreFocus: true,
@@ -361,25 +422,22 @@ export class TreeViewComponent implements OnInit, OnDestroy {
       maxWidth: '100vw'
     })
 
-    dialog.afterClosed().subscribe(async (_res: any) => {
-      if (_res && _res.type === 'add') {
-        this.treeHierarchySvc.setLoaderState(true)
-        this.createTerms(_res.selectedOrg, column)
-      } else if (_res && _res.type === 'update') {
-        if (_res.paparentSelectedOrg) {
-          await this.updateParentAssociation(_res.paparentSelectedOrg, _res.currentTerm)
-        }
-        if (_res.selectedOrg && _res.selectedOrg.length > 0) {
-          this.treeHierarchySvc.setLoaderState(true)
-          this.createTerms(_res.selectedOrg, column)
-        } else {
-          this.publishFramework({
-            id: this.orgSelectedData.orgHierarchyFrameworkId || '',
-            category: ''
-          })
-        }
+    dialog.afterClosed().subscribe((res: any) => {
+      if (res && res.selectedOrg) {
+        this.linkOrganisations(res.selectedOrg, column)
       }
     })
+  }
+
+  /** Selected cards of the other columns as they are in the tree, labelled with their level name */
+  private getPreviousSelectedCards(columnCode: string): any[] {
+    return this.frameworkService.getPreviousSelectedTerms(columnCode).map((card: any) => this.withCategoryName(card, card.category))
+  }
+
+  /** Adds the level (column) name used as the label in the add modal; framework trees keep their category code */
+  private withCategoryName(item: any, columnCode: string): any {
+    const column = this.frameworkService.isOrgHierarchyMode ? this.frameworkService.list.get(columnCode) : null
+    return column && column.name ? { ...item, categoryName: column.name } : item
   }
 
   get list(): any[] {
@@ -461,6 +519,16 @@ export class TreeViewComponent implements OnInit, OnDestroy {
 
     // Check if there's a selected term for parent category that has children for this category
     const prevCategory = this.frameworkService.getPreviousCategory(code)
+
+    if (this.frameworkService.isOrgHierarchyMode) {
+      // Only a page of children is loaded, so the totals come from the API's childCount
+      if (prevCategory) {
+        const prevSelected = this.frameworkService.selectionList.get(prevCategory.code)
+        return prevSelected ? (Number(prevSelected.childCount) || 0) : 0
+      }
+      const state = this.frameworkService.getHierarchyColumnState(code)
+      return state ? state.total : 0
+    }
     if (prevCategory) {
       const prevSelectedTerm = this.frameworkService.selectionList.get(prevCategory.code)
       if (prevSelectedTerm) {
@@ -489,6 +557,30 @@ export class TreeViewComponent implements OnInit, OnDestroy {
     }
 
     return count
+  }
+
+  /** Count shown in the first column header */
+  getFirstColumnCount(column: any): number {
+    if (this.frameworkService.isOrgHierarchyMode) {
+      const state = this.frameworkService.getHierarchyColumnState(column.code)
+      return state ? state.total : 0
+    }
+    return column && column.children ? column.children.length : 0
+  }
+
+  /** Whether the column view (search box + cards) is rendered for a column */
+  hasColumnContent(column: any): boolean {
+    if (!column) {
+      return false
+    }
+    const hasChildren = !!(column.children && column.children.length > 0)
+    if (!this.frameworkService.isOrgHierarchyMode) {
+      return hasChildren
+    }
+    // Same as before: a level that holds orgs keeps its column view (search box) even when the current
+    // parent has none; and it stays while a search is active so the query can be cleared
+    const state = this.frameworkService.getHierarchyColumnState(column.code)
+    return hasChildren || column.hasData !== false || !!(state && state.query)
   }
 
   sendForApproval() {
@@ -525,7 +617,22 @@ export class TreeViewComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    this.restoreSelection$.next()
+    this.restoreSelection$.complete()
     this.frameworkService.removeOldLine()
+    if (this.loaderSubscription) {
+      this.loaderSubscription.unsubscribe()
+    }
+    if (this.afterAddOrEditSubscription) {
+      this.afterAddOrEditSubscription.unsubscribe()
+    }
+    if (this.cardClickSubscription) {
+      this.cardClickSubscription.unsubscribe()
+    }
+    if (this.frameworkService.isOrgHierarchyMode) {
+      // cancel pending hierarchy / user-count requests
+      this.frameworkService.resetHierarchyState()
+    }
     // this.environment = null
     // this.frameworkService.resetAndFresh()
     // this.connectorSvc.removeAllLines()
@@ -577,227 +684,201 @@ export class TreeViewComponent implements OnInit, OnDestroy {
     return false
   }
 
-  async createTerms(selectedList: any, column: any) {
-    const frameworkData = {
-      id: this.orgSelectedData.orgHierarchyFrameworkId || '',
-      category: column.code || '',
+  /**
+   * Links the selected orgs under their parent (POST /org/v2/hierarchy/link).
+   * Parent = card selected in the previous column, or the root org for the first column
+   * (same parent the old term create + association update used).
+   */
+  linkOrganisations(selectedList: any[], column: any) {
+    const parentOrgId = this.getLinkParentOrgId(column)
+    const childOrgIds: string[] = _.uniq((selectedList || []).map((org: any) => org && org.identifier).filter((id: any) => !!id))
+    if (!parentOrgId || !childOrgIds.length) {
+      this._snackBar.open('Error in creating term', 'cancel')
+      return
     }
-    let createdNodeId: any = []
-    for await (const ele of selectedList) {
-      const requestBody = {
-        request: {
-          term: {
-            name: ele.orgName || '',
-            description: ele.description || '',
-            code: uuidv4(),
-            additionalProperties: {
-              orgId: ele.identifier || ''
-            }
-          }
-        }
-      }
-      const createTremsRes: any = await this.treeHierarchySvc.createTerm(requestBody, frameworkData).toPromise().catch(err => {
-        console.error('Error in creating term', err)
-      })
-      if (createTremsRes && createTremsRes.result && createTremsRes.result.node_id) {
-        createdNodeId.push(createTremsRes.result.node_id[0])
-      } else {
-        this._snackBar.open('Error in creating term', 'cancel')
-        this.treeHierarchySvc.setLoaderState(false)
+    this.treeHierarchySvc.setLoaderState(true)
+    this.treeHierarchySvc.linkOrgHierarchy(parentOrgId, childOrgIds).subscribe((res: any) => {
+      if (!this.treeHierarchySvc.isActionSuccess(res)) {
+        this.onHierarchyActionError('Error in creating term', res)
         return
       }
-    }
-    if (createdNodeId.length === selectedList.length) {
-      if (column.index > 1) {
-        await this.updateAssociation(createdNodeId, frameworkData, column)
-      }
-      this.publishFramework(frameworkData)
-    }
-  }
-
-  async updateAssociation(nodeId: any, frameworkData: any, column: any) {
-    const prev: any = this.frameworkService.getPreviousCategory(column.code)
-    let prevTrem: any = this.frameworkService.getPreviousSelectedTerms(column.code)
-    const tempFrameData = _.cloneDeep(this.frameworkService.completeResponse)
-    const requestBody: any = {
-      request: {
-        term: {
-          associations: []
-        }
-      }
-    }
-    if (prev && prevTrem) {
-      prevTrem = prevTrem.find((ele: any) => ele.category === prev.code)
-      prevTrem = tempFrameData.categories.find((ele: any) => ele.code === prev.code).terms.find((ele: any) => ele.code === prevTrem.code)
-      if (prevTrem && prevTrem.associations && prevTrem.associations.length > 0) {
-        prevTrem.associations.forEach((ele: any) => {
-          requestBody.request.term.associations.push({
-            identifier: ele.identifier
-          })
-        })
-      }
-    }
-    if (nodeId && nodeId.length > 0) {
-      nodeId.forEach((ele: any) => {
-        requestBody.request.term.associations.push({
-          identifier: ele
-        })
-      })
-    }
-    frameworkData.category = prevTrem.category || ''
-    const nodeIdParts = prevTrem.identifier.split('_')
-    const codeId = nodeIdParts[nodeIdParts.length - 1]
-    const updateAssociationRes: any = await this.treeHierarchySvc.updateFrameworkAssociation(requestBody, frameworkData, codeId).toPromise().catch(err => {
-      console.error('Error in updating association', err)
+      this.refreshAfterHierarchyChange()
+    }, (err: any) => {
+      console.error('Error in linking organisation', err)
+      this.onHierarchyActionError('Error in creating term', err && err.error)
     })
-    if (updateAssociationRes && updateAssociationRes.result && updateAssociationRes.result.node_id) {
-      // this.publishFramework(frameworkData);
-    }
   }
 
-  publishFramework(frameworkData: any) {
-    this.treeHierarchySvc.publishFreamework(frameworkData).subscribe((res: any) => {
-      if (res && res.result && res.result.publishStatus) {
-        setTimeout(() => {
-          this._snackBar.open(`Organization hierarchy updated successfully`)
-          this.treeHierarchySvc.setLoaderState(false)
-          this.init()
-        }, 5000)
-      } else {
-        this._snackBar.open('Error in publishing framework', 'cancel')
-        this.treeHierarchySvc.setLoaderState(false)
+  /** Org id under which new orgs of `column` are linked */
+  private getLinkParentOrgId(column: any): string {
+    const prev = column && this.frameworkService.getPreviousCategory(column.code)
+    if (prev) {
+      return this.getOrgIdOfTerm(this.frameworkService.selectionList.get(prev.code))
+    }
+    return (this.orgSelectedData && (this.orgSelectedData.identifier || this.orgSelectedData.id)) || ''
+  }
+
+  /** Org id of a card: hierarchy records and framework terms both carry additionalProperties.orgId */
+  private getOrgIdOfTerm(term: any): string {
+    if (!term) {
+      return ''
+    }
+    const orgId = term.additionalProperties && term.additionalProperties.orgId
+    return orgId || (this.frameworkService.isOrgHierarchyMode ? (term.identifier || '') : '')
+  }
+
+  /**
+   * Same feedback as after a framework publish: message, loader off, reload the tree.
+   * With `keepSelection` the cards selected before the reload are selected again (as far as they still exist).
+   * An empty `message` skips the snackbar (e.g. the move dialog already showed one).
+   */
+  private refreshAfterHierarchyChange(keepSelection = false, message = 'Organization hierarchy updated successfully') {
+    setTimeout(() => {
+      if (message) {
+        this._snackBar.open(message)
       }
-    }, (err) => {
-      console.error('Error in publishing framework', err)
       this.treeHierarchySvc.setLoaderState(false)
+      this.pendingSelectionPath = keepSelection ? this.getSelectedOrgPath() : []
+      this.init()
+    }, HIERARCHY_REFRESH_DELAY_MS)
+  }
+
+  /** Org ids of the selected cards from the first column up to the deepest selected column */
+  private getSelectedOrgPath(): string[] {
+    const path: string[] = []
+    for (const column of Array.from(this.frameworkService.list.values())) {
+      const orgId = this.getOrgIdOfTerm(this.frameworkService.selectionList.get(column.code))
+      if (!orgId) {
+        break
+      }
+      path.push(orgId)
+    }
+    return path
+  }
+
+  /**
+   * Selects the cards of `path` again, column by column. Each column is waited on until its records
+   * (loaded for the card selected in the previous column) are in; further pages are loaded when the card
+   * is not in the loaded ones. Stops at the first card that no longer exists (e.g. the moved org).
+   */
+  private restoreSelectionPath(path: string[], index = 0, parentId = '') {
+    const column = Array.from(this.frameworkService.list.values())[index]
+    const orgId = path[index]
+    if (!column || !orgId) {
+      return
+    }
+    const findRecord = (event: NSOrgHierarchy.IColumnEvent) =>
+      (event.state ? event.state.records : []).find((record: any) => this.getOrgIdOfTerm(record) === orgId)
+
+    this.frameworkService.hierarchyColumnEvents$(column.code).pipe(
+      // records of this column loaded for the selected parent (the first column has no selected parent)
+      filter((event): event is NSOrgHierarchy.IColumnEvent => !!event && !!event.state && !event.state.isLoading &&
+        (event.reason === 'load' || event.reason === 'append') && (!parentId || event.state.parentId === parentId)),
+      tap(event => {
+        if (!findRecord(event) && event.state && event.state.hasMore) {
+          this.frameworkService.loadNextHierarchyPage(column.code)
+        }
+      }),
+      filter(event => !!findRecord(event) || !(event.state && event.state.hasMore)),
+      take(1),
+      takeUntil(this.restoreSelection$),
+    ).subscribe(event => {
+      const record = findRecord(event)
+      if (!record) {
+        if (index === 0) {
+          this.makeFirstTermSelected()
+        }
+        return
+      }
+      // give the column time to render the card so the connectors can be drawn from it
+      setTimeout(() => {
+        this.selectHierarchyCard(record)
+        this.restoreSelectionPath(path, index + 1, String(record.identifier || record.code || ''))
+      }, 100)
     })
+  }
+
+  /** Selects a card the same way makeFirstTermSelected does */
+  private selectHierarchyCard(term: any) {
+    term.selected = true
+    this.frameworkService.cardClkData = term
+    this.frameworkService.CurrentCardClk.next(term.category)
+    this.frameworkService.currentSelection.next({ type: term.category, data: term, cardRef: document.getElementById(term.name) })
+  }
+
+  private onHierarchyActionError(defaultMessage: string, res?: any) {
+    this.treeHierarchySvc.setLoaderState(false)
+    const serverMessage = res && res.params && res.params.errmsg
+    this._snackBar.open(serverMessage || defaultMessage, 'cancel')
   }
 
   removeConnection(data: any) {
-    const association = this.getSelectedTermsAssociation(data.children.code)
-    let count = 0
-    if (association && association.length > 0) {
-      association.forEach((assoc: any) => {
-        if (assoc.ids && assoc.ids.length > 0) {
-          count += assoc.ids.length
-        }
-      })
-    }
-    if (count > 0) {
-      const dialogData = {
-        dialogType: 'warning',
-        descriptions: [
-          {
-            header: `${count || 0} Organisation${count > 1 ? 's' : ''} will be removed from organisation hierarchy.`,
-            headerClass: 'flex items-center justify-center text-blue',
-            messages: [
-              {
-                msgClass: 'text-blue margin-bottom-s',
-                msg: `Do you want to proceed?`,
-              },
-            ],
-          },
-        ],
-        footerClass: 'items-center justify-center',
-        buttons: [
-          {
-            btnText: 'No',
-            btnClass: 'btn-common btn-secondary',
-            response: false,
-          },
-          {
-            btnText: 'Yes',
-            btnClass: 'btn-common btn-primary',
-            response: true,
-          },
-        ],
-      }
-      const dialogRef = this.dialog.open(ConforamtionPopupComponent, {
-        data: dialogData,
-        autoFocus: false,
-        width: '600px',
-        maxWidth: '80vw',
-        maxHeight: '90vh',
-        disableClose: true,
-      })
-      dialogRef.afterClosed().subscribe((res: any) => {
-        if (res) {
-          this.retireTermFunction(association)
-        }
-      })
-    } else {
-      this._snackBar.open(`Error in removing the organisation`, 'cancel')
-    }
+    this.removeConnectionWithContext(data)
   }
 
-  async retireTermFunction(association: any) {
-    let count = 0
-    this.treeHierarchySvc.setLoaderState(true)
-    for await (const ele of association) {
-      const requestBody = {
-        request: {
-          contentIds: ele.ids
-        }
-      }
-      const frameworkObj = {
-        id: this.frameworkService.completeResponse.code,
-        category: ele.category || '',
-      }
-      const retireRes = await this.treeHierarchySvc.retireTerm(requestBody, frameworkObj).toPromise().catch((_err: any) => {
-        this.treeHierarchySvc.setLoaderState(false)
-        this._snackBar.open(`Failed to remove connection.`, 'cancel')
-      })
-      if (retireRes && retireRes.params && retireRes.params.status?.toLowerCase() === 'successful') {
-        // Find orgId from data structure by matching code with ele.ids
-        let orgId = null;
-        const findOrgId = (children: any[], targetCode: string): string | null => {
-          for (const child of children) {
-            if (child?.code === targetCode) {
-              return child?.additionalProperties?.orgId || null;
-            }
-            if (child?.children && child?.children?.length > 0) {
-              const found = findOrgId(child?.children, targetCode);
-              if (found) return found;
-            }
-          }
-          return null;
-        };
-        
-        // Search for orgId using the first id from ele.ids
-        if (ele.ids && ele.ids.length > 0) {
-          const completeData = _.cloneDeep(this.frameworkService?.completeResponse);
-          if (completeData && completeData?.categories) {
-            for (const category of completeData?.categories) {
-              if (category?.terms) {
-                orgId = findOrgId(category?.terms, ele?.ids[0]);
-                if (orgId) break;
-              }
-            }
-          }
-        }
-        
-        // Call orgContentUpdate API after each successful retire
-        const orgUpdateBody = {
-          orgId: orgId,
-          parentPathId: ""
-        }
-        await this.treeHierarchySvc.orgContentUpdate(orgUpdateBody).toPromise().catch((_err: any) => {
-          console.log('Error in org content update', _err)
-        })
-        count += 1
-      } else {
-        this.treeHierarchySvc.setLoaderState(false)
-        this._snackBar.open(`Failed to remove connection.`, 'cancel')
-      }
+  private removeConnectionWithContext(data: any) {
+    // The selected org plus all of its descendants are removed
+    const removedCount = (Number(data && data.children && data.children.childCount) || 0) + 1
+    const dialogData = {
+      dialogType: 'warning',
+      descriptions: [
+        {
+          header: `${removedCount} Organisation${removedCount > 1 ? 's' : ''} will be removed from organisation hierarchy.`,
+          headerClass: 'flex items-center justify-center text-blue',
+          messages: [
+            {
+              msgClass: 'text-blue margin-bottom-s',
+              msg: `Do you want to proceed?`,
+            },
+          ],
+        },
+      ],
+      footerClass: 'items-center justify-center',
+      buttons: [
+        {
+          btnText: 'No',
+          btnClass: 'btn-common btn-secondary',
+          response: false,
+        },
+        {
+          btnText: 'Yes',
+          btnClass: 'btn-common btn-primary',
+          response: true,
+        },
+      ],
     }
-    if (count === association.length) {
-      await this.publishFramework({
-        id: this.frameworkService.completeResponse.code,
-      })
-    } else {
-      this.treeHierarchySvc.setLoaderState(false)
+    const dialogRef = this.dialog.open(ConforamtionPopupComponent, {
+      data: dialogData,
+      autoFocus: false,
+      width: '600px',
+      maxWidth: '80vw',
+      maxHeight: '90vh',
+      disableClose: true,
+    })
+    dialogRef.afterClosed().subscribe((res: any) => {
+      if (res) {
+        this.unlinkOrganisation(data.children)
+      }
+    })
+  }
+
+  /** Removes the org and its sub-tree from the hierarchy (POST /org/v2/hierarchy/unlink, requireLeaf=false) */
+  async unlinkOrganisation(card: any) {
+    const orgId = this.getOrgIdOfTerm(card)
+    if (!orgId) {
       this._snackBar.open(`Failed to remove connection.`, 'cancel')
+      return
     }
+    this.treeHierarchySvc.setLoaderState(true)
+    const unlinkRes: any = await this.treeHierarchySvc.unlinkOrgHierarchy(orgId, false).toPromise().catch((err: any) => {
+      console.error('Error in unlinking organisation', err)
+      return err && err.error
+    })
+    if (!this.treeHierarchySvc.isActionSuccess(unlinkRes)) {
+      this.onHierarchyActionError('Failed to remove connection.', unlinkRes)
+      return
+    }
+    this.refreshAfterHierarchyChange()
   }
 
   cardActionEmit(event: any) {
@@ -805,20 +886,84 @@ export class TreeViewComponent implements OnInit, OnDestroy {
       case 'remove-term':
         this.removeConnection(event.data)
         break
-      case 'update-hierarchy':
-        this.openOrganizationDialog(this.list[this.list.findIndex((item: any) => item.code === event.data.category) + 1], '', 'update')
-        break
       case 'manage-org':
         this.manageOrg.emit(event.data.children)
         break
+      case 'move-term':
+        this.openMovepopup(event.data)
+        break
     }
+  }
+
+  /** Last response of the move dialog */
+  moveDialogResponse: NSOrgHierarchy.IMoveDialogResult | undefined
+
+  /** Opens the move dialog for the clicked card; `cardData` is the term-card data ({ children: term, category, index, ... }) */
+  openMovepopup(cardData: any) {
+    const term = cardData && cardData.children
+    const orgId = this.getOrgIdOfTerm(term)
+    if (!orgId) {
+      this._snackBar.open('Error in moving the organisation', 'cancel')
+      return
+    }
+    const level = term.level || cardData.index
+    // parent = card selected in the previous column, or the root org for the first column
+    const prevCategory = this.frameworkService.getPreviousCategory(cardData.category)
+    const parentTerm = prevCategory ? this.frameworkService.selectionList.get(prevCategory.code) : null
+    const rootOrgId = (this.orgSelectedData && (this.orgSelectedData.identifier || this.orgSelectedData.id)) || ''
+    const rootOrg: NSOrgHierarchy.IMoveOrg | null = rootOrgId
+      ? { id: rootOrgId, name: this.orgSelectedData.orgName || this.orgSelectedData.channel || '', level: 0 }
+      : null
+    const currentParent: NSOrgHierarchy.IMoveOrg | null = parentTerm
+      ? { id: this.getOrgIdOfTerm(parentTerm), name: parentTerm.name, level: parentTerm.level || (level - 1) }
+      : rootOrg
+
+    const dialogData: NSOrgHierarchy.IMoveDialogData = {
+      organisation: {
+        id: orgId,
+        name: term.name,
+        level,
+        childCount: typeof term.childCount === 'number' ? term.childCount : (term.children ? term.children.length : 0),
+        userCount: term.userCount || 0,
+      },
+      currentParent,
+      rootOrg,
+      // the tree columns are the hierarchy levels (up to maxAllowedLevel)
+      levels: Array.from(this.frameworkService.list.values())
+        .filter(column => typeof column.level === 'number')
+        .map(column => ({ level: column.level as number, name: column.name }))
+        .slice(0, this.maxCreatedLevel + 1),
+    }
+
+    const dialogRef = this.dialog.open<MoveTermComponent, NSOrgHierarchy.IMoveDialogData, NSOrgHierarchy.IMoveDialogResult>(
+      MoveTermComponent, {
+      data: dialogData,
+      autoFocus: false,
+      restoreFocus: true,
+      disableClose: true,
+      // right-side full-height panel, same as the org hierarchy add/update modal
+      position: { right: '0' },
+      height: '100vh',
+      width: '50%',
+      panelClass: 'right-side-modal',
+      maxWidth: '100vw',
+    })
+
+    dialogRef.afterClosed().subscribe(res => {
+      if (!res || !res.moved) {
+        return
+      }
+      this.moveDialogResponse = res
+      // reload the tree (hierarchy read) and select the previously selected cards again
+      this.treeHierarchySvc.setLoaderState(true)
+      this.refreshAfterHierarchyChange(true, '')
+    })
   }
 
   editCategoryName(column: any, index: any) {
     const dialog = this.dialog.open(CategoryEditModuleComponent, {
       data: {
         columnInfo: column,
-        frameworkId: this.frameworkService.getFrameworkId(),
         colIndex: index
       },
       width: '800px',
@@ -827,13 +972,11 @@ export class TreeViewComponent implements OnInit, OnDestroy {
     })
     dialog.afterClosed().subscribe((res: any) => {
       if (res) {
-        const requestBody = {
-          frameworkId: this.frameworkService.getFrameworkId(),
-          categoryCode: res.column.columnData.code,
-          categoryName: res.column.formData.categoryName,
-          categoryDescription: res.column.formData.categotyDescription || ''
-        }
-        this.updateCategory(requestBody)
+        this.updateCategory({
+          level: res.column.columnData.level,
+          name: res.column.formData.categoryName || '',
+          description: res.column.formData.categotyDescription || '',
+        })
       }
     })
   }
@@ -887,79 +1030,42 @@ export class TreeViewComponent implements OnInit, OnDestroy {
     return tempData
   }
 
-  async updateCategory(event: any) {
-    const requestBody = {
-      request: {
-        category: {
-          name: event.categoryName || '',
-          description: event.categoryDescription || '',
-        }
-      }
-    }
-    const frameworkObj = {
-      id: event.frameworkId,
-      category: event.categoryCode
+  /** Saves the edited level name/description on the L0 org (PATCH /org/v2/hierarchy/levels/{rootOrgId}) */
+  updateCategory(editedLevel: NSOrgHierarchy.ILevel) {
+    const rootOrgId = this.orgSelectedData && (this.orgSelectedData.identifier || this.orgSelectedData.id)
+    if (!rootOrgId || typeof editedLevel.level !== 'number') {
+      this._snackBar.open('Unable to update the level name')
+      return
     }
     this.treeHierarchySvc.setLoaderState(true)
-    const updateCatRes = await this.treeHierarchySvc.updateCategory(requestBody, frameworkObj).toPromise().catch((_err: any) => {
-      this.treeHierarchySvc.setLoaderState(false)
-      if (_err && _err.error && _err.error.params && _err.error.params.errMsg) {
-        this._snackBar.open(`${_err.error.params.errMsg}`)
+    this.treeHierarchySvc.updateHierarchyLevels(rootOrgId, [editedLevel]).subscribe((res: NSOrgHierarchy.IActionResponse) => {
+      const status = ((res && res.params && res.params.status) || '').toUpperCase()
+      if (status === 'SUCCESS' || status === 'SUCCESSFUL') {
+        this.refreshLevelNames()
+      } else {
+        this.treeHierarchySvc.setLoaderState(false)
+        this._snackBar.open((res && res.params && res.params.errmsg) || 'Unable to update the level name')
       }
+    }, (err: any) => {
+      this.treeHierarchySvc.setLoaderState(false)
+      const params = err && err.error && err.error.params
+      this._snackBar.open((params && (params.errmsg || params.errMsg)) || 'Unable to update the level name')
     })
-    if (updateCatRes && updateCatRes.params && updateCatRes.params.status.toLowerCase() === 'successful') {
-      await this.publishFramework(frameworkObj)
-    }
   }
 
-  async updateParentAssociation(selectedParent: any, currentTerm: any) {
-    const framworkData = _.cloneDeep(this.frameworkService.completeResponse)
-    const parentCategoryData = framworkData.categories.find((cat: any) => cat.code === selectedParent.category)
-    if (parentCategoryData && parentCategoryData.terms && parentCategoryData.terms.length > 0) {
-      const currentParentTerm = parentCategoryData.terms.find((term: any) => {
-        if (term.associations && term.associations.length > 0) {
-          return term.associations.some((assoc: any) => assoc.code === currentTerm.code)
-        }
-      })
-      if (currentParentTerm) {
-        const updateOldParentAssociation: any = {
-          request: {
-            term: {
-              associations: []
-            }
-          }
-        }
-        currentParentTerm.associations.forEach((assoc: any) => {
-          if (assoc.code !== currentTerm.code) {
-            updateOldParentAssociation.request.term.associations.push({ identifier: assoc.identifier })
-          }
-        })
-        await this.updateHierarchyAssocication(updateOldParentAssociation, framworkData.identifier, currentParentTerm)
-      }
-      selectedParent = parentCategoryData.terms.find((term: any) => term.code === selectedParent.code)
-      const updateNewParentAssociation: any = {
-        request: {
-          term: {
-            associations: []
-          }
-        }
-      }
-      if (selectedParent && selectedParent.associations && selectedParent.associations.length > 0) {
-        selectedParent.associations.forEach((assoc: any) => {
-          updateNewParentAssociation.request.term.associations.push({ identifier: assoc.identifier })
-        })
-      }
-      updateNewParentAssociation.request.term.associations.push({ identifier: currentTerm.identifier })
-      await this.updateHierarchyAssocication(updateNewParentAssociation, framworkData.identifier, selectedParent)
-    }
-  }
-
-  async updateHierarchyAssocication(requestBody: any, frameworkId: any, termData: any) {
-    this.treeHierarchySvc.setLoaderState(true)
-    await this.treeHierarchySvc.updateFrameworkAssociation(requestBody, { id: frameworkId, category: termData.category }, termData.code).toPromise().catch((err: any) => {
-      console.error('Error in updating association', err)
+  /** Reads the hierarchy of the L0 org (even for a child org admin) and shows its updated level names in the column headers */
+  private refreshLevelNames() {
+    const l0OrgId = this.orgSelectedData && (this.orgSelectedData.identifier || this.orgSelectedData.id)
+    if (!l0OrgId || !this.frameworkService.isOrgHierarchyMode) {
       this.treeHierarchySvc.setLoaderState(false)
-      this._snackBar.open(`Error in updating association`, 'cancel')
+      return
+    }
+    this.frameworkService.refreshLevelNames(l0OrgId).subscribe(() => {
+      this.treeHierarchySvc.setLoaderState(false)
+      this._snackBar.open('Level name updated successfully')
+    }, (err: any) => {
+      console.error('error in fetching updated level names', err)
+      this.treeHierarchySvc.setLoaderState(false)
     })
   }
 

@@ -29,7 +29,7 @@
                             </ng-container>
                             </span>
                             <ng-template #firstColumn>
-                                <span *ngIf="i == 0" id="box{{i+1}}count" class="count">({{column.children.length}})</span>
+                                <span *ngIf="i == 0" id="box{{i+1}}count" class="count">({{getFirstColumnCount(column)}})</span>
                             </ng-template>
                             <ng-container class="" *ngIf="column?.config?.createBtnEnabled && !column?.config?.addOrgEnabled && !checkChildOrg()">
                                 <button mat-button class="add-btn margin-left-auto" [ngClass]="{'button-enabled': configCodeBtn== column?.code, 'button-disabled': configCodeBtn!== column?.code}"
@@ -41,7 +41,7 @@
                                 </button>
                             </ng-container>
                             <ng-container *ngIf="column?.config?.addOrgEnabled && !column?.config?.createBtnEnabled && !checkChildOrg()">
-                                <button mat-button class="add-btn margin-left-auto" (click)="openOrganizationDialog(column, i, 'add')" type="button" 
+                                <button mat-button class="add-btn margin-left-auto" (click)="openOrganizationDialog(column)" type="button" 
                                 [ngClass]="{'button-enabled': isCurrentOrNextTerm(column, i), 'button-disabled': !isCurrentOrNextTerm(column, i)}">
                                     <span>Add</span>
                                     <mat-icon class="margin-remove">
@@ -58,7 +58,7 @@
                 </div>
             </div>
             <div class="padding-x2 cat-columns container-box" id="box{{i+1}}">
-                <ng-container *ngIf="column?.children && column?.children.length > 0">
+                <ng-container *ngIf="hasColumnContent(column)">
                     <lib-tree-column-view *ngIf="loaded[column.code]" #selectedTaxonomyTerm [column]="column"
                     [containerId]="'box'+(i+1)" [childOrg]="childOrgData" [isChildOrg]="checkChildOrg()" (updateTaxonomyTerm)="updateTaxonomyTerm($event)"
                     (updateTermList)="updateDraftStatusTerms($event)" (cardsCount)="getNoOfCards($event)" 
@@ -76,7 +76,7 @@
                                 <mat-icon svgIcon="frac-no-connection"></mat-icon>
                             </div>
                             <label>Select an organization to add or see further connections</label>
-                            <button mat-button class="add-btn" (click)="openOrganizationDialog(column, i, 'add')" type="button" 
+                            <button mat-button class="add-btn" (click)="openOrganizationDialog(column)" type="button" 
                             [ngClass]="{'button-enabled': isCurrentOrNextTerm(column, i), 'button-disabled': !isCurrentOrNextTerm(column, i)}">
                                 <span>Add</span>
                                 <mat-icon class="margin-remove">
