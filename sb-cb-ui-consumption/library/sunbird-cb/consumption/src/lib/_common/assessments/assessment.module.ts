@@ -32,6 +32,7 @@ import { DialogComponentsModule } from '../dialog-components/dialog-components.m
 import { BulkUploadAllTypeQuestionComponent } from './components/bulk-upload-all-type-question/bulk-upload-all-type-question.component'
 import { AiQuestionsModalComponent } from './components/ai-questions-modal/ai-questions-modal.component'
 import { AiQuestionsProgressComponent } from './components/ai-questions-progress/ai-questions-progress.component'
+import { AiQuestionsPreviewComponent } from './components/ai-questions-preview/ai-questions-preview.component'
 
 
 
@@ -47,7 +48,8 @@ import { AiQuestionsProgressComponent } from './components/ai-questions-progress
     FillUpTheBlanksComponent,
     BulkUploadAllTypeQuestionComponent,
     AiQuestionsModalComponent,
-    AiQuestionsProgressComponent
+    AiQuestionsProgressComponent,
+    AiQuestionsPreviewComponent
   ],
   imports: [
     CommonModule,

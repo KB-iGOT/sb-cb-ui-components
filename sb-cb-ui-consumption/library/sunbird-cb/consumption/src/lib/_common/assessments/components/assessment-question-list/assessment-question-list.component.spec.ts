@@ -1,39 +1,100 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { HttpClientTestingModule } from '@angular/common/http/testing'
-import { RouterTestingModule } from '@angular/router/testing'
-import { TranslateModule } from '@ngx-translate/core'
-import { NoopAnimationsModule } from '@angular/platform-browser/animations'
-import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog'
-import { MatSnackBarRef, MAT_SNACK_BAR_DATA } from '@angular/material/snack-bar'
-import { DatePipe } from '@angular/common'
 import { NO_ERRORS_SCHEMA } from '@angular/core'
+import { MatDialog } from '@angular/material/dialog'
+import { MatCheckboxModule } from '@angular/material/checkbox'
 
 import { AssessmentQuestionListComponent } from './assessment-question-list.component';
+import { AssessmentService } from '../../service/assessment.service'
 
 describe('AssessmentQuestionListComponent', () => {
   let component: AssessmentQuestionListComponent;
   let fixture: ComponentFixture<AssessmentQuestionListComponent>;
+  let readOnly: boolean;
 
   beforeEach(() => {
+    readOnly = false;
     TestBed.configureTestingModule({
-      declarations: [ AssessmentQuestionListComponent ],
-      imports: [ HttpClientTestingModule, RouterTestingModule, TranslateModule.forRoot(), NoopAnimationsModule ],
+      declarations: [AssessmentQuestionListComponent],
+      // The real checkbox, so a test can click it as the author does
+      imports: [MatCheckboxModule],
       providers: [
-        DatePipe,
-        { provide: 'environment', useValue: {} },
-        { provide: MatDialogRef, useValue: {} },
-        { provide: MAT_DIALOG_DATA, useValue: {} },
-        { provide: MatSnackBarRef, useValue: {} },
-        { provide: MAT_SNACK_BAR_DATA, useValue: {} },
+        { provide: AssessmentService, useValue: { getReadOnly: () => readOnly, generateUUID: () => 'uuid' } },
+        { provide: MatDialog, useValue: {} },
       ],
-      schemas: [ NO_ERRORS_SCHEMA ],
+      schemas: [NO_ERRORS_SCHEMA],
     });
     fixture = TestBed.createComponent(AssessmentQuestionListComponent);
     component = fixture.componentInstance;
-    fixture.detectChanges();
   });
 
+  function render(questionData: any): HTMLElement {
+    component.questionData = questionData;
+    fixture.detectChanges();
+    return fixture.nativeElement;
+  }
+
   it('should create', () => {
+    render({ qType: 'MCQ-SCA', identifier: 'do_1' });
     expect(component).toBeTruthy();
+  });
+
+  describe('the AI Generated label', () => {
+    const label = (element: HTMLElement) => element.querySelector('.ai-generated-tag');
+
+    it('should show on a question generated with AI', () => {
+      const element = render({ qType: 'MCQ-SCA', identifier: 'do_1', isAiGenerated: true });
+
+      expect(label(element)?.textContent?.trim()).toBe('AI Generated');
+    });
+
+    it('should show when the flag comes back as text', () => {
+      expect(label(render({ qType: 'MCQ-SCA', identifier: 'do_1', isAiGenerated: 'true' }))).not.toBeNull();
+    });
+
+    it('should not show on a question written by hand', () => {
+      expect(label(render({ qType: 'MCQ-SCA', identifier: 'do_1' }))).toBeNull();
+      expect(label(render({ qType: 'MCQ-SCA', identifier: 'do_1', isAiGenerated: false }))).toBeNull();
+    });
+
+    it('should still show when the assessment is read only and the actions are hidden', () => {
+      readOnly = true;
+
+      const element = render({ qType: 'MCQ-SCA', identifier: 'do_1', isAiGenerated: true });
+
+      expect(element.querySelector('.question-actions')).toBeNull();
+      expect(label(element)).not.toBeNull();
+    });
+  });
+
+  describe('picking the question to delete along with others', () => {
+    const checkbox = (element: HTMLElement) => element.querySelector('.select-question input') as HTMLInputElement | null;
+
+    it('should report the pick without opening the question', () => {
+      component.selectable = true;
+      const element = render({ qType: 'MCQ-SCA', identifier: 'do_1' });
+      const picks: boolean[] = [];
+      component.selectedChange.subscribe((selected: boolean) => picks.push(selected));
+      const expand = jest.spyOn(component.questionExpanded, 'emit');
+
+      checkbox(element)?.click();
+
+      expect(picks).toEqual([true]);
+      expect(expand).not.toHaveBeenCalled();
+    });
+
+    it('should show whether the question is picked', () => {
+      component.selectable = true;
+      component.selected = true;
+
+      expect(checkbox(render({ qType: 'MCQ-SCA', identifier: 'do_1' }))?.checked).toBe(true);
+    });
+
+    it('should only offer the pick where the list asks for it, and never when the assessment is read only', () => {
+      expect(checkbox(render({ qType: 'MCQ-SCA', identifier: 'do_1' }))).toBeNull();
+
+      readOnly = true;
+      component.selectable = true;
+      expect(checkbox(render({ qType: 'MCQ-SCA', identifier: 'do_1' }))).toBeNull();
+    });
   });
 });

@@ -194,6 +194,18 @@
   }
 }
 
+// The list's title, with picking questions to delete together on the other side
+.questions-list-head {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+
+  .bulk-delete {
+    gap: 1rem;
+    margin-left: auto;
+  }
+}
+
 // Responsive design
 @media (max-width: 768px) {
   .assessment-session-container {

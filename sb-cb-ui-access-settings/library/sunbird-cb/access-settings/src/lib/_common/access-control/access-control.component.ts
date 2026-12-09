@@ -1086,7 +1086,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
               };
 
               const hasAIS = result.selected.some((s: string) => isAllIndiaService(s));
-              if (hasAIS && !this.isSpvPortal) {
+              if (hasAIS && this.isCentralDeputationEnabled) {
                 this.accessControlService.enableDeputation(true);
               } else {
                 this.accessControlService.enableDeputation(false);
@@ -1443,9 +1443,13 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
    * A group that already names one is left as it was selected. It is one organisation criteria or
    * the other, never both: `ministryOrStateId` and `rootOrgId` sent together are two organisation
    * scopes for the same group, and the narrower of the two throws the wider one away.
+   *
+   * MDO only. Creation Portal (and SPV) groups are not tied to the organisation of whoever is
+   * saving - a service / cadre group there targets those officers across every organisation, so an
+   * own `rootOrgId` added beside them would silently narrow the group to the author's organisation.
    */
   private appendOwnOrganisationCriteria(criteriaList: any[]): void {
-    if (this.isCCA) {
+    if (this.config?.application !== this.MDO_APPLICATION || this.isCCA) {
       return;
     }
 
@@ -1730,7 +1734,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
     });
 
     // Enable/disable deputation based on whether ANY group has AIS
-    if (hasAISInAnyGroup) {
+    if (hasAISInAnyGroup && this.isCentralDeputationEnabled) {
       this.accessControlService.enableDeputation(true);
     } else {
       this.accessControlService.enableDeputation(false);
@@ -2388,7 +2392,7 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
       });
 
       // Enable/disable deputation based on whether ANY group has AIS
-      if (hasAISInAnyGroup) {
+      if (hasAISInAnyGroup && this.isCentralDeputationEnabled) {
         this.accessControlService.enableDeputation(true);
       } else {
         this.accessControlService.enableDeputation(false);
@@ -2922,6 +2926,11 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
   // spv_portal. The page shows the provider's licences and its enrolment check preference; with Yes each user group
   // also holds licences, taken from the Over All Limit in priority order. A saved group or a group learners have
   // enrolled through has its conditions locked. Save emits what to save, the host saves it and calls completeSpvSave().
+
+  get isCentralDeputationEnabled(): boolean {
+    const application = this.config?.application;
+    return application !== NsAccessControlConfig.Application.Creation_Portal && application !== NsAccessControlConfig.Application.SPV;
+  }
 
   get isSpvPortal(): boolean {
     return this.config?.application === NsAccessControlConfig.Application.SPV;

@@ -313,7 +313,9 @@ export class AssessmentService {
     }
   }
 
-  deleteQuestionHierarchyRequest(questionIdentifier: any, sectionIdentifier: string): any {
+  /** Removes one question, or several at once, from the hierarchy in a single request. */
+  deleteQuestionHierarchyRequest(questionIdentifiers: string | string[], sectionIdentifier: string): any {
+    const removed = new Set(Array.isArray(questionIdentifiers) ? questionIdentifiers : [questionIdentifiers])
     // Get current assessment hierarchy
     const currentHierarchy = this.getAssessmentHierarchyData()
 
@@ -333,7 +335,7 @@ export class AssessmentService {
       if (currentHierarchy.children && currentHierarchy.children.length > 0) {
         currentHierarchy.children.forEach((section: any) => {
           const sectionId = section.identifier
-          let sectionChildren = section.children?.filter((child: any) => child.identifier !== questionIdentifier) || []
+          let sectionChildren = section.children?.filter((child: any) => !removed.has(child.identifier)) || []
 
           hierarchy[sectionId] = {
             children: sectionChildren.map((child: any) => child.identifier) || []
