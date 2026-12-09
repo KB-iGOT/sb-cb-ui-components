@@ -1443,9 +1443,13 @@ export class AccessControlComponent implements OnInit, OnChanges, AfterViewInit,
    * A group that already names one is left as it was selected. It is one organisation criteria or
    * the other, never both: `ministryOrStateId` and `rootOrgId` sent together are two organisation
    * scopes for the same group, and the narrower of the two throws the wider one away.
+   *
+   * MDO only. Creation Portal (and SPV) groups are not tied to the organisation of whoever is
+   * saving - a service / cadre group there targets those officers across every organisation, so an
+   * own `rootOrgId` added beside them would silently narrow the group to the author's organisation.
    */
   private appendOwnOrganisationCriteria(criteriaList: any[]): void {
-    if (this.isCCA) {
+    if (this.config?.application !== this.MDO_APPLICATION || this.isCCA) {
       return;
     }
 
