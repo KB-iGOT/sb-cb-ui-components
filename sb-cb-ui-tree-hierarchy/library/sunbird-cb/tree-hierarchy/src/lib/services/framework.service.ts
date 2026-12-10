@@ -85,6 +85,8 @@ export class FrameworkService {
   // ---- Org hierarchy (v2 API, server-side paging/search) ----
   /** true while the tree is driven by /org/v2/hierarchy/read instead of the framework read */
   isOrgHierarchyMode = false;
+  /** Levels of the current org hierarchy, as used to build the columns */
+  hierarchyLevels: NSOrgHierarchy.ILevel[] = [];
   private hierarchyStates = new Map<string, NSOrgHierarchy.IColumnState>();
   private hierarchyEvents = new Map<string, BehaviorSubject<NSOrgHierarchy.IColumnEvent | null>>();
   private hierarchyRequests = new Map<string, Subject<IHierarchyPageRequest>>();
@@ -638,6 +640,11 @@ export class FrameworkService {
     if (!this.isOrgHierarchyMode || !levels || !levels.length) {
       return
     }
+    // Keep the saved levels in step, so the next level update sends the latest names
+    this.hierarchyLevels = this.hierarchyLevels.map((hl: NSOrgHierarchy.ILevel) => {
+      const lvl = levels.find(l => l && l.level === hl.level)
+      return lvl && lvl.name ? { ...hl, name: lvl.name, description: lvl.description } : hl
+    })
     let changed = false
     this.list.forEach((column: NSFramework.IColumnView) => {
       const lvl = levels.find(l => l && l.level === column.level)
@@ -828,6 +835,7 @@ export class FrameworkService {
     if (!levels.length) {
       levels = [{ level: firstLevel, name: `Level ${firstLevel}` }]
     }
+    this.hierarchyLevels = levels
     levels.forEach((lvl: NSOrgHierarchy.ILevel, idx: number) => {
       const code = `level${lvl.level}`
       this.list.set(code, {
