@@ -27,10 +27,10 @@ declare var LeaderLine: any
 /** Wait before reloading the tree after a hierarchy change (same as after the framework publish) */
 const HIERARCHY_REFRESH_DELAY_MS = 5000
 @Component({
-    selector: 'lib-tree-view',
-    templateUrl: './tree-view.component.html',
-    styleUrls: ['./tree-view.component.scss'],
-    standalone: false
+  selector: 'lib-tree-view',
+  templateUrl: './tree-view.component.html',
+  styleUrls: ['./tree-view.component.scss'],
+  standalone: false
 })
 export class TreeViewComponent implements OnInit, OnDestroy {
   @Input() approvalList: Array<Card> = [];
@@ -1038,7 +1038,7 @@ export class TreeViewComponent implements OnInit, OnDestroy {
       return
     }
     this.treeHierarchySvc.setLoaderState(true)
-    this.treeHierarchySvc.updateHierarchyLevels(rootOrgId, [editedLevel]).subscribe((res: NSOrgHierarchy.IActionResponse) => {
+    this.treeHierarchySvc.updateHierarchyLevels(rootOrgId, this.buildLevelsPayload(editedLevel)).subscribe((res: NSOrgHierarchy.IActionResponse) => {
       const status = ((res && res.params && res.params.status) || '').toUpperCase()
       if (status === 'SUCCESS' || status === 'SUCCESSFUL') {
         this.refreshLevelNames()
@@ -1051,6 +1051,13 @@ export class TreeViewComponent implements OnInit, OnDestroy {
       const params = err && err.error && err.error.params
       this._snackBar.open((params && (params.errmsg || params.errMsg)) || 'Unable to update the level name')
     })
+  }
+
+  /** All the hierarchy levels, with the edited level's name/description applied */
+  private buildLevelsPayload(editedLevel: NSOrgHierarchy.ILevel): NSOrgHierarchy.ILevel[] {
+    const allLevels: NSOrgHierarchy.ILevel[] = this.frameworkService.hierarchyLevels || []
+    return allLevels.map((lvl: NSOrgHierarchy.ILevel) =>
+      lvl.level === editedLevel.level ? { ...lvl, name: editedLevel.name, description: editedLevel.description } : { ...lvl })
   }
 
   /** Reads the hierarchy of the L0 org (even for a child org admin) and shows its updated level names in the column headers */
