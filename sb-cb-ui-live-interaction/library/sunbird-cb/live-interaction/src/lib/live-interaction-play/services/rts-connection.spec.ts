@@ -185,6 +185,64 @@ describe('RtsSocketConnection', () => {
     expect(host.join).toHaveBeenCalledTimes(1)
   })
 
+  it('sends PING while open; two silent beats and the socket counts as dropped', () => {
+    connection.connect('ABC123')
+    const socket = openLast()
+    jest.advanceTimersByTime(15000)
+    expect(socket.sent.map(frame => frame.event)).toEqual(['PING'])
+    // anything from the server keeps it alive
+    socket.receive({ event: 'PONG', ts: 2, data: {} })
+    jest.advanceTimersByTime(15000)
+    jest.advanceTimersByTime(15000)
+    expect(connection.state).toBe('open')
+    jest.advanceTimersByTime(15000)
+    expect(connection.state).toBe('reconnecting')
+    expect(socket.closedWith).toBe(1000)
+    expect(closes).toEqual([{ code: 1006, willRetry: true, gaveUp: false }])
+  })
+
+  it('no heartbeat with heartbeatMs 0', () => {
+    const quiet = new RtsSocketConnection(host, resolveLiPlayConfig({ socketUrl: 'wss://example.test/rts/ws', heartbeatMs: 0 }), {
+      webSocketFactory: url => {
+        const socket = new MockSocket(url)
+        sockets.push(socket)
+        return socket
+      },
+      network: null,
+    })
+    quiet.connect('ABC123')
+    const socket = openLast()
+    jest.advanceTimersByTime(120000)
+    expect(socket.sent).toEqual([])
+    expect(quiet.state).toBe('open')
+    quiet.close()
+  })
+
+  it('the browser going offline drops the socket at once; back online, the reconnect goes now', () => {
+    connection.connect('ABC123')
+    const socket = openLast()
+    window.dispatchEvent(new Event('offline'))
+    expect(connection.state).toBe('reconnecting')
+    expect(socket.closedWith).toBe(1000)
+    // a second offline while waiting changes nothing
+    window.dispatchEvent(new Event('offline'))
+    expect(closes.length).toBe(1)
+    window.dispatchEvent(new Event('online'))
+    expect(host.join).toHaveBeenCalledTimes(2)
+    openLast()
+    expect(connection.state).toBe('open')
+  })
+
+  it('stops listening to the network once closed', () => {
+    connection.connect('ABC123')
+    openLast()
+    connection.close()
+    window.dispatchEvent(new Event('offline'))
+    window.dispatchEvent(new Event('online'))
+    expect(host.join).toHaveBeenCalledTimes(1)
+    expect(connection.state).toBe('closed')
+  })
+
   it.each([1001, 1006, 1008, 1011, 4401])('reconnects on close %i', code => {
     connection.connect('ABC123')
     openLast().drop(code)

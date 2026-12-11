@@ -4,8 +4,21 @@ import { LiQuestionMode, LiQuestionType } from '../models/live-interaction.model
 export const LI_MAX_QUESTIONS = 10
 export const LI_MIN_OPTIONS = 2
 export const LI_MAX_OPTIONS = 8
-/** MAX Character for Open Ended and Word Cloud when none is given */
-export const LI_DEFAULT_MAX_CHARS = 180
+/**
+ * MAX Character's upper limit per free-text type, as the RTS API allows it (rtsapi.limits.max-chars-by-type):
+ * Open Ended 100 per answer, Word Cloud 20 per word. A new question starts at the limit.
+ */
+export const LI_MAX_CHARS_LIMIT: Record<'TEXT' | 'WORD_CLOUD', number> = { TEXT: 100, WORD_CLOUD: 20 }
+/** MAX Character for Open Ended when none is given (Word Cloud: LI_MAX_CHARS_LIMIT.WORD_CLOUD) */
+export const LI_DEFAULT_MAX_CHARS = LI_MAX_CHARS_LIMIT.TEXT
+/** a Word Cloud answer has 1 to 3 words; the creator may ask for fewer */
+export const LI_MIN_WORDS = 1
+export const LI_MAX_WORDS = 3
+
+/** MAX Character's limit (and default) for a type; 0 for the choice types, which have none */
+export function liMaxCharsLimit(type: LiQuestionType): number {
+  return type === 'TEXT' || type === 'WORD_CLOUD' ? LI_MAX_CHARS_LIMIT[type] : 0
+}
 export const LI_DEFAULT_PAGE_SIZE = 10
 /** Resource Title, which is also the form name; same limit as the session's other resource titles */
 export const LI_TITLE_MAX_LENGTH = 70
@@ -40,6 +53,11 @@ export const LI_ERROR_RESOURCE_LIMIT = 'RTS_RESOURCE_LIMIT_REACHED'
 export interface LiveInteractionConfig {
   /** RTS proxy base; defaults to LI_DEFAULT_API_BASE */
   apiBase?: string
+  /**
+   * The RTS API takes a Word Cloud question's maxWords (1 to 3): the editor shows Max Words and saves it. Off by
+   * default: the API refuses a field it does not know, so turn it on only once it takes maxWords.
+   */
+  maxWords?: boolean
 }
 
 /** Optional. A host provides it only to point the Live Interaction APIs somewhere else. */

@@ -144,6 +144,8 @@ interface FakePush {
   /** the answer key as positions */
   correct: number[] | null
   maxChars?: number
+  maxWords?: number
+  questionCount?: number
   timerSec: number | null
   endsAt: number | null
   answersOpen: boolean
@@ -589,6 +591,12 @@ export class FakeRtsConnection implements RtsConnection {
     if (push.maxChars !== undefined) {
       payload.maxChars = push.maxChars
     }
+    if (push.maxWords !== undefined) {
+      payload.maxWords = push.maxWords
+    }
+    if (push.questionCount !== undefined) {
+      payload.questionCount = push.questionCount
+    }
     if (this.features.questionProgress && push.questionIndex !== null) {
       payload.questionIndex = push.questionIndex
     }
@@ -901,6 +909,12 @@ export class FakeRtsConnection implements RtsConnection {
     }
     if (question.maxChars !== undefined) {
       push.maxChars = question.maxChars
+    }
+    if (question.maxWords !== undefined) {
+      push.maxWords = question.maxWords
+    }
+    if (data.questionCount !== undefined) {
+      push.questionCount = Number(data.questionCount)
     }
     this.current = push
     this.runs.push(push)

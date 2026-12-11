@@ -53,10 +53,21 @@
 
   <ng-template #maxCharacter>
     <label class="li-label li-gap" [attr.for]="uid + '-max'">MAX Character <span class="li-required">*</span></label>
-    <p class="li-help">Enter Character limit for user to write the answer</p>
-    <input class="li-input li-max-chars" type="number" min="1" step="1" inputmode="numeric" [id]="uid + '-max'"
-      [value]="question.maxChars === null ? '' : question.maxChars" [disabled]="disabled"
+    <p class="li-help">
+      {{ question.type === 'WORD_CLOUD' ? 'Enter Character limit for each word' : 'Enter Character limit for user to write the answer' }}
+      (1 to {{ maxCharsLimit }})
+    </p>
+    <input class="li-input li-max-chars" type="number" min="1" [max]="maxCharsLimit" step="1" inputmode="numeric"
+      [id]="uid + '-max'" [value]="question.maxChars === null ? '' : question.maxChars" [disabled]="disabled"
       [class.invalid]="maxCharsInvalid" (input)="onMaxChars($any($event.target).value)">
+
+    <ng-container *ngIf="question.type === 'WORD_CLOUD' && showMaxWords">
+      <label class="li-label li-gap" [attr.for]="uid + '-words'">MAX Words <span class="li-required">*</span></label>
+      <p class="li-help">How many words each user can enter ({{ minWords }} to {{ maxWordsLimit }})</p>
+      <input class="li-input li-max-chars" type="number" [min]="minWords" [max]="maxWordsLimit" step="1"
+        inputmode="numeric" [id]="uid + '-words'" [value]="question.maxWords === null ? '' : question.maxWords"
+        [disabled]="disabled" [class.invalid]="maxWordsInvalid" (input)="onMaxWords($any($event.target).value)">
+    </ng-container>
   </ng-template>
 
   <ul class="li-issues" *ngIf="issueMessages.length" aria-live="polite">

@@ -3,12 +3,12 @@ import { LiAnswerValue } from '../../models/li-learner.model'
 import { LiPlayQuestion } from '../../models/li-play.model'
 import { LiOption } from '../../models/li-question.model'
 import { liAnswerValid } from '../../services/li-learner-screen'
-import { liOptionImageAlt } from '../../services/rts-adapter'
+import { LI_MAX_CHARS_LIMIT, liMaxWords, liOptionImageAlt } from '../../services/rts-adapter'
 import { LI_PLAY_DEFAULT_LABELS, LiPlayLabels } from '../../tokens/li-play.tokens'
 
 export type LiAnswerInputLabels = Pick<LiPlayLabels,
   'answerPickOne' | 'answerPickMany' | 'answerTextPlaceholder' | 'answerCharCount' | 'answerWordPlaceholder'
-  | 'answerAddWord' | 'answerRemoveWord' | 'answerWordsHint' | 'answerSubmit' | 'answerSending' | 'answerYours'
+  | 'answerAddWord' | 'answerRemoveWord' | 'answerWordsHint' | 'answerWordHintOne' | 'answerSubmit' | 'answerSending' | 'answerYours'
   | 'answerNotCorrect' | 'correctAnswer' | 'optionImageAlt'>
 
 /** 'answer': the form; 'review': the learner's answer, read-only (recorded, results, revealed) */
@@ -23,8 +23,6 @@ export interface LiAnswerOptionView {
   wrong: boolean
 }
 
-/** a word-cloud answer has at most this many words */
-export const LI_MAX_WORDS = 3
 
 let nextId = 0
 
@@ -57,6 +55,8 @@ export class LiAnswerInputComponent implements OnChanges {
   /** review, after the reveal: the correct option ids */
   @Input() correctIds: string[] | null = null
   @Input() labels: LiAnswerInputLabels = LI_PLAY_DEFAULT_LABELS
+  /** the button's text instead of answerSubmit, e.g. "Retry submit" or "Waiting for connection…" */
+  @Input() submitLabel: string | null = null
 
   @Output() readonly submitted = new EventEmitter<LiAnswerValue>()
 
@@ -92,6 +92,18 @@ export class LiAnswerInputComponent implements OnChanges {
     return this.question && this.question.maxChars ? this.question.maxChars : null
   }
 
+  /** Word cloud: the question's words per answer, 1 to 3 (3 when it does not say) */
+  get maxWords(): number {
+    return liMaxWords(this.question)
+  }
+
+  /** under the word field: how many words, and how long each */
+  get wordsHint(): string {
+    const hint = this.maxWords === 1 ? this.labels.answerWordHintOne : this.labels.answerWordsHint
+    return hint.replace('{n}', String(this.maxWords))
+      .replace('{max}', String(this.maxChars || LI_MAX_CHARS_LIMIT.WORD_CLOUD))
+  }
+
   get locked(): boolean {
     return this.disabled || this.sending || this.mode === 'review'
   }
@@ -104,7 +116,7 @@ export class LiAnswerInputComponent implements OnChanges {
         return { choice: this.selected.slice() }
       case 'WORD_CLOUD': {
         const pending = this.draft.trim()
-        const words = pending && this.words.length < LI_MAX_WORDS && !this.hasWord(pending) ? [...this.words, pending] : this.words
+        const words = pending && this.words.length < this.maxWords && !this.hasWord(pending) ? [...this.words, pending] : this.words
         return { words: words.slice() }
       }
       case 'TEXT':
@@ -120,12 +132,12 @@ export class LiAnswerInputComponent implements OnChanges {
 
   /** three words already */
   get wordsFull(): boolean {
-    return this.words.length >= LI_MAX_WORDS
+    return this.words.length >= this.maxWords
   }
 
   get canAddWord(): boolean {
     const word = this.draft.trim()
-    return !this.locked && !!word && this.words.length < LI_MAX_WORDS && !this.hasWord(word)
+    return !this.locked && !!word && this.words.length < this.maxWords && !this.hasWord(word)
       && (!this.maxChars || word.length <= this.maxChars)
   }
 

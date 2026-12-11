@@ -58,6 +58,13 @@ export interface LiPush {
   text?: string
   options?: (LiOption | string)[]
   maxChars?: number
+  /** WORD_CLOUD only: words per answer, 1 to 3; absent means 3 */
+  maxWords?: number
+  /**
+   * the form's number of questions, when the push says (the coordinator sends it with PUSH_QUESTION; the RTS server
+   * passes it on to learners once it supports it): the learner knows the last question
+   */
+  questionCount?: number
   /** epoch ms or ISO; null or absent: no time limit */
   endsAt?: number | string | null
   /** the seconds the push or the last resume / timer change asked for; null: no time limit */
@@ -253,6 +260,8 @@ export interface LiPlayQuestion {
   /** the answer key, when the question is graded and known */
   correctIds: string[]
   maxChars?: number
+  /** WORD_CLOUD only: words per answer, 1 to 3; absent means 3 */
+  maxWords?: number
   /** SINGLE / MULTI in GRADED mode with an answer key: Reveal Answer applies (R9) */
   graded: boolean
 }

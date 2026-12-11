@@ -15,8 +15,7 @@ import {
   liQuestionId,
   liQuestionIndexFromId,
   liResultsFrom,
-  liTextAnswerFrom,
-} from './rts-adapter'
+  liTextAnswerFrom, liMaxWords } from './rts-adapter'
 
 const single: LiQuestion = {
   type: 'SINGLE',
@@ -67,13 +66,37 @@ describe('RtsAdapter', () => {
       expect(body).toEqual({ questionId: 'Q3', question: { questionId: 'Q3', type: 'SINGLE', mode: 'POLL', text: single.text, options } })
     })
 
-    it('word cloud and open-ended: no options or mode; maxChars capped at the protocol limits', () => {
+    it('word cloud and open-ended: no options or mode; maxChars within the API limits (100, 20), else the limit', () => {
       expect(liPushQuestionBody({ type: 'WORD_CLOUD', text: 'Words?', maxChars: 30 }, 3, 20)).toEqual({
         questionId: 'Q4', timerSec: 20, question: { questionId: 'Q4', type: 'WORD_CLOUD', text: 'Words?', maxChars: 20 },
       })
       expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?', maxChars: 250 }, 4).question).toEqual(
-        { questionId: 'Q5', type: 'TEXT', text: 'Why?', maxChars: 180 })
-      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?' }, 4).question).toEqual({ questionId: 'Q5', type: 'TEXT', text: 'Why?' })
+        { questionId: 'Q5', type: 'TEXT', text: 'Why?', maxChars: 100 })
+      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?', maxChars: 60 }, 4).question.maxChars).toBe(60)
+      // none set: the limit, not the server's higher default
+      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?' }, 4).question).toEqual(
+        { questionId: 'Q5', type: 'TEXT', text: 'Why?', maxChars: 100 })
+    })
+
+    it('word cloud: maxWords within 1 – 3 when the form sets it; none otherwise', () => {
+      expect(liPushQuestionBody({ type: 'WORD_CLOUD', text: 'W?', maxWords: 2 }, 0).question.maxWords).toBe(2)
+      expect(liPushQuestionBody({ type: 'WORD_CLOUD', text: 'W?', maxWords: 9 }, 0).question.maxWords).toBe(3)
+      expect(liPushQuestionBody({ type: 'WORD_CLOUD', text: 'W?' }, 0).question.maxWords).toBeUndefined()
+      expect(liPushQuestionBody({ type: 'TEXT', text: 'W?', maxWords: 2 }, 0).question.maxWords).toBeUndefined()
+    })
+
+    it('the form\'s size when given; none for 0 or none', () => {
+      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?' }, 0, null, 4).questionCount).toBe(4)
+      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?' }, 0, null, 0).questionCount).toBeUndefined()
+      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?' }, 0).questionCount).toBeUndefined()
+    })
+
+    it('a push\'s maxWords reaches the question; liMaxWords defaults to 3', () => {
+      const view = liPlayQuestionFromPush({ pushId: 'p1', type: 'WORD_CLOUD', text: 'W?', maxWords: 1, answersOpen: true } as any)
+      expect(view && view.maxWords).toBe(1)
+      expect(liMaxWords(null)).toBe(3)
+      expect(liMaxWords({ maxWords: 0 })).toBe(3)
+      expect(liMaxWords({ maxWords: 2 })).toBe(2)
     })
   })
 

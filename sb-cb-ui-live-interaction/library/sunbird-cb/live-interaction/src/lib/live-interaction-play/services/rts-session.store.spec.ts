@@ -98,6 +98,22 @@ describe('liPlayReducer', () => {
     expect(state.participants[0].joinedAt).toBeUndefined()
   })
 
+  it('takes the server\'s pushedQuestionIds as completed, except the live one, and keeps what it saw itself', () => {
+    const seen: LiPlayState = {
+      ...LI_PLAY_INITIAL_STATE, roomId: 'r1',
+      pushes: [{ pushId: 'P-1', questionId: 'Q1', questionIndex: 0, total: 4 }],
+    }
+    const state = reduce([{
+      event: 'SESSION_STATE', roomId: 'r1', ts: 2000,
+      data: {
+        role: 'COORDINATOR', status: 'LIVE', pushedQuestionIds: ['Q1', 'Q2', 'Q3', 'Q4'],
+        currentPush: { pushId: 'P-4', questionId: 'Q4', type: 'TEXT', text: 'Why?', answersOpen: false },
+      },
+    }], seen)
+    expect(state.pushes.map(item => [item.pushId, item.questionIndex])).toEqual([['P-1', 0], ['qid:Q2', 1], ['qid:Q3', 2]])
+    expect(state.pushes[0].total).toBe(4)
+  })
+
   it('replaces everything on SESSION_STATE, so a reconnect rebuilds the list', () => {
     const before = reduce([
       waiting,
@@ -284,5 +300,22 @@ describe('RtsSessionStore', () => {
     store.detach()
     fake.addParticipant({ userId: 'u1', name: 'Anita' })
     expect(store.participants()).toEqual([])
+  })
+})
+
+describe('RtsSessionStore: reconnect attempts', () => {
+  it('counts the attempts after a drop, and starts over once open or reset', () => {
+    const store = new RtsSessionStore(null)
+    expect(store.reconnectAttempt()).toBe(0)
+    store.onClosed({ code: 1006, willRetry: true, gaveUp: false })
+    store.onClosed({ code: 1006, willRetry: true, gaveUp: false })
+    expect(store.reconnectAttempt()).toBe(2)
+    store.onClosed({ code: 1006, willRetry: false, gaveUp: true })
+    expect(store.reconnectAttempt()).toBe(2)
+    store.setConnection('open')
+    expect(store.reconnectAttempt()).toBe(0)
+    store.onClosed({ code: 1006, willRetry: true, gaveUp: false })
+    store.reset()
+    expect(store.reconnectAttempt()).toBe(0)
   })
 })

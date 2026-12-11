@@ -1,11 +1,19 @@
 import { Component, EventEmitter, Inject, Input, Optional, Output, Type } from '@angular/core'
-import { LI_QUESTION_MODES, LI_QUESTION_TYPES } from '../constants/live-interaction.constants'
 import {
-  LI_QUESTION_ISSUE_MESSAGES,
+  LIVE_INTERACTION_CONFIG,
+  LI_MAX_WORDS,
+  LI_MIN_WORDS,
+  LI_QUESTION_MODES,
+  LI_QUESTION_TYPES,
+  LiveInteractionConfig,
+  liMaxCharsLimit,
+} from '../constants/live-interaction.constants'
+import {
   LiQuestionDraft,
   changeQuestionType,
   hasRichContent,
   isChoiceType,
+  questionIssueMessage,
   questionIssues,
   splitTextWithImage,
 } from '../li-form-builder/li-form-draft'
@@ -40,9 +48,22 @@ export class LiQuestionEditorComponent {
   readonly uid = `li-q-${nextId++}`
   /** the host gave its rich text editor; without it the question is a plain text input */
   readonly richText: boolean
+  /** Word Cloud shows Max Words (LiveInteractionConfig.maxWords) */
+  readonly showMaxWords: boolean
+  readonly minWords = LI_MIN_WORDS
+  readonly maxWordsLimit = LI_MAX_WORDS
 
-  constructor(@Optional() @Inject(LI_RICH_TEXT_EDITOR) editor: Type<LiRichTextEditor> | null) {
+  constructor(
+    @Optional() @Inject(LI_RICH_TEXT_EDITOR) editor: Type<LiRichTextEditor> | null,
+    @Optional() @Inject(LIVE_INTERACTION_CONFIG) config?: LiveInteractionConfig | null,
+  ) {
     this.richText = !!editor
+    this.showMaxWords = !!(config && config.maxWords)
+  }
+
+  /** MAX Character's upper limit for the type: Open Ended 100, Word Cloud 20 per word */
+  get maxCharsLimit(): number {
+    return liMaxCharsLimit(this.question.type)
   }
 
   get isChoice(): boolean {
@@ -61,7 +82,11 @@ export class LiQuestionEditorComponent {
 
   /** shown once the user has worked on the question */
   get issueMessages(): string[] {
-    return this.question.touched ? questionIssues(this.question).map(issue => LI_QUESTION_ISSUE_MESSAGES[issue]) : []
+    return this.question.touched
+      ? questionIssues(this.question)
+        .filter(issue => issue !== 'maxWords' || this.showMaxWords)
+        .map(issue => questionIssueMessage(issue, this.question))
+      : []
   }
 
   get textInvalid(): boolean {
@@ -70,6 +95,10 @@ export class LiQuestionEditorComponent {
 
   get maxCharsInvalid(): boolean {
     return this.question.touched && questionIssues(this.question).includes('maxChars')
+  }
+
+  get maxWordsInvalid(): boolean {
+    return this.question.touched && questionIssues(this.question).includes('maxWords')
   }
 
   onType(type: LiQuestionType): void {
@@ -97,6 +126,12 @@ export class LiQuestionEditorComponent {
   onMaxChars(raw: string): void {
     const value = raw === '' ? null : Number(raw)
     this.question.maxChars = value === null || Number.isNaN(value) ? null : value
+    this.markChanged()
+  }
+
+  onMaxWords(raw: string): void {
+    const value = raw === '' ? null : Number(raw)
+    this.question.maxWords = value === null || Number.isNaN(value) ? null : value
     this.markChanged()
   }
 

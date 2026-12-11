@@ -41,27 +41,21 @@ export interface LiValidateRequestBody {
     action: 'LAUNCH' | 'JOIN'
     /** the coordinator's deck or stage view; not sent with a learner's JOIN */
     view?: 'DECK' | 'STAGE'
-    /** a learner's JOIN: the 6-digit code from the QR */
-    rtsCode?: string
   }
 }
 
 /**
  * validate's body with the ids (LI_VALIDATE_BODY_PATH); action and view as liValidateBody, the view only for the
- * coordinator (a learner's JOIN has none). rtsCode, given here or in options (a learner's JOIN), is sent only when
- * there is one.
+ * coordinator (a learner's JOIN has none). No rtsCode: the ids name the session, and a join code in the options
+ * is never sent.
  */
-export function liValidateRequestBody(ctx: LiContext, options?: LiJoinOptions | null, rtsCode?: string | null): LiValidateRequestBody {
+export function liValidateRequestBody(ctx: LiContext, options?: LiJoinOptions | null): LiValidateRequestBody {
   const { action, view } = liValidateBody(options).request
   const body: LiValidateRequestBody = {
     request: { programId: ctx.programId, batchId: ctx.batchId, sessionId: ctx.sessionId, rtsQuestionGroupId: ctx.groupId, action },
   }
   if (options && options.role === 'COORDINATOR') {
     body.request.view = view
-  }
-  const code = rtsCode || (options && options.rtsCode)
-  if (code) {
-    body.request.rtsCode = code
   }
   return body
 }

@@ -220,6 +220,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       expect(sent('PUSH_QUESTION')).toEqual([{
         questionId: 'Q1',
         timerSec: 30,
+        // the form's size, so learners can tell the last question
+        questionCount: 5,
         question: {
           questionId: 'Q1', type: 'SINGLE', mode: 'GRADED', text: '<p>Which is <b>first</b>?</p>',
           options: [{ id: 'o1', text: 'Alpha' }, { id: 'o2', text: 'Beta' }, { id: 'o3', text: 'Gamma' }],
@@ -243,6 +245,31 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       expect(chips()).toEqual(['Currently Showing', '', '', '', ''])
       expect(text('.li-deck-primary')).toBe('Stop')
       expect(button('.li-deck-reveal').disabled).toBe(false)
+    })
+
+    it('after a page refresh: the questions this tab completed stay Completed next to the live one', () => {
+      // what the tab remembered before the refresh (run memory): Q1 and Q2 ran in this room
+      sessionStorage.setItem('li-run:ABC123', JSON.stringify({
+        roomId: 'room-fake', launched: false,
+        pushes: [{ pushId: 'push-a', questionId: 'Q1', questionIndex: 0 }, { pushId: 'push-b', questionId: 'Q2', questionIndex: 1 }],
+      }))
+      setup({ coordinatorEvents: true })
+      fake.drive('PUSH_QUESTION', { questionId: 'Q3', questionIndex: 2, question: { type: 'TEXT', text: 'Why?' } })
+      render()
+      expect(chips()).toEqual(['Completed', 'Completed', 'Currently Showing', '', ''])
+    })
+
+    it('as on the real server (bare replies, no QUESTION_PUSHED to the deck): each question run is remembered', async () => {
+      setup({ bareReplies: true, runTimer: false })
+      await click('.li-deck-primary')
+      await click('.li-deck-primary')
+      component.next()
+      render()
+      await click('.li-deck-primary')
+      const saved = JSON.parse(sessionStorage.getItem('li-run:ABC123') || 'null')
+      expect(saved && saved.launched).toBe(true)
+      expect(saved.pushes.map((push: any) => push.questionIndex)).toEqual([0])
+      expect(chips()).toEqual(['Completed', 'Currently Showing', '', '', ''])
     })
 
     it('pushes with no time limit when the timer is off', async () => {
@@ -498,7 +525,7 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     await click('.li-deck-primary')
     // maxChars capped at the protocol's 20 per word (§5.2)
     expect(sent('PUSH_QUESTION')[0]).toEqual({
-      questionId: 'Q4', timerSec: 30, question: { questionId: 'Q4', type: 'WORD_CLOUD', text: 'In a word?', maxChars: 20 },
+      questionId: 'Q4', timerSec: 30, questionCount: 5, question: { questionId: 'Q4', type: 'WORD_CLOUD', text: 'In a word?', maxChars: 20 },
     })
     fake.submitAnswer('u1', { words: ['design', 'flow'] })
     fake.submitAnswer('u2', { words: ['design'] })

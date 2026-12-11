@@ -46,6 +46,7 @@ import {
   liTextAnswerItems,
 } from '../../services/li-live-card'
 import { LiStageChannel } from '../../services/li-stage-channel'
+import { LI_RUN_MEMORY, LiRunMemory } from '../../services/li-run-memory'
 import {
   liCorrectIds,
   liPlayQuestionFrom,
@@ -186,6 +187,10 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   readonly qrUrl = signal<string | null>(null)
   /** Launch in flight: validate, the socket, then START_SESSION, until its reply */
   readonly launching = signal(false)
+  /** a refresh found this tab's launched run and is rejoining it (no Launch, no START_SESSION) */
+  readonly rejoining = signal(false)
+  /** what this tab remembers of the run across a refresh */
+  private readonly runMemory: LiRunMemory
   /** the join code could not be read */
   readonly setupFailed = signal(false)
   private readonly tick = signal(0)
@@ -485,7 +490,9 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     @Inject(LI_PLAY_HOST) private readonly host: LiPlayHost,
     @Optional() @Inject(LIVE_INTERACTION_PLAY_CONFIG) configInput: LiPlayConfigInput | null,
     @Optional() @Inject(LI_RTS_CONNECTION_FACTORY) connectionFactory: LiRtsConnectionFactory | null,
+    @Optional() @Inject(LI_RUN_MEMORY) runMemory: LiRunMemory | null,
   ) {
+    this.runMemory = runMemory || new LiRunMemory()
     this.config = resolveLiPlayConfig(configInput)
     this.labels = this.config.labels
     this.tabs = [
@@ -511,6 +518,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       if (frame.event === 'SESSION_STATE') {
         this.onLaunchConnected()
       }
+      this.rememberRun()
     }))
     this.subs.add(this.connection.closed$.subscribe(info => this.onLaunchClosed(info)))
   }
@@ -553,6 +561,8 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.subs.unsubscribe()
     this.runSubs.unsubscribe()
     this.dropReportLoad()
+    // leaving the page (not a refresh, which never gets here): nothing to rejoin
+    this.runMemory.clear(this.rtsCode())
     this.connection.leave()
     this.store.detach()
     this.stageChannel.close()
@@ -855,6 +865,47 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     // the key only: the socket waits for Launch (validate first), and the QR comes with validate
     this.rtsCode.set(code)
     this.stageChannel.open(code)
+    this.resumeFromMemory(code)
+  }
+
+  /**
+   * After a refresh: the completed questions this tab saw come back (SESSION_STATE carries only the current one), and
+   * a run this tab launched is rejoined at once, as the server waits for its coordinator (PAUSED) and resumes the
+   * room when the deck reconnects. The room's state then comes from SESSION_STATE: LIVE / PAUSED carry on, ENDED
+   * shows the end.
+   */
+  private resumeFromMemory(code: string): void {
+    const memory = this.runMemory.read(code)
+    if (!memory) {
+      return
+    }
+    this.store.restorePushes(memory.roomId, memory.pushes)
+    if (memory.launched && this.store.connection() !== 'open' && !this.launching()) {
+      this.rejoining.set(true)
+      this.validateAndConnect()
+    }
+  }
+
+  /**
+   * Keeps the tab's memory of the run in step: launched while it is LIVE or PAUSED, with the completed questions;
+   * forgotten once it has ended
+   */
+  private rememberRun(): void {
+    const code = this.rtsCode()
+    const status = this.store.status()
+    if (status === 'ENDED') {
+      this.runMemory.clear(code)
+      return
+    }
+    if (status === 'LIVE' || status === 'PAUSED') {
+      // what the deck shows read-only; the respondents' names stay out of the tab's storage
+      const pushes = this.store.pushes().map(summary => {
+        const kept = { ...summary }
+        delete kept.respondents
+        return kept
+      })
+      this.runMemory.write(code, { roomId: this.store.state().roomId, launched: true, pushes })
+    }
   }
 
   /** Launch's validate (LAUNCH, DECK); on success the join code and QR, then the socket with that pass */
@@ -888,6 +939,14 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       },
       error: (error: any) => {
         if (run === this.run && !this.destroyed) {
+          if (this.rejoining()) {
+            // the remembered run could not be rejoined (ended, or no longer ours): the lobby, with Launch, quietly
+            this.rejoining.set(false)
+            this.runMemory.clear(code)
+            this.startOnOpen = false
+            this.launching.set(false)
+            return
+          }
           this.launchFailed(liValidateErrorMessage(error))
         }
       },
@@ -900,6 +959,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       return
     }
     this.startOnOpen = false
+    this.rejoining.set(false)
     if (this.store.status() === 'WAITING') {
       this.startSession()
     } else {
@@ -912,6 +972,10 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     if (this.startOnOpen && info && !info.willRetry) {
       this.startOnOpen = false
       this.launching.set(false)
+      if (this.rejoining()) {
+        this.rejoining.set(false)
+        this.runMemory.clear(this.rtsCode())
+      }
     }
   }
 
@@ -1028,7 +1092,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.telemetry.interact('question-deck', LI_TELEMETRY_ACTIONS.pushQuestion, { target: liQuestionTarget(index) })
     const view = this.questions()[index]
     const timerSec = this.timerOn() ? this.timerSec() : null
-    const body = liPushQuestionBody(question, index, timerSec)
+    const body = liPushQuestionBody(question, index, timerSec, this.questions().length)
     this.deckRequest('PUSH_QUESTION', body, reply => {
       const pushId = reply && reply.data && reply.data.pushId
       this.timerHint.set(false)
@@ -1042,6 +1106,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
           text: view.text,
           options: view.options,
           maxChars: view.maxChars,
+          maxWords: view.maxWords,
           timerSec,
         })
         this.lastPushId = String(pushId)

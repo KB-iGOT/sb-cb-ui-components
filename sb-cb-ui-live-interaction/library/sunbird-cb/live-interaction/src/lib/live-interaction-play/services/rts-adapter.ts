@@ -16,6 +16,8 @@ export interface RtsPushQuestionBody {
   questionId: string
   /** absent: no time limit (the server keeps no timer: the coordinator sends STOP_ANSWERS TIMER at 0) */
   timerSec?: number
+  /** the form's number of questions, so learners can tell the last one (passed on once the server supports it) */
+  questionCount?: number
   question: {
     questionId: string
     type: LiQuestionType
@@ -26,13 +28,26 @@ export interface RtsPushQuestionBody {
     options?: { id: string, text: string, imageUrl?: string }[]
     /** a graded choice question only; SINGLE has exactly one */
     correctOptionIds?: string[]
-    /** TEXT: 1–180; WORD_CLOUD: 1–20 per word */
+    /** TEXT: 1–100; WORD_CLOUD: 1–20 per word */
     maxChars?: number
+    /** WORD_CLOUD: 1–3 words; the server keeps 3 until it takes this field */
+    maxWords?: number
   }
 }
 
-/** the protocol's maxChars ranges (§5.2); a larger value would get the push refused */
-export const LI_MAX_CHARS_LIMIT: Partial<Record<LiQuestionType, number>> = { TEXT: 180, WORD_CLOUD: 20 }
+/**
+ * maxChars per free-text type: the question-group API's limits (rtsapi.limits.max-chars-by-type: TEXT 100,
+ * WORD_CLOUD 20 per word), also the push's default when a question has none
+ */
+export const LI_MAX_CHARS_LIMIT: Partial<Record<LiQuestionType, number>> = { TEXT: 100, WORD_CLOUD: 20 }
+/** a word-cloud answer has 1 to this many words (the server's MAX_WORDS) */
+export const LI_MAX_WORDS = 3
+
+/** a question's words per answer: its maxWords within 1 – 3, else 3 */
+export function liMaxWords(question: { maxWords?: number | null } | null | undefined): number {
+  const words = question ? Number(question.maxWords) : NaN
+  return isFinite(words) && words >= 1 ? Math.min(Math.floor(words), LI_MAX_WORDS) : LI_MAX_WORDS
+}
 
 function isFiniteNumber(value: any): value is number {
   return typeof value === 'number' && isFinite(value)
@@ -78,11 +93,15 @@ function timerSeconds(timerSec: number | null | undefined): number | undefined {
 }
 
 /** LiQuestion → PUSH_QUESTION (§5.2): option objects with the form's ids, the answer key as ids, questionId 'Q<n>' */
-export function liPushQuestionBody(question: LiQuestion, index: number, timerSec?: number | null): RtsPushQuestionBody {
+export function liPushQuestionBody(question: LiQuestion, index: number, timerSec?: number | null,
+                                   questionCount?: number | null): RtsPushQuestionBody {
   const questionId = liQuestionId(index)
   const body: RtsPushQuestionBody = {
     questionId,
     question: { questionId, type: question.type, text: question.text || '' },
+  }
+  if (isCount(questionCount) && questionCount > 0) {
+    body.questionCount = questionCount
   }
   const seconds = timerSeconds(timerSec)
   if (seconds !== undefined) {
@@ -100,9 +119,17 @@ export function liPushQuestionBody(question: LiQuestion, index: number, timerSec
     } else {
       body.question.mode = 'POLL'
     }
-  } else if (isCount(question.maxChars) && question.maxChars > 0) {
+  } else {
+    // the creator's limit, within the type's; without one, the type's (the server's own default is higher)
     const limit = LI_MAX_CHARS_LIMIT[question.type]
-    body.question.maxChars = limit ? Math.min(limit, Math.round(question.maxChars)) : Math.round(question.maxChars)
+    const given = isCount(question.maxChars) && question.maxChars > 0 ? Math.round(question.maxChars) : null
+    const maxChars = limit ? Math.min(limit, given || limit) : given
+    if (maxChars) {
+      body.question.maxChars = maxChars
+    }
+    if (question.type === 'WORD_CLOUD' && isCount(question.maxWords) && question.maxWords > 0) {
+      body.question.maxWords = liMaxWords(question)
+    }
   }
   return body
 }
@@ -189,6 +216,9 @@ export function liPlayQuestionFrom(question: LiQuestion, index: number): LiPlayQ
   if (isCount(question.maxChars)) {
     view.maxChars = question.maxChars
   }
+  if (isCount(question.maxWords) && question.maxWords > 0) {
+    view.maxWords = liMaxWords(question)
+  }
   return view
 }
 
@@ -221,6 +251,9 @@ export function liPlayQuestionFromPush(push: LiPush): LiPlayQuestion | null {
   }
   if (isCount(push.maxChars)) {
     view.maxChars = push.maxChars
+  }
+  if (isCount(push.maxWords) && push.maxWords > 0) {
+    view.maxWords = liMaxWords(push)
   }
   return view
 }

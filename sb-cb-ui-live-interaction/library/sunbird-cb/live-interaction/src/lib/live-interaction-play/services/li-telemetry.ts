@@ -56,8 +56,11 @@ export const LI_TELEMETRY_ACTIONS = {
   learnerRejoin: 'li-learner-rejoin',
   /** leave the joined one to open another */
   learnerSwitch: 'li-learner-switch',
+  learnerFullscreen: 'li-learner-fullscreen',
   learnerMinimize: 'li-learner-minimize',
   learnerRestore: 'li-learner-restore',
+  learnerBackToProgram: 'li-learner-back-to-program',
+  learnerBackToHome: 'li-learner-back-to-home',
   pipExpand: 'li-pip-expand',
   pipClose: 'li-pip-close',
   pipRejoin: 'li-pip-rejoin',
