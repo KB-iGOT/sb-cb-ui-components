@@ -1,0 +1,10 @@
+<ng-container [ngSwitch]="kind">
+  <sb-uic-li-option-bars *ngSwitchCase="'bars'" [options]="question!.options" [counts]="counts" [total]="barTotal"
+    [correctIds]="key" [revealed]="revealed" [variant]="variant" [highlightId]="highlightId" [correctLabel]="correctLabel">
+  </sb-uic-li-option-bars>
+  <sb-uic-li-word-cloud *ngSwitchCase="'cloud'" [words]="results?.words || null" [emptyLabel]="emptyLabel">
+  </sb-uic-li-word-cloud>
+  <sb-uic-li-text-answers *ngSwitchCase="'text'" [items]="textItems" [showNames]="showNames" [columns]="columns"
+    [emptyLabel]="emptyLabel" [anonymousLabel]="anonymousLabel">
+  </sb-uic-li-text-answers>
+</ng-container>

@@ -1,0 +1,298 @@
+import { LiPlayState, RtsFrame } from '../models/li-play.model'
+import { LI_PLAY_INITIAL_STATE, RtsSessionStore, liPlayReducer } from './rts-session.store'
+
+function reduce(frames: RtsFrame[], state: LiPlayState = LI_PLAY_INITIAL_STATE): LiPlayState {
+  return frames.reduce((current, frame) => liPlayReducer(current, frame), state)
+}
+
+const live: RtsFrame = {
+  event: 'SESSION_STATE', roomId: 'r1', ts: 1000,
+  data: { role: 'COORDINATOR', status: 'LIVE', connected: 3, participants: [], currentPush: null },
+}
+
+const pushed = (pushId: string, questionId: string, extra: any = {}): RtsFrame => ({
+  event: 'PUSH_QUESTION_RESULT', requestId: 'pc-1', status: 'OK', ts: 2000,
+  data: { pushId, questionId, endsAt: 32000, answersOpen: true, ...extra },
+})
+
+describe('liPlayReducer: the Question Deck', () => {
+  it('takes the pushing socket\'s PUSH_QUESTION_RESULT as the live question', () => {
+    const state = reduce([live, pushed('p1', 'Q1')])
+    expect(state.push).toEqual({ pushId: 'p1', questionId: 'Q1', questionIndex: 0, endsAt: 32000, answersOpen: true })
+    expect(state.pushes).toEqual([])
+  })
+
+  it('keeps the state on a failed PUSH_QUESTION_RESULT', () => {
+    const failed: RtsFrame = { event: 'PUSH_QUESTION_RESULT', requestId: 'pc-1', status: 'ERROR', error: { code: 'NOT_LIVE' } }
+    expect(reduce([live, failed]).push).toBeNull()
+  })
+
+  it('merges QUESTION_PUSHED for the same push without clearing its results', () => {
+    const state = reduce([
+      live,
+      pushed('p1', 'Q1'),
+      { event: 'LIVE_RESULTS', data: { pushId: 'p1', total: 2, counts: [2, 0] } },
+      { event: 'QUESTION_PUSHED', data: { pushId: 'p1', type: 'SINGLE', text: 'Q?', options: ['A', 'B'], answersOpen: true } },
+    ])
+    expect(state.push).toEqual(expect.objectContaining({ pushId: 'p1', type: 'SINGLE', text: 'Q?', questionIndex: 0 }))
+    expect(state.results).toEqual({ total: 2, counts: [2, 0] })
+  })
+
+  it('moves the previous push to pushes with its last results, and clears everything for the new one', () => {
+    const state = reduce([
+      live,
+      pushed('p1', 'Q1'),
+      { event: 'LIVE_STATS', data: { pushId: 'p1', connected: 3, answered: 2 } },
+      { event: 'LIVE_RESULTS', data: { pushId: 'p1', total: 2, counts: [1, 1] } },
+      { event: 'ANSWER_RECEIVED', data: { pushId: 'p1', userId: 'u1', name: 'Anita', answeredAt: 2500 } },
+      { event: 'RESULTS_SHOWN', data: { pushId: 'p1' } },
+      { event: 'ANSWER_REVEALED', data: { pushId: 'p1', correct: [1] } },
+      { ...pushed('p2', 'Q2'), ts: 9000 },
+    ])
+    expect(state.push!.pushId).toBe('p2')
+    expect(state.results).toBeNull()
+    expect(state.responded).toBe(0)
+    expect(state.respondents).toEqual([])
+    expect(state.revealed).toBe(false)
+    expect(state.resultsShown).toBe(false)
+    expect(state.correct).toBeNull()
+    expect(state.pushes).toEqual([{
+      pushId: 'p1', questionId: 'Q1', questionIndex: 0, closedAt: 9000, total: 2,
+      results: { total: 2, counts: [1, 1] }, textAnswers: [],
+      respondents: [{ userId: 'u1', name: 'Anita', connected: true, joinedAt: 2500 }],
+      revealed: true, correct: ['1'],
+    }])
+  })
+
+  it('closes and reopens answers with the new end time', () => {
+    const stopped = reduce([live, pushed('p1', 'Q1'), { event: 'ANSWERS_STOPPED', data: { pushId: 'p1', reason: 'TIMER' } }])
+    expect(stopped.push).toEqual(expect.objectContaining({ answersOpen: false, closedReason: 'TIMER', endsAt: 32000 }))
+    const resumed = liPlayReducer(stopped, { event: 'ANSWERS_RESUMED', data: { pushId: 'p1', endsAt: 99000 } })
+    expect(resumed.push).toEqual(expect.objectContaining({ answersOpen: true, endsAt: 99000 }))
+    const noLimit = liPlayReducer(stopped, { event: 'ANSWERS_RESUMED', data: { pushId: 'p1', endsAt: null } })
+    expect(noLimit.push!.endsAt).toBeNull()
+  })
+
+  it('ignores events for another push', () => {
+    const state = reduce([
+      live,
+      pushed('p1', 'Q1'),
+      { event: 'ANSWERS_STOPPED', data: { pushId: 'old' } },
+      { event: 'LIVE_RESULTS', data: { pushId: 'old', total: 9, counts: [9] } },
+      { event: 'ANSWER_REVEALED', data: { pushId: 'old', correct: [0] } },
+      { event: 'LIVE_STATS', data: { pushId: 'old', answered: 9, connected: 4 } },
+    ])
+    expect(state.push!.answersOpen).toBe(true)
+    expect(state.results).toBeNull()
+    expect(state.revealed).toBe(false)
+    expect(state.responded).toBe(0)
+    expect(state.connected).toBe(4)
+  })
+
+  it('changes the end time on TIMER_UPDATED (B7), null for no limit', () => {
+    const state = reduce([live, pushed('p1', 'Q1'), { event: 'TIMER_UPDATED', data: { pushId: 'p1', endsAt: 50000 } }])
+    expect(state.push!.endsAt).toBe(50000)
+    expect(liPlayReducer(state, { event: 'TIMER_UPDATED', data: { pushId: 'p1', endsAt: null } }).push!.endsAt).toBeNull()
+  })
+
+  it('counts answers from LIVE_STATS and takes results from LIVE_RESULTS', () => {
+    const state = reduce([
+      live, pushed('p1', 'Q1'),
+      { event: 'LIVE_STATS', data: { pushId: 'p1', connected: 5, answered: 3 } },
+      { event: 'LIVE_RESULTS', data: { pushId: 'p1', total: 4, counts: [3, 1] } },
+    ])
+    expect(state.connected).toBe(5)
+    expect(state.results).toEqual({ total: 4, counts: [3, 1] })
+    // the results' total is never behind the count
+    expect(state.responded).toBe(4)
+  })
+
+  it('reads the top words of a word cloud into words', () => {
+    const state = reduce([live, pushed('p1', 'Q4'), { event: 'LIVE_RESULTS', data: { pushId: 'p1', total: 2, top: [{ word: 'flow', count: 2 }] } }])
+    expect(state.results).toEqual({ total: 2, words: [['flow', 2]] })
+  })
+
+  it('shows results on RESULTS_SHOWN and hides them on RESULTS_HIDDEN (B12)', () => {
+    const shown = reduce([live, pushed('p1', 'Q1'), { event: 'RESULTS_SHOWN', data: { pushId: 'p1', results: { total: 1, counts: [1] } } }])
+    expect(shown.resultsShown).toBe(true)
+    expect(shown.results).toEqual({ total: 1, counts: [1] })
+    expect(liPlayReducer(shown, { event: 'RESULTS_HIDDEN', data: { pushId: 'p1' } }).resultsShown).toBe(false)
+  })
+
+  it('reveals the answer key on ANSWER_REVEALED', () => {
+    const state = reduce([live, pushed('p1', 'Q1'), { event: 'ANSWER_REVEALED', data: { pushId: 'p1', correct: [0, 2] } }])
+    expect(state.revealed).toBe(true)
+    expect(state.correct).toEqual(['0', '2'])
+  })
+
+  it('keeps the newest open-ended answers first', () => {
+    const state = reduce([
+      live, pushed('p1', 'Q5'),
+      { event: 'LIVE_TEXT_ANSWERS', data: { pushId: 'p1', items: [{ name: 'A', text: 'one' }, { name: 'B', text: 'two' }] } },
+      { event: 'LIVE_TEXT_ANSWERS', data: { pushId: 'p1', items: [{ name: 'C', text: 'three', answeredAt: 7 }] } },
+      { event: 'LIVE_TEXT_ANSWERS', data: { pushId: 'p1', items: [] } },
+    ])
+    expect(state.textAnswers.map(answer => answer.text)).toEqual(['three', 'two', 'one'])
+    expect(state.textAnswers[0]).toEqual({ name: 'C', text: 'three', answeredAt: 7 })
+  })
+
+  it('puts a respondent at the top once on ANSWER_RECEIVED (B8)', () => {
+    const state = reduce([
+      live, pushed('p1', 'Q1'),
+      { event: 'ANSWER_RECEIVED', data: { pushId: 'p1', userId: 'u1', name: 'Anita', answeredAt: 100 } },
+      { event: 'ANSWER_RECEIVED', data: { pushId: 'p1', userId: 'u2', name: 'Rahul', answeredAt: 200 } },
+      { event: 'ANSWER_RECEIVED', data: { pushId: 'p1', userId: 'u1', name: 'Anita', answeredAt: 100 } },
+    ])
+    expect(state.respondents.map(person => [person.userId, person.joinedAt])).toEqual([['u1', 100], ['u2', 200]])
+    expect(state.responded).toBe(2)
+  })
+
+  it('closes answers when the session ends', () => {
+    const state = reduce([live, pushed('p1', 'Q1'), { event: 'SESSION_ENDED', data: { reason: 'COORDINATOR_ENDED' } }])
+    expect(state.status).toBe('ENDED')
+    expect(state.push!.answersOpen).toBe(false)
+    expect(reduce([live, { event: 'END_SESSION_RESULT', requestId: 'pc-2', status: 'OK', data: {} }]).status).toBe('ENDED')
+  })
+
+  describe('the protocol\'s field names (cb-ext-rts-service §5.4, §6.1)', () => {
+    const live: RtsFrame = { event: 'SESSION_STATE', roomId: 'r1', data: { status: 'LIVE' } }
+
+    it('ANSWER_REVEALED carries correctOptionIds', () => {
+      const pushed: RtsFrame = { event: 'QUESTION_PUSHED', data: { pushId: 'P-1', questionId: 'Q1', type: 'SINGLE', answersOpen: true } }
+      const state = reduce([live, pushed, { event: 'ANSWER_REVEALED', data: { pushId: 'P-1', correctOptionIds: ['o2'] } }])
+      expect(state.revealed).toBe(true)
+      expect(state.correct).toEqual(['o2'])
+    })
+
+    it('SESSION_STATE.currentPush says answerRevealed, with correctOptionIds', () => {
+      const state = reduce([{ event: 'SESSION_STATE', roomId: 'r1', data: { status: 'LIVE', currentPush: {
+        pushId: 'P-1', questionId: 'Q1', type: 'SINGLE', answersOpen: false, resultsShown: true,
+        answerRevealed: true, correctOptionIds: ['o2'],
+      } } }])
+      expect(state.revealed).toBe(true)
+      expect(state.resultsShown).toBe(true)
+      expect(state.correct).toEqual(['o2'])
+    })
+
+    it('a coordinator\'s answer key before the reveal is not a reveal', () => {
+      const state = reduce([{ event: 'SESSION_STATE', roomId: 'r1', data: { status: 'LIVE', currentPush: {
+        pushId: 'P-1', questionId: 'Q1', type: 'SINGLE', answersOpen: true, answerRevealed: false, correctOptionIds: ['o2'],
+      } } }])
+      expect(state.revealed).toBe(false)
+    })
+  })
+
+  describe('SESSION_STATE after a reconnect', () => {
+    const rebuilt = (pushes?: any[]): RtsFrame => ({
+      event: 'SESSION_STATE', roomId: 'r1',
+      data: {
+        status: 'LIVE',
+        currentPush: {
+          pushId: 'p3', questionId: 'Q3', type: 'SINGLE', text: 'Q3?', options: ['A', 'B'], answersOpen: false,
+          endsAt: 5000, answered: 2, revealed: false, correct: [1], resultsShown: true,
+          results: { total: 2, counts: [1, 1] },
+          respondents: [{ userId: 'u1', name: 'Anita', answeredAt: 10 }],
+          textAnswers: [{ name: 'A', text: 'first' }, { name: 'B', text: 'second' }],
+        },
+        ...(pushes ? { pushes } : {}),
+      },
+    })
+
+    it('restores the respondents newest first, as ANSWER_RECEIVED adds them', () => {
+      const frame = rebuilt()
+      frame.data.currentPush.respondents = [
+        { userId: 'u1', name: 'Anita', answeredAt: 10 }, { userId: 'u2', name: 'Rahul', answeredAt: 20 },
+      ]
+      expect(reduce([frame]).respondents.map(person => person.userId)).toEqual(['u2', 'u1'])
+    })
+
+    it('completes the question that was live before the drop when another (or none) is live now, in the same room', () => {
+      const before = reduce([
+        live, pushed('p1', 'Q1'),
+        { event: 'LIVE_RESULTS', data: { pushId: 'p1', total: 2, counts: [2, 0] } },
+      ])
+      const state = liPlayReducer(before, rebuilt())
+      expect(state.push!.pushId).toBe('p3')
+      expect(state.pushes).toEqual([expect.objectContaining({ pushId: 'p1', questionIndex: 0, total: 2, results: { total: 2, counts: [2, 0] } })])
+
+      const none = liPlayReducer(before, { event: 'SESSION_STATE', roomId: 'r1', data: { status: 'LIVE', currentPush: null } })
+      expect(none.pushes.map(item => item.pushId)).toEqual(['p1'])
+
+      // once only, also when the server already lists it
+      const listed = liPlayReducer(before, rebuilt([{ pushId: 'p1', questionIndex: 0, total: 2 }]))
+      expect(listed.pushes.map(item => item.pushId)).toEqual(['p1'])
+      // the same push still live: not completed
+      const same = liPlayReducer(before, { event: 'SESSION_STATE', roomId: 'r1', data: { status: 'LIVE', currentPush: { pushId: 'p1', questionId: 'Q1', answersOpen: true } } })
+      expect(same.pushes).toEqual([])
+      // another room: not carried over
+      expect(liPlayReducer(before, { ...rebuilt(), roomId: 'r2' }).pushes).toEqual([])
+    })
+
+    it('rebuilds the live question: closed, results shown, not revealed despite the coordinator\'s answer key', () => {
+      const state = reduce([rebuilt()])
+      expect(state.push).toEqual(expect.objectContaining({ pushId: 'p3', questionIndex: 2, answersOpen: false }))
+      expect(state.revealed).toBe(false)
+      expect(state.resultsShown).toBe(true)
+      expect(state.responded).toBe(2)
+      expect(state.results).toEqual({ total: 2, counts: [1, 1] })
+      expect(state.respondents).toEqual([{ userId: 'u1', name: 'Anita', connected: true, joinedAt: 10 }])
+      expect(state.textAnswers.map(answer => answer.text)).toEqual(['second', 'first'])
+    })
+
+    it('takes the completed questions from pushes[] (B14), keeping what this client saw of them', () => {
+      const before = reduce([live, pushed('p1', 'Q1'), { event: 'LIVE_RESULTS', data: { pushId: 'p1', total: 1, counts: [1] } }, pushed('p2', 'Q2')])
+      const state = liPlayReducer(before, rebuilt([
+        { pushId: 'p1', questionIndex: 0, closedAt: 1, total: 1 },
+        { pushId: 'p2', questionId: 'Q2', closedAt: 2, total: 0 },
+      ]))
+      expect(state.pushes.map(item => [item.pushId, item.questionIndex])).toEqual([['p1', 0], ['p2', 1]])
+      expect(state.pushes[0].results).toEqual({ total: 1, counts: [1] })
+    })
+
+    it('without pushes[] keeps this client\'s completed questions for the same room only', () => {
+      const before = reduce([live, pushed('p1', 'Q1'), pushed('p2', 'Q2')])
+      // p2 was live before the drop and p3 is live now: p2 is completed too
+      expect(liPlayReducer(before, rebuilt()).pushes.map(item => item.pushId)).toEqual(['p1', 'p2'])
+      expect(liPlayReducer(before, { ...rebuilt(), roomId: 'other' }).pushes).toEqual([])
+    })
+  })
+})
+
+describe('RtsSessionStore: deck selectors', () => {
+  it('fills in what the pushing socket sent, without overriding the server', () => {
+    const store = new RtsSessionStore(null)
+    store.apply(live)
+    store.apply({ event: 'PUSH_QUESTION_RESULT', requestId: 'pc-1', status: 'OK', data: { pushId: 'p1', endsAt: 9 } })
+    expect(store.pushIndex()).toBeNull()
+    store.annotatePush('p1', { questionId: 'Q2', type: 'MULTI', endsAt: 1 })
+    expect(store.push()).toEqual(expect.objectContaining({ questionId: 'Q2', questionIndex: 1, type: 'MULTI', endsAt: 9 }))
+    expect(store.pushIndex()).toBe(1)
+    store.annotatePush('other', { text: 'x' })
+    expect(store.push()!.text).toBeUndefined()
+  })
+
+  it('overwrites the live push\'s timer, null for no limit, and only for that push', () => {
+    const store = new RtsSessionStore(null)
+    store.apply(live)
+    store.apply(pushed('p1', 'Q1'))
+    store.annotatePush('p1', { timerSec: 30 })
+    store.setPushTimer('p1', 50)
+    expect(store.push()!.timerSec).toBe(50)
+    store.setPushTimer('p1', null)
+    expect(store.push()!.timerSec).toBeNull()
+    store.setPushTimer('other', 10)
+    expect(store.push()!.timerSec).toBeNull()
+  })
+
+  it('lists the completed indexes, and the last question once ended', () => {
+    const store = new RtsSessionStore(null)
+    store.apply(live)
+    store.apply(pushed('p1', 'Q1'))
+    store.apply(pushed('p2', 'Q3'))
+    expect(store.completedIndexes()).toEqual([0])
+    expect(store.answersOpen()).toBe(true)
+    store.apply({ event: 'SESSION_ENDED', data: {} })
+    expect(store.completedIndexes()).toEqual([0, 2])
+    expect(store.answersOpen()).toBe(false)
+  })
+})

@@ -1,0 +1,40 @@
+<div class="sr-file-editor">
+  <label class="li-label" [attr.for]="'sr-file-title-' + type.key">Resource Title <span class="li-required">*</span></label>
+  <input class="li-input" type="text" placeholder="Type Here" [id]="'sr-file-title-' + type.key"
+    [attr.maxlength]="titleMaxLength" [value]="title" [disabled]="disabled || saving"
+    [class.invalid]="titleTouched && !!titleError" (input)="title = $any($event.target).value" (blur)="titleTouched = true">
+  <div class="sr-title-meta">
+    <span class="li-error" *ngIf="titleTouched && titleError">{{ titleError }}</span>
+    <span class="li-counter">{{ title.length }} / {{ titleMaxLength }}</span>
+  </div>
+
+  <div class="sr-file-area">
+    <sb-uic-file-drop-zone *ngIf="!file && !keepSavedFile" [extensions]="type.extensions || []"
+      [maxFileSizeBytes]="type.maxFileSizeBytes || 0" [typeLabel]="typeLabel" [disabled]="disabled || saving"
+      (fileSelected)="onFile($event)" (fileRejected)="onFileRejected($event)">
+    </sb-uic-file-drop-zone>
+
+    <div class="sr-file-chip" *ngIf="file || keepSavedFile">
+      <mat-icon class="sr-file-icon">description</mat-icon>
+      <span class="sr-file-name" [title]="file ? file.name : savedFileName">
+        {{ file ? file.name : savedFileName }}
+        <span class="sr-file-size" *ngIf="file">({{ fileSize }})</span>
+      </span>
+      <button type="button" class="li-icon-btn" *ngIf="!disabled && !saving"
+        [attr.aria-label]="keepSavedFile ? 'Replace file' : 'Remove file'"
+        [matTooltip]="keepSavedFile ? 'Replace file' : 'Remove file'" (click)="removeFile()">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+    <mat-progress-bar *ngIf="saving" mode="indeterminate" class="sr-progress"></mat-progress-bar>
+    <p class="li-error" *ngIf="fileError" role="alert">{{ fileError }}</p>
+    <p class="li-error" *ngIf="saveError" role="alert">{{ saveError }}</p>
+  </div>
+
+  <div class="sr-actions" *ngIf="!disabled">
+    <button type="button" class="li-btn" [disabled]="saving" (click)="discard()">{{ discardLabel }}</button>
+    <button type="button" class="li-btn li-btn-primary" [disabled]="!canSubmit" (click)="submit()">
+      {{ isEdit ? 'Update' : 'Add' }}
+    </button>
+  </div>
+</div>

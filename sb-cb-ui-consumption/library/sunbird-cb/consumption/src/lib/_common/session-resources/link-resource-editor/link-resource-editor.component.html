@@ -1,0 +1,24 @@
+<div class="sr-link-editor">
+  <label class="li-label" for="sr-link-title">Resource Title <span class="li-required">*</span></label>
+  <input class="li-input" type="text" placeholder="Type Here" id="sr-link-title" [attr.maxlength]="titleMaxLength"
+    [value]="title" [disabled]="disabled" [class.invalid]="titleTouched && !!titleError"
+    (input)="title = $any($event.target).value" (blur)="titleTouched = true">
+  <div class="sr-field-meta">
+    <span class="li-error" *ngIf="titleTouched && titleError">{{ titleError }}</span>
+    <span class="li-counter">{{ title.length }} / {{ titleMaxLength }}</span>
+  </div>
+
+  <label class="li-label sr-link-label" for="sr-link-url">Link <span class="li-required">*</span></label>
+  <input class="li-input" type="url" placeholder="https://" id="sr-link-url" [value]="url" [disabled]="disabled"
+    [class.invalid]="urlTouched && !!urlError" (input)="url = $any($event.target).value" (blur)="urlTouched = true">
+  <div class="sr-field-meta">
+    <span class="li-error" *ngIf="urlTouched && urlError">{{ urlError }}</span>
+  </div>
+
+  <div class="sr-actions" *ngIf="!disabled">
+    <button type="button" class="li-btn" (click)="discard()">{{ discardLabel }}</button>
+    <button type="button" class="li-btn li-btn-primary" [disabled]="!canSubmit" (click)="submit()">
+      {{ isEdit ? 'Update' : 'Add' }}
+    </button>
+  </div>
+</div>

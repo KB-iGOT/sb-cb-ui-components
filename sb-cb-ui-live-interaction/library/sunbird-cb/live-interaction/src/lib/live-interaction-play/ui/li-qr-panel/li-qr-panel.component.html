@@ -1,0 +1,38 @@
+<section class="li-qr-panel">
+  <div class="li-qr-panel-top">
+    <button *ngIf="stageLabel" type="button" class="li-btn li-qr-stage-btn" [disabled]="stageDisabled"
+      (click)="stage.emit()">
+      <mat-icon aria-hidden="true">present_to_all</mat-icon>{{ stageLabel }}
+    </button>
+  </div>
+
+  <div class="li-qr-body">
+    <div class="li-qr-card" [class.li-qr-card--blurred]="blurred">
+      <img *ngIf="imageUrl; else noImage" class="li-qr-image" [src]="imageUrl" [attr.alt]="blurred ? '' : qrAlt"
+        [attr.aria-hidden]="blurred ? 'true' : null">
+      <ng-template #noImage>
+        <span class="li-qr-placeholder" aria-hidden="true"><mat-icon>qr_code_2</mat-icon></span>
+      </ng-template>
+
+      <div *ngIf="showCta" class="li-qr-overlay">
+        <button type="button" class="li-btn li-btn-primary li-qr-cta" [disabled]="ctaBusy || ctaDisabled"
+          [attr.aria-busy]="ctaBusy" (click)="onCta()">
+          <span *ngIf="ctaBusy" class="li-qr-spinner" aria-hidden="true"></span>
+          {{ ctaBusy && ctaBusyLabel ? ctaBusyLabel : ctaLabel }}
+        </button>
+      </div>
+
+      <div *ngIf="blurred && message" class="li-qr-overlay li-qr-overlay--message" role="status">
+        <span class="li-qr-message">{{ message }}</span>
+        <button *ngIf="messageActionLabel" type="button" class="li-btn" (click)="messageAction.emit()">
+          {{ messageActionLabel }}
+        </button>
+      </div>
+    </div>
+
+    <div *ngIf="showCode" class="li-qr-code">
+      <span *ngIf="codeLabel" class="li-qr-code-label">{{ codeLabel }}</span>
+      <span class="li-qr-code-value">{{ code }}</span>
+    </div>
+  </div>
+</section>

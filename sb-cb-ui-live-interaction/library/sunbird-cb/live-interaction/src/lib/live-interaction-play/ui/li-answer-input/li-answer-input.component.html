@@ -1,0 +1,95 @@
+<div class="li-answer" [class.li-answer--review]="mode === 'review'" [class.li-answer--disabled]="disabled">
+  <ng-container *ngIf="question">
+
+    <!-- Single / Multiple choice -->
+    <fieldset *ngIf="isChoice" class="li-answer-choices" [disabled]="locked">
+      <legend class="li-answer-hint">{{ type === 'SINGLE' ? labels.answerPickOne : labels.answerPickMany }}</legend>
+
+      <div class="li-answer-options" *ngIf="mode === 'answer'">
+        <label *ngFor="let option of question.options; let i = index; trackBy: trackByOption" class="li-answer-option"
+          [class.li-answer-option--on]="isSelected(option.id)">
+          <input *ngIf="type === 'SINGLE'" type="radio" [name]="uid" [value]="option.id"
+            [checked]="isSelected(option.id)" [disabled]="locked" (change)="pick(option.id)" />
+          <input *ngIf="type === 'MULTI'" type="checkbox" [value]="option.id"
+            [checked]="isSelected(option.id)" [disabled]="locked" (change)="toggle(option.id)" />
+          <span class="li-answer-option-body">
+            <span class="li-answer-option-text" [innerHTML]="option.text"></span>
+            <img *ngIf="option.imageUrl" class="li-option-img" [src]="option.imageUrl" [alt]="imageAlt(option.text, i)"
+              loading="lazy" />
+          </span>
+        </label>
+      </div>
+
+      <ul class="li-answer-options" *ngIf="mode === 'review'">
+        <li *ngFor="let view of optionViews; let i = index; trackBy: trackByOption" class="li-answer-option li-answer-option--review"
+          [class.li-answer-option--on]="view.mine" [class.li-answer-option--correct]="view.correct"
+          [class.li-answer-option--wrong]="view.wrong">
+          <span class="li-answer-mark" aria-hidden="true">
+            <ng-container *ngIf="view.correct">✓</ng-container>
+            <ng-container *ngIf="view.wrong">✕</ng-container>
+          </span>
+          <span class="li-answer-option-body">
+            <span class="li-answer-option-text" [innerHTML]="view.option.text"></span>
+            <img *ngIf="view.option.imageUrl" class="li-option-img" [src]="view.option.imageUrl"
+              [alt]="imageAlt(view.option.text, i)" loading="lazy" />
+          </span>
+          <span class="li-answer-tags">
+            <span *ngIf="view.mine" class="li-answer-tag li-answer-tag--mine">{{ labels.answerYours }}</span>
+            <span *ngIf="view.correct" class="li-answer-tag li-answer-tag--correct">{{ labels.correctAnswer }}</span>
+            <span *ngIf="view.wrong" class="li-sr-only">{{ labels.answerNotCorrect }}</span>
+          </span>
+        </li>
+      </ul>
+    </fieldset>
+
+    <!-- Word cloud -->
+    <div *ngIf="type === 'WORD_CLOUD'" class="li-answer-words">
+      <ng-container *ngIf="mode === 'answer'; else wordsReview">
+        <div class="li-answer-chips" *ngIf="words.length">
+          <span *ngFor="let word of words; let i = index" class="li-answer-chip">
+            <span class="li-answer-chip-text">{{ word }}</span>
+            <button type="button" class="li-answer-chip-remove" [disabled]="locked" [attr.aria-label]="removeLabel(word)"
+              (click)="removeWord(i)">×</button>
+          </span>
+        </div>
+        <div class="li-answer-word-row">
+          <input type="text" class="li-answer-field" [id]="uid + '-word'" [value]="draft"
+            [attr.maxlength]="maxChars" [placeholder]="labels.answerWordPlaceholder"
+            [disabled]="locked || wordsFull" [attr.aria-describedby]="uid + '-words-hint'"
+            (input)="setDraft($any($event.target).value)" (keydown)="onDraftKey($event)" />
+          <button type="button" class="li-btn" [disabled]="!canAddWord" (click)="addWord()">{{ labels.answerAddWord }}</button>
+        </div>
+        <p class="li-answer-hint" [id]="uid + '-words-hint'">{{ wordsHint }}</p>
+      </ng-container>
+      <ng-template #wordsReview>
+        <p class="li-answer-hint">{{ labels.answerYours }}</p>
+        <div class="li-answer-chips">
+          <span *ngFor="let word of reviewWords" class="li-answer-chip li-answer-chip--review">{{ word }}</span>
+        </div>
+      </ng-template>
+    </div>
+
+    <!-- Open-ended -->
+    <div *ngIf="type === 'TEXT'" class="li-answer-text">
+      <ng-container *ngIf="mode === 'answer'; else textReview">
+        <textarea class="li-answer-field li-answer-textarea" rows="4" [id]="uid + '-text'" [value]="text"
+          [attr.maxlength]="maxChars" [placeholder]="labels.answerTextPlaceholder" [disabled]="locked"
+          [attr.aria-describedby]="maxChars ? uid + '-count' : null"
+          (input)="setText($any($event.target).value)"></textarea>
+        <p *ngIf="maxChars" class="li-answer-count" [id]="uid + '-count'" aria-live="polite">{{ charCount }}</p>
+      </ng-container>
+      <ng-template #textReview>
+        <p class="li-answer-hint">{{ labels.answerYours }}</p>
+        <!-- the learner's own words: always text, never HTML -->
+        <p class="li-answer-review-text">{{ reviewText }}</p>
+      </ng-template>
+    </div>
+  </ng-container>
+
+  <div class="li-answer-actions" *ngIf="question && mode === 'answer'">
+    <button type="button" class="li-btn li-btn-primary li-answer-submit" [disabled]="!canSubmit" (click)="submit()">
+      <span *ngIf="sending" class="li-answer-spinner" aria-hidden="true"></span>
+      {{ sending ? labels.answerSending : (submitLabel || labels.answerSubmit) }}
+    </button>
+  </div>
+</div>

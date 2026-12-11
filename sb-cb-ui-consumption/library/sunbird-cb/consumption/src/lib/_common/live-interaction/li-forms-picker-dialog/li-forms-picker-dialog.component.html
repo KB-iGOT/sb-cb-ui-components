@@ -1,0 +1,123 @@
+<div class="li-picker">
+  <div class="li-picker-header">
+    <h2 class="li-picker-title" mat-dialog-title>Live Interaction</h2>
+    <div class="li-picker-tools">
+      <button type="button" class="li-btn" (click)="createNew()">Create New</button>
+    </div>
+  </div>
+
+  <mat-dialog-content class="li-picker-body">
+    <table class="li-picker-table">
+      <thead>
+        <tr>
+          <th scope="col" class="li-col-no">Sr. No.</th>
+          <th scope="col">Full name</th>
+          <th scope="col" class="li-col-date">Created Date</th>
+          <th scope="col" class="li-col-expand">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <ng-container *ngFor="let form of items; let i = index; trackBy: trackByGroup">
+          <tr [class.expanded]="expandedGroupId === form.groupId">
+            <td class="li-col-no">{{ page * pageSize + i + 1 }}</td>
+            <td>
+              {{ form.title }}
+              <span *ngIf="isAttached(form)" class="li-tag">Added</span>
+            </td>
+            <td class="li-col-date">{{ form.createdOn | date: 'MMM dd, yyyy' }}</td>
+            <td class="li-col-expand">
+              <button type="button" class="li-btn li-expand-btn" [attr.aria-expanded]="expandedGroupId === form.groupId"
+                [attr.aria-controls]="'li-picker-details-' + form.groupId"
+                [matTooltip]="expandedGroupId === form.groupId ? '' : (isAttached(form) ? 'See the questions of this interaction' : 'See the questions, then edit or use this interaction')"
+                (click)="toggleExpanded(form)">
+                {{ expandedGroupId === form.groupId ? 'Hide' : (isAttached(form) ? 'View' : 'View & Use') }}
+                <mat-icon>{{ expandedGroupId === form.groupId ? 'expand_less' : 'expand_more' }}</mat-icon>
+              </button>
+            </td>
+          </tr>
+          <tr *ngIf="expandedGroupId === form.groupId" class="li-picker-details" [id]="'li-picker-details-' + form.groupId">
+            <td colspan="4">
+              <ng-container *ngIf="details.get(form.groupId) as info">
+                <div class="li-details-state" *ngIf="info.loading" role="status">
+                  <mat-spinner diameter="18"></mat-spinner>
+                  <span>Loading questions…</span>
+                </div>
+                <div class="li-details-state" *ngIf="info.error" role="alert">
+                  <span>{{ info.error }}</span>
+                  <button type="button" class="li-btn" (click)="readDetails(form)">Retry</button>
+                </div>
+                <ng-container *ngIf="info.form as read">
+                  <div class="li-details-strip">
+                    <span class="li-total">Total: {{ read.questionCount }} {{ read.questionCount === 1 ? 'question' : 'questions' }}</span>
+                    <span *ngIf="isAttached(form)" class="li-details-note">Already added to this session</span>
+                    <div class="li-details-actions" *ngIf="!isAttached(form)">
+                      <button type="button" class="li-btn"
+                        matTooltip="Change a copy of it, then create it for this session" (click)="edit(form, read)">
+                        <mat-icon>edit</mat-icon>
+                        Edit Interaction
+                      </button>
+                      <button type="button" class="li-btn"
+                        matTooltip="Add it to this session as it is" (click)="useTemplate(form, read)">
+                        <mat-icon>content_copy</mat-icon>
+                        Use Interaction
+                      </button>
+                    </div>
+                  </div>
+                  <ol class="li-details-questions" tabindex="0" aria-label="Questions" (mouseover)="onImageOver($event)"
+                    (mouseout)="onImageOut($event)" (click)="onImageClick($event)" (scroll)="onQuestionsScroll()">
+                    <li *ngFor="let question of read.questions; let q = index; trackBy: trackByIndex" class="li-question">
+                      <div class="li-question-head">
+                        <span class="li-question-no">Q{{ q + 1 }}.</span>
+                        <div class="li-question-text" [innerHTML]="question.text"></div>
+                      </div>
+                      <span class="li-details-type">{{ questionLabel(question) }}</span>
+                      <img *ngIf="question.questionImageUrl" class="li-question-image" [src]="question.questionImageUrl" alt="">
+                      <ul *ngIf="question.options && question.options.length" class="li-options"
+                        [class.li-options-images]="question.options[0].imageUrl">
+                        <li *ngFor="let option of question.options; trackBy: trackByIndex" class="li-option"
+                          [class.correct]="isCorrect(question, option)">
+                          <input [type]="question.type === 'MULTI' ? 'checkbox' : 'radio'" disabled
+                            [checked]="isCorrect(question, option)" [attr.aria-label]="isCorrect(question, option) ? 'Correct' : null">
+                          <img *ngIf="option.imageUrl" class="li-option-image" [src]="option.imageUrl" alt="">
+                          <span class="li-option-text" [innerHTML]="option.text"></span>
+                        </li>
+                      </ul>
+                      <span *ngIf="question.maxChars" class="li-details-type">Up to {{ question.maxChars }} characters</span>
+                    </li>
+                  </ol>
+                </ng-container>
+              </ng-container>
+            </td>
+          </tr>
+        </ng-container>
+      </tbody>
+    </table>
+
+    <div class="li-picker-state" *ngIf="loading">
+      <mat-spinner diameter="28"></mat-spinner>
+    </div>
+    <div class="li-picker-state" *ngIf="!loading && loadError" role="alert">
+      <span>{{ loadError }}</span>
+      <button type="button" class="li-btn" (click)="search()">Retry</button>
+    </div>
+    <div class="li-picker-state" *ngIf="!loading && !loadError && !items.length">No forms found</div>
+  </mat-dialog-content>
+
+  <div class="li-picker-footer">
+    <nav class="li-pager" *ngIf="pageCount > 1" aria-label="Pages">
+      <button type="button" class="li-icon-btn" aria-label="Previous page" [disabled]="page === 0" (click)="goTo(page - 1)">
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+      <ng-container *ngFor="let p of pages">
+        <span *ngIf="p === null" class="li-pager-gap">…</span>
+        <button *ngIf="p !== null" type="button" class="li-pager-page" [class.current]="p === page"
+          [attr.aria-current]="p === page ? 'page' : null" (click)="goTo(p)">{{ p + 1 }}</button>
+      </ng-container>
+      <button type="button" class="li-icon-btn" aria-label="Next page" [disabled]="page >= pageCount - 1"
+        (click)="goTo(page + 1)">
+        <mat-icon>chevron_right</mat-icon>
+      </button>
+    </nav>
+    <button type="button" class="li-btn li-picker-close" (click)="close()">Close</button>
+  </div>
+</div>
