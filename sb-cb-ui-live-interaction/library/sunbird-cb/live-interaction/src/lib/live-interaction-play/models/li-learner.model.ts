@@ -72,6 +72,15 @@ export interface LiExpandRequest {
   returnTo: any
 }
 
+/** The program card on "Waiting for the session to start" (learner Figma 02): what the host knows of the program */
+export interface LiProgramInfo {
+  /** e.g. "Blended Program" */
+  category?: string
+  title?: string
+  /** the session's facilitator */
+  facilitator?: string
+}
+
 /** What open() did: a new context, the one already open, or refused because another one is joined */
 export type LiOpenResult = 'opened' | 'same' | 'busy'
 

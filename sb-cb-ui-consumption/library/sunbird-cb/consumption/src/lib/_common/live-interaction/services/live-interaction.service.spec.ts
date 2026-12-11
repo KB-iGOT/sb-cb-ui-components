@@ -441,8 +441,19 @@ describe('LiveInteractionService', () => {
       expect(toApiQuestion(switched)).toEqual({ type: 'TEXT', text: gradedSingle.text, maxChars: 100 })
     })
 
-    it('should default max characters to 180', () => {
-      expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words' }).maxChars).toBe(180)
+    it('should default max characters to the type\'s limit, and keep them within it', () => {
+      expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words' }).maxChars).toBe(20)
+      expect(toApiQuestion({ type: 'TEXT', text: 'Why?' }).maxChars).toBe(100)
+      expect(toApiQuestion({ type: 'TEXT', text: 'Why?', maxChars: 180 }).maxChars).toBe(100)
+      expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words', maxChars: 12 }).maxChars).toBe(12)
+    })
+
+    it('should send maxWords only when asked to (the API refuses fields it does not know), within 1 – 3', () => {
+      expect('maxWords' in toApiQuestion({ type: 'WORD_CLOUD', text: 'Words', maxWords: 2 })).toBe(false)
+      expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words', maxWords: 2 }, true).maxWords).toBe(2)
+      expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words', maxWords: 9 }, true).maxWords).toBe(3)
+      expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words' }, true).maxWords).toBe(3)
+      expect('maxWords' in toApiQuestion({ type: 'TEXT', text: 'Why?', maxWords: 2 }, true)).toBe(false)
     })
 
     it('should send only the id and text of each option', () => {
@@ -467,7 +478,7 @@ describe('LiveInteractionService', () => {
 
     it('should pass on questionImageUrl and an option imageUrl the form already has', () => {
       expect(toApiQuestion({ type: 'TEXT', text: 'Why?', questionImageUrl: 'https://host/q2.jpg' }))
-        .toEqual({ type: 'TEXT', text: 'Why?', maxChars: 180, questionImageUrl: 'https://host/q2.jpg' })
+        .toEqual({ type: 'TEXT', text: 'Why?', maxChars: 100, questionImageUrl: 'https://host/q2.jpg' })
       const question: any = {
         ...poll,
         options: [{ id: 'o1', text: 'A', imageUrl: 'https://host/a.jpg' }, { id: 'o2', text: 'B', imageUrl: null }],

@@ -27,4 +27,6 @@ export interface LiQuestion {
   correctOptionIds?: string[]
   /** TEXT and WORD_CLOUD only */
   maxChars?: number
+  /** WORD_CLOUD only: words per answer, 1 to 3; absent means 3 */
+  maxWords?: number
 }

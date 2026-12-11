@@ -35,9 +35,39 @@ describe('LiQuestionEditorComponent', () => {
     component.onText('<p>Why?</p>')
     component.onMaxChars('')
     expect(component.maxCharsInvalid).toBe(true)
-    expect(component.issueMessages).toEqual(['Enter a character limit of 1 or more'])
+    expect(component.issueMessages).toEqual(['Enter a character limit from 1 to 100'])
     component.onMaxChars('200')
+    expect(component.issueMessages).toEqual(['Enter a character limit from 1 to 100'])
+    component.onMaxChars('100')
     expect(component.issueMessages).toEqual([])
+  })
+
+  it('word cloud: the limit is 20 per word; Max Words shows only when the host turns it on', () => {
+    component.onType('WORD_CLOUD')
+    component.onText('<p>One word?</p>')
+    expect(component.maxCharsLimit).toBe(20)
+    expect(component.question.maxChars).toBe(20)
+    component.onMaxChars('25')
+    expect(component.issueMessages).toEqual(['Enter a character limit from 1 to 20'])
+    component.onMaxChars('20')
+    expect(component.showMaxWords).toBe(false)
+    // off: a bad word count is not shown (the field is not there to fix it)
+    component.question.maxWords = 0
+    expect(component.issueMessages).toEqual([])
+  })
+
+  it('Max Words, when the host turns it on: 1 to 3', () => {
+    const editor = new LiQuestionEditorComponent(null, { maxWords: true })
+    editor.question = newQuestionDraft()
+    editor.onType('WORD_CLOUD')
+    editor.onText('<p>One word?</p>')
+    expect(editor.showMaxWords).toBe(true)
+    editor.onMaxWords('4')
+    expect(editor.maxWordsInvalid).toBe(true)
+    expect(editor.issueMessages).toEqual(['Enter 1 to 3 words'])
+    editor.onMaxWords('2')
+    expect(editor.question.maxWords).toBe(2)
+    expect(editor.issueMessages).toEqual([])
   })
 
   it('shows the plain text of a question saved as rich text, and stores what is typed as plain text', () => {

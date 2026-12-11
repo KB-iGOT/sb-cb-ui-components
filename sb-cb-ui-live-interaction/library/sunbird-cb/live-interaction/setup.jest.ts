@@ -14,3 +14,12 @@ if (typeof (globalThis as any).ResizeObserver === 'undefined') {
     disconnect() { /* noop */ }
   }
 }
+
+// the coordinator's run memory lives in sessionStorage: no test sees another's
+afterEach(() => {
+  try {
+    sessionStorage.clear()
+  } catch {
+    // no storage
+  }
+})

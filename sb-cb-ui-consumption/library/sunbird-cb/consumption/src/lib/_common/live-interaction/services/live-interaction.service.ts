@@ -4,7 +4,9 @@ import { Observable } from 'rxjs'
 import { catchError, map } from 'rxjs/operators'
 import {
   LI_DEFAULT_API_BASE,
-  LI_DEFAULT_MAX_CHARS,
+  LI_MAX_WORDS,
+  LI_MIN_WORDS,
+  liMaxCharsLimit,
   LI_DEFAULT_PAGE_SIZE,
   LI_ERROR_GROUP_DELETED,
   LI_ERROR_GROUP_LOCKED,
@@ -79,7 +81,7 @@ export function withGroupId<T extends { groupId?: string }>(result: T): T {
  * with correct answers. Question and option texts are the editors' rich text (HTML, images included) and go as they
  * are; questionImageUrl and an option's imageUrl go only when the form already has them (from the API).
  */
-export function toApiQuestion(question: LiQuestion): LiQuestion {
+export function toApiQuestion(question: LiQuestion, sendMaxWords = false): LiQuestion {
   const questionImageUrl = question.questionImageUrl
   const withImage = (apiQuestion: LiQuestion): LiQuestion =>
     questionImageUrl ? { ...apiQuestion, questionImageUrl } : apiQuestion
@@ -96,11 +98,18 @@ export function toApiQuestion(question: LiQuestion): LiQuestion {
     }
     return withImage(apiQuestion)
   }
-  return withImage({
+  // MAX Character within the API's limit for the type (Open Ended 100, Word Cloud 20 per word)
+  const limit = liMaxCharsLimit(question.type)
+  const apiQuestion: LiQuestion = {
     type: question.type,
     text: question.text,
-    maxChars: question.maxChars || LI_DEFAULT_MAX_CHARS,
-  })
+    maxChars: limit ? Math.min(question.maxChars || limit, limit) : question.maxChars || undefined,
+  }
+  if (sendMaxWords && question.type === 'WORD_CLOUD') {
+    const words = Number(question.maxWords) || LI_MAX_WORDS
+    apiQuestion.maxWords = Math.min(Math.max(Math.round(words), LI_MIN_WORDS), LI_MAX_WORDS)
+  }
+  return withImage(apiQuestion)
 }
 
 /**
@@ -113,12 +122,15 @@ export function toApiQuestion(question: LiQuestion): LiQuestion {
 })
 export class LiveInteractionService {
   private readonly apiBase: string
+  /** LiveInteractionConfig.maxWords: Word Cloud questions carry maxWords */
+  readonly sendMaxWords: boolean
 
   constructor(
     private http: HttpClient,
     @Optional() @Inject(LIVE_INTERACTION_CONFIG) config?: LiveInteractionConfig,
   ) {
     this.apiBase = ((config && config.apiBase) || LI_DEFAULT_API_BASE).replace(/\/+$/, '')
+    this.sendMaxWords = !!(config && config.maxWords)
   }
 
   /**
@@ -132,7 +144,7 @@ export class LiveInteractionService {
       sessionId: group.sessionId,
       title: group.title,
       description: group.description || '',
-      questions: group.questions.map(toApiQuestion),
+      questions: group.questions.map(question => toApiQuestion(question, this.sendMaxWords)),
     }
     if (group.batchId) {
       request.batchId = group.batchId
@@ -198,7 +210,7 @@ export class LiveInteractionService {
       title: update.title,
       description: update.description || '',
       updatedOn: update.updatedOn || '',
-      questions: update.questions.map(toApiQuestion),
+      questions: update.questions.map(question => toApiQuestion(question, this.sendMaxWords)),
     }
     // the backend checks the form belongs to the session ({ request: { sessionId, … } })
     if (update.sessionId) {

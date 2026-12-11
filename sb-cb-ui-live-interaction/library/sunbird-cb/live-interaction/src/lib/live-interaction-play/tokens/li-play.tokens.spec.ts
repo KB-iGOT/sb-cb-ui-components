@@ -20,3 +20,22 @@ describe('resolveLiPlayConfig', () => {
     expect(config.labels.retry).toBe(LI_PLAY_DEFAULT_LABELS.retry)
   })
 })
+
+describe('resolveLiPlayConfig: labelSource', () => {
+  it('asks the source on each read, so text loaded later shows; nothing from it falls back', () => {
+    const texts: { [key: string]: string } = {}
+    const config = resolveLiPlayConfig({ labels: { learnerLeave: 'Leave now' }, labelSource: key => texts[key] })
+    expect(config.labels.learnerEndedTitle).toBe('Session complete!')
+    expect(config.labels.learnerLeave).toBe('Leave now')
+    texts['learnerEndedTitle'] = 'सत्र पूरा हुआ!'
+    texts['learnerLeave'] = ''
+    expect(config.labels.learnerEndedTitle).toBe('सत्र पूरा हुआ!')
+    expect(config.labels.learnerLeave).toBe('Leave now')
+    expect(Object.keys(config.labels)).toEqual(Object.keys(LI_PLAY_DEFAULT_LABELS))
+  })
+
+  it('a source that throws falls back to the default', () => {
+    const config = resolveLiPlayConfig({ labelSource: () => { throw new Error('not ready') } })
+    expect(config.labels.learnerRetrySubmit).toBe('Retry submit')
+  })
+})

@@ -42,25 +42,26 @@
   list-style: none;
 }
 
+// the learner Figma's option cards: 56px, a 20px radio, the picked one outlined in blue with blue text
 .li-answer-option {
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 12px;
-  min-height: 48px;
-  padding: 12px 14px;
+  gap: 14px;
+  min-height: 56px;
+  padding: 14px 18px;
   border: 1px solid li('border');
-  border-radius: 8px;
+  border-radius: 10px;
   background: li('surface');
-  font-size: 15px;
-  line-height: 22px;
+  font-size: 16px;
+  line-height: 24px;
   cursor: pointer;
   @include li-transition(border-color, background-color);
 
   input {
     flex: 0 0 auto;
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     margin: 0;
     accent-color: li('primary');
     cursor: inherit;
@@ -70,14 +71,18 @@
     border-color: li('primary');
   }
 
-  &:focus-within {
+  // the keyboard's focus ring only: a click must not add a second line around the picked card
+  &:has(input:focus-visible) {
     outline: 2px solid li('primary');
     outline-offset: 2px;
   }
 
+  // one 2px blue line; the padding gives back the extra 1px so the text does not move
   &--on {
-    border-color: li('primary');
+    padding: 13px 17px;
+    border: 2px solid li('primary');
     background: li('primary-soft');
+    color: li('primary');
   }
 
   &--review {
@@ -302,19 +307,25 @@
   }
 }
 
-// ---- submit ----
+// ---- submit: the Figma's full-width footer button, grey while there is nothing to send ----
 
 .li-answer-actions {
   display: flex;
-  justify-content: flex-end;
+  justify-content: stretch;
 }
 
 button.li-btn.li-answer-submit {
-  height: 40px;
-  min-width: 120px;
+  width: 100%;
+  height: 48px;
   padding: 0 24px;
-  border-radius: 20px;
-  font-size: 14px;
+  border-radius: 24px;
+  font-size: 16px;
+
+  &:disabled {
+    border-color: #e6e8eb;
+    background: #e6e8eb;
+    color: #8a9099;
+  }
 }
 
 .li-answer-spinner {

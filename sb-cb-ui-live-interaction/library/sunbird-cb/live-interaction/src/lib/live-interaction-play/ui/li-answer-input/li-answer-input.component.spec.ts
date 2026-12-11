@@ -61,7 +61,7 @@ describe('LiAnswerInputComponent', () => {
 
   describe('Single choice', () => {
     it('shows radios with "Choose one"; Submit waits for a pick, then sends it', () => {
-      expect(text('legend')).toBe('Choose one')
+      expect(text('legend')).toBe('Choose one answer')
       const radios = all('input[type=radio]') as HTMLInputElement[]
       expect(radios).toHaveLength(3)
       expect(new Set(radios.map(radio => radio.name)).size).toBe(1)
@@ -112,6 +112,16 @@ describe('LiAnswerInputComponent', () => {
     expect(first.querySelector('script')).toBeNull()
   })
 
+  it('Word cloud with maxWords 1: one word, then the field closes; the hint says so', () => {
+    set({ question: question('WORD_CLOUD', { maxChars: 12, maxWords: 1 }) })
+    const field = one('.li-answer-word-row input') as HTMLInputElement
+    type(field, 'trust')
+    key(field, 'Enter')
+    expect(all('.li-answer-chip-text').map(chip => chip.textContent)).toEqual(['trust'])
+    expect(field.disabled).toBe(true)
+    expect(text('.li-answer-hint[id]')).toBe('One word, up to 12 characters')
+  })
+
   describe('Word cloud', () => {
     let input: HTMLInputElement
 
@@ -133,7 +143,7 @@ describe('LiAnswerInputComponent', () => {
       key(input, 'Enter')
       expect(chips()).toEqual(['trust', 'care', 'speed'])
       expect(input.disabled).toBe(true)
-      expect(text('.li-answer-hint[id]')).toBe('Up to 3 words')
+      expect(text('.li-answer-hint[id]')).toBe('Up to 3 words, 12 characters each')
     })
 
     it('× removes a word; Backspace on an empty field takes the last one back to edit', () => {

@@ -1,6 +1,6 @@
 {
   "name": "sb-cb-ui-live-interaction",
-  "version": "0.0.1-cbrelease-4.8.42",
+  "version": "0.0.2-cbrelease-4.8.42",
   "private": true,
   "scripts": {
     "ng": "ng",

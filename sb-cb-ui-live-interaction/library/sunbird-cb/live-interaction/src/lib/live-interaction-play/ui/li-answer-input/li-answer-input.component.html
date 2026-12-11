@@ -59,7 +59,7 @@
             (input)="setDraft($any($event.target).value)" (keydown)="onDraftKey($event)" />
           <button type="button" class="li-btn" [disabled]="!canAddWord" (click)="addWord()">{{ labels.answerAddWord }}</button>
         </div>
-        <p class="li-answer-hint" [id]="uid + '-words-hint'">{{ labels.answerWordsHint }}</p>
+        <p class="li-answer-hint" [id]="uid + '-words-hint'">{{ wordsHint }}</p>
       </ng-container>
       <ng-template #wordsReview>
         <p class="li-answer-hint">{{ labels.answerYours }}</p>
@@ -89,7 +89,7 @@
   <div class="li-answer-actions" *ngIf="question && mode === 'answer'">
     <button type="button" class="li-btn li-btn-primary li-answer-submit" [disabled]="!canSubmit" (click)="submit()">
       <span *ngIf="sending" class="li-answer-spinner" aria-hidden="true"></span>
-      {{ sending ? labels.answerSending : labels.answerSubmit }}
+      {{ sending ? labels.answerSending : (submitLabel || labels.answerSubmit) }}
     </button>
   </div>
 </div>

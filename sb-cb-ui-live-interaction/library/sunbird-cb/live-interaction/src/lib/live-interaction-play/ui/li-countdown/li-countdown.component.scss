@@ -29,6 +29,11 @@
   line-height: 16px;
 }
 
+.li-countdown--running {
+  color: li('countdown-running');
+  background: li('countdown-running-bg');
+}
+
 .li-countdown--ending-soon {
   animation: li-countdown-pulse 1s ease-in-out infinite;
   @include li-reduced-motion;

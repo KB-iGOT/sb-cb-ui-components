@@ -41,13 +41,22 @@ describe('li-form-draft', () => {
     expect(nextOptionId([{ id: 'o1', text: '' }, { id: 'o4', text: '' }])).toBe('o5')
   })
 
-  it('starts a question as Single Choice, Graded, with two empty options and 180 max characters', () => {
+  it('starts a question as Single Choice, Graded, with two empty options, 100 max characters and 3 words', () => {
     const draft = newQuestionDraft()
     expect(draft.type).toBe('SINGLE')
     expect(draft.mode).toBe('GRADED')
     expect(draft.options).toEqual([{ id: 'o1', text: '' }, { id: 'o2', text: '' }])
     expect(draft.correctOptionIds).toEqual([])
-    expect(draft.maxChars).toBe(180)
+    expect(draft.maxChars).toBe(100)
+    expect(draft.maxWords).toBe(3)
+  })
+
+  it('opens a saved question within its type\'s limit', () => {
+    expect(toQuestionDraft({ type: 'TEXT', text: 'Why?', maxChars: 180 }).maxChars).toBe(100)
+    expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?', maxChars: 50 }).maxChars).toBe(20)
+    expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?' }).maxChars).toBe(20)
+    expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?', maxWords: 2 }).maxWords).toBe(2)
+    expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?', maxWords: 7 }).maxWords).toBe(3)
   })
 
   it('gives each question its own key', () => {
@@ -66,7 +75,7 @@ describe('li-form-draft', () => {
       options: [{ id: 'o1', text: 'A' }, { id: 'o2', text: 'B' }, { id: 'o3', text: 'C' }],
     })
     expect(choice.options.length).toBe(3)
-    expect(choice.maxChars).toBe(180)
+    expect(choice.maxChars).toBe(100)
   })
 
   it('keeps a saved question\'s rich text as it is, and its image fields, and sends them back unchanged', () => {
@@ -119,7 +128,23 @@ describe('li-form-draft', () => {
       const draft = newQuestionDraft()
       draft.maxChars = null
       changeQuestionType(draft, 'WORD_CLOUD')
-      expect(draft.maxChars).toBe(180)
+      expect(draft.maxChars).toBe(20)
+    })
+
+    it('moves MAX Character to the new type\'s limit when it was the old default or is over the new limit', () => {
+      const draft = newQuestionDraft()
+      changeQuestionType(draft, 'TEXT')
+      expect(draft.maxChars).toBe(100)
+      changeQuestionType(draft, 'WORD_CLOUD')
+      expect(draft.maxChars).toBe(20)
+      changeQuestionType(draft, 'TEXT')
+      expect(draft.maxChars).toBe(100)
+      draft.maxChars = 60
+      changeQuestionType(draft, 'WORD_CLOUD')
+      expect(draft.maxChars).toBe(20)
+      draft.maxChars = 12
+      changeQuestionType(draft, 'TEXT')
+      expect(draft.maxChars).toBe(12)
     })
   })
 
@@ -204,11 +229,34 @@ describe('li-form-draft', () => {
       const draft = newQuestionDraft()
       draft.text = 'Why?'
       draft.type = 'WORD_CLOUD'
+      draft.maxChars = 20
       expect(questionIssues(draft)).toEqual([])
-      for (const bad of [null, 0, -3, 2.5]) {
+      for (const bad of [null, 0, -3, 2.5, 21]) {
         draft.maxChars = bad
         expect(questionIssues(draft)).toEqual(['maxChars'])
       }
+      draft.type = 'TEXT'
+      draft.maxChars = 100
+      expect(questionIssues(draft)).toEqual([])
+      draft.maxChars = 101
+      expect(questionIssues(draft)).toEqual(['maxChars'])
+    })
+
+    it('needs 1 to 3 words for word cloud only', () => {
+      const draft = newQuestionDraft()
+      draft.text = 'Why?'
+      draft.type = 'WORD_CLOUD'
+      draft.maxChars = 20
+      for (const good of [1, 2, 3]) {
+        draft.maxWords = good
+        expect(questionIssues(draft)).toEqual([])
+      }
+      for (const bad of [null, 0, 4, 1.5]) {
+        draft.maxWords = bad
+        expect(questionIssues(draft)).toEqual(['maxWords'])
+      }
+      draft.type = 'TEXT'
+      expect(questionIssues(draft)).toEqual([])
     })
   })
 

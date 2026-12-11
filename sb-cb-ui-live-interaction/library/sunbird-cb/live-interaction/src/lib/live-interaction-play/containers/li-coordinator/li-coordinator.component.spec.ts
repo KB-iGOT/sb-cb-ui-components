@@ -229,6 +229,77 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(component.launching()).toBe(false)
   })
 
+  describe('a page refresh during a run (run memory)', () => {
+    const remember = (entry: object) => sessionStorage.setItem('li-run:ABC123', JSON.stringify(entry))
+    const memory = () => JSON.parse(sessionStorage.getItem('li-run:ABC123') || 'null')
+
+    it('remembers a launched run, with its completed questions but no names', () => {
+      setup({ status: 'LIVE', roomId: 'room-1', coordinatorEvents: true })
+      fake.drive('PUSH_QUESTION', { questionId: 'Q1', questionIndex: 0, question: { type: 'TEXT', text: 'Why?' } })
+      fake.drive('PUSH_QUESTION', { questionId: 'Q2', questionIndex: 1, question: { type: 'TEXT', text: 'How?' } })
+      const saved = memory()
+      expect(saved.launched).toBe(true)
+      expect(saved.roomId).toBe('room-1')
+      expect(saved.pushes.map((push: any) => push.questionIndex)).toEqual([0])
+      expect('respondents' in saved.pushes[0]).toBe(false)
+    })
+
+    it('rejoins at once on load, without Launch or START_SESSION, and the completed questions stay completed', async () => {
+      remember({ roomId: 'room-1', launched: true, pushes: [{ pushId: 'push-a', questionIndex: 0 }, { pushId: 'push-b', questionIndex: 1 }] })
+      launched = false
+      setup({ status: 'LIVE', roomId: 'room-1' })
+      await fixture.whenStable()
+      render()
+      expect(host.join).toHaveBeenCalledTimes(1)
+      expect(dialog.open).not.toHaveBeenCalled()
+      expect(fake.sent).toEqual([])
+      expect(text('.li-run-status')).toBe('Live')
+      expect(component.launching()).toBe(false)
+      expect(component.rejoining()).toBe(false)
+      expect(component.store.completedIndexes()).toEqual([0, 1])
+    })
+
+    it('another room under the same key drops the remembered questions', async () => {
+      remember({ roomId: 'room-old', launched: true, pushes: [{ pushId: 'push-a', questionIndex: 0 }] })
+      launched = false
+      setup({ status: 'LIVE', roomId: 'room-new' })
+      await fixture.whenStable()
+      expect(component.store.completedIndexes()).toEqual([])
+    })
+
+    it('a run that cannot be rejoined: the lobby with Launch, no error, and the memory forgotten', async () => {
+      remember({ roomId: 'room-1', launched: true, pushes: [] })
+      launched = false
+      setup({}, { join: jest.fn(() => throwError(() => ({ status: 409 }))) })
+      await fixture.whenStable()
+      render()
+      expect(snackBar.open).not.toHaveBeenCalled()
+      expect(component.launching()).toBe(false)
+      expect(launchButton()).toBeTruthy()
+      expect(memory()).toBeNull()
+    })
+
+    it('forgets the run once it ends', () => {
+      setup({ status: 'LIVE', roomId: 'room-1' })
+      expect(memory()).not.toBeNull()
+      fake.drive('END_SESSION')
+      expect(memory()).toBeNull()
+    })
+
+    it('forgets the run when the page is left (a refresh never destroys the page)', () => {
+      setup({ status: 'LIVE', roomId: 'room-1' })
+      expect(memory()).not.toBeNull()
+      fixture.destroy()
+      expect(memory()).toBeNull()
+    })
+
+    it('no memory: the page waits for Launch as before', () => {
+      launched = false
+      setup({ status: 'LIVE' })
+      expect(host.join).not.toHaveBeenCalled()
+    })
+  })
+
   it('stops spinning when the socket Launch opened cannot get in, and the banner\'s Retry reconnects', async () => {
     launched = false
     setup({ latencyMs: 5 })

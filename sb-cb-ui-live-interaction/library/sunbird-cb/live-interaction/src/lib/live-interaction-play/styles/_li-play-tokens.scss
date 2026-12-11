@@ -23,7 +23,9 @@ $li-play-tokens: (
   'word-1': #1b4ca1,
   'word-2': #7b61ff,
   'word-3': #d9730d,
-  // countdown
+  // countdown: running (the learner stage sets an orange one), closed
+  'countdown-running': #d93025,
+  'countdown-running-bg': #fdecea,
   'countdown-closed': #6b6b6b,
   'countdown-closed-bg': #ededed,
   // pills: text on background

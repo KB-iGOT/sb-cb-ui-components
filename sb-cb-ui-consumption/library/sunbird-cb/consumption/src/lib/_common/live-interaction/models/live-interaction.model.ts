@@ -31,6 +31,8 @@ export interface LiQuestion {
   correctOptionIds?: string[]
   /** TEXT and WORD_CLOUD only; read and create return null for the others */
   maxChars?: number | null
+  /** WORD_CLOUD only: 1 to 3 words per answer; absent means 3 (sent only when LiveInteractionConfig.maxWords) */
+  maxWords?: number | null
 }
 
 /** The body of create */

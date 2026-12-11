@@ -59,14 +59,14 @@ describe('validate helpers (pass mode, protocol §1.1)', () => {
     })
     expect(liValidateRequestBody(ctx, { role: 'COORDINATOR', view: 'STAGE' }).request).toEqual(
       expect.objectContaining({ action: 'JOIN', view: 'STAGE' }))
-    // a learner's JOIN: the code, no view
-    expect(liValidateRequestBody(ctx, { role: 'PARTICIPANT' }, '275292')).toEqual({
-      request: { programId: 'do_P 1', batchId: 'B1', sessionId: 'S1', rtsQuestionGroupId: 'grp/A', action: 'JOIN', rtsCode: '275292' },
+    // a learner's JOIN: the ids and the action only, no view, no rtsCode
+    expect(liValidateRequestBody(ctx, { role: 'PARTICIPANT' })).toEqual({
+      request: { programId: 'do_P 1', batchId: 'B1', sessionId: 'S1', rtsQuestionGroupId: 'grp/A', action: 'JOIN' },
     })
     expect(liValidateRequestBody(ctx, null).request).not.toHaveProperty('view')
-    // a learner's code in the join options
-    expect(liValidateRequestBody(ctx, { role: 'PARTICIPANT', rtsCode: '054105' }).request.rtsCode).toBe('054105')
-    expect(liValidateRequestBody(ctx, { role: 'PARTICIPANT' }).request).not.toHaveProperty('rtsCode')
+    // a join code in the options is never sent
+    expect(liValidateRequestBody(ctx, { role: 'PARTICIPANT', rtsCode: '054105' }).request).not.toHaveProperty('rtsCode')
+    expect(liValidateRequestBody(ctx, { role: 'COORDINATOR', view: 'DECK' }).request).not.toHaveProperty('rtsCode')
   })
 
   it('reads a coordinator\'s join code and QR, and a refusal\'s message', () => {

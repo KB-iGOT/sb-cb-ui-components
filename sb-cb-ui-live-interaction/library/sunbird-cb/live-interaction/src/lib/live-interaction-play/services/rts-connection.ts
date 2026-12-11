@@ -70,6 +70,18 @@ export interface RtsSocketOptions {
   role?: LiRole
   view?: 'DECK' | 'STAGE'
   user?: () => { userId: string, name?: string } | null
+  /** where the browser's online / offline events come from; the window by default, null for none */
+  network?: LiNetworkEvents | null
+}
+
+/** the browser's online / offline events (the window) */
+export interface LiNetworkEvents {
+  addEventListener(type: 'online' | 'offline', listener: () => void): void
+  removeEventListener(type: 'online' | 'offline', listener: () => void): void
+}
+
+function defaultNetwork(): LiNetworkEvents | null {
+  return typeof window !== 'undefined' && typeof window.addEventListener === 'function' ? window : null
 }
 
 /** a socket path or URL as a ws(s) URL: an absolute one as it is, a relative one on the page's host */
@@ -165,6 +177,14 @@ export class RtsSocketConnection implements RtsConnection {
   private stopped = false
   private seq = 0
   private readonly pending = new Map<string, PendingRequest>()
+  private heartbeatTimer: any = null
+  /** heartbeats since the last frame from the server */
+  private silentBeats = 0
+  private network: LiNetworkEvents | null = null
+  /** the browser went offline: the socket is dropped and the reconnect waits for the network (or its backoff) */
+  private readonly onOffline = () => this.dropForNetwork()
+  /** back online: a waiting reconnect goes now */
+  private readonly onOnline = () => this.reconnectNow()
 
   constructor(
     private readonly host: Pick<LiPlayHost, 'join'>,
@@ -181,11 +201,13 @@ export class RtsSocketConnection implements RtsConnection {
   connect(rtsCode: string, join?: RtsJoinResult | null): void {
     this.rtsCode = rtsCode
     this.firstJoin = join && join.pass ? join : null
+    this.listenToNetwork()
     this.restart()
   }
 
   retry(): void {
     if (this.rtsCode) {
+      this.listenToNetwork()
       this.restart()
     }
   }
@@ -226,6 +248,8 @@ export class RtsSocketConnection implements RtsConnection {
 
   close(): void {
     this.stopped = true
+    this.unlistenToNetwork()
+    this.stopHeartbeat()
     this.clearRetry()
     this.cancelJoin()
     this.rejectAll(RTS_ERROR_CLOSED)
@@ -339,16 +363,19 @@ export class RtsSocketConnection implements RtsConnection {
     socket.onopen = () => {
       if (this.socket === socket) {
         this.stateSubject.next('open')
+        this.startHeartbeat()
       }
     }
     socket.onmessage = event => {
       if (this.socket === socket) {
+        this.silentBeats = 0
         this.onMessage(event && event.data)
       }
     }
     socket.onclose = event => {
       if (this.socket === socket) {
         this.socket = null
+        this.stopHeartbeat()
         this.onSocketClosed(event && typeof event.code === 'number' ? event.code : RTS_CLOSE_ABNORMAL)
       }
     }
@@ -427,6 +454,86 @@ export class RtsSocketConnection implements RtsConnection {
     }, delay)
   }
 
+  /** PING on every beat; two beats with nothing back and the socket counts as dropped */
+  private startHeartbeat(): void {
+    this.stopHeartbeat()
+    const every = this.config.heartbeatMs
+    if (!every || every <= 0) {
+      return
+    }
+    this.silentBeats = 0
+    const beat = () => {
+      this.heartbeatTimer = null
+      const socket = this.socket
+      if (!socket || this.stopped || this.state !== 'open') {
+        return
+      }
+      if (this.silentBeats >= 2) {
+        this.dropForNetwork()
+        return
+      }
+      this.silentBeats += 1
+      try {
+        socket.send(JSON.stringify({ event: 'PING', requestId: this.nextRequestId() }))
+      } catch {
+        // the close (or the next beat) handles it
+      }
+      this.heartbeatTimer = setTimeout(beat, every)
+    }
+    this.heartbeatTimer = setTimeout(beat, every)
+  }
+
+  private stopHeartbeat(): void {
+    if (this.heartbeatTimer) {
+      clearTimeout(this.heartbeatTimer)
+      this.heartbeatTimer = null
+    }
+  }
+
+  /**
+   * The network is gone (the browser says offline, or the heartbeat heard nothing): the socket is dropped at once, so
+   * the screens show Reconnecting instead of LIVE, and the usual backoff runs. Nothing to do while already waiting.
+   */
+  private dropForNetwork(): void {
+    if (this.stopped || !this.rtsCode || this.retryTimer || this.state === 'closed' || this.state === 'idle') {
+      return
+    }
+    this.stopHeartbeat()
+    this.cancelJoin()
+    this.dropSocket()
+    this.rejectAll(RTS_ERROR_CLOSED)
+    this.onAttemptFailed(RTS_CLOSE_ABNORMAL)
+  }
+
+  /** back online while a reconnect waits: try now instead of at the end of the backoff */
+  private reconnectNow(): void {
+    if (this.stopped || !this.retryTimer) {
+      return
+    }
+    this.clearRetry()
+    this.open()
+  }
+
+  private listenToNetwork(): void {
+    if (this.network) {
+      return
+    }
+    const network = this.options.network !== undefined ? this.options.network : defaultNetwork()
+    if (network) {
+      network.addEventListener('offline', this.onOffline)
+      network.addEventListener('online', this.onOnline)
+      this.network = network
+    }
+  }
+
+  private unlistenToNetwork(): void {
+    if (this.network) {
+      this.network.removeEventListener('offline', this.onOffline)
+      this.network.removeEventListener('online', this.onOnline)
+      this.network = null
+    }
+  }
+
   private nextRequestId(): string {
     this.seq += 1
     return `${this.role === 'PARTICIPANT' ? 'u' : 'pc'}-${this.seq}`
@@ -455,6 +562,7 @@ export class RtsSocketConnection implements RtsConnection {
   }
 
   private dropSocket(): void {
+    this.stopHeartbeat()
     const socket = this.socket
     this.socket = null
     if (socket) {

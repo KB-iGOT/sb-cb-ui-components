@@ -180,7 +180,10 @@ export interface LiPlayLabels {
   /** read out for a word chip's ×; {word} */
   answerRemoveWord: string
   /** "Up to 3 words" */
+  /** Word cloud's hint: {n} words, {max} characters each */
   answerWordsHint: string
+  /** the hint when the question takes one word */
+  answerWordHintOne: string
   answerSubmit: string
   answerSending: string
   /** marks the learner's own choice in review */
@@ -196,6 +199,9 @@ export interface LiPlayLabels {
   learnerStartedTitle: string
   learnerStartedBody: string
   learnerStartedPill: string
+  /** Started when the run's status is not known (no lookup): Join, without saying the coordinator has started */
+  learnerJoinTitle: string
+  learnerJoinBody: string
   learnerJoin: string
   /** the join code field on Started (config.learnerJoinCode) */
   learnerCodeLabel: string
@@ -234,8 +240,49 @@ export interface LiPlayLabels {
   learnerSwitchPrompt: string
   learnerSwitchYes: string
   learnerMinimize: string
+  /** the stage bar's Full screen toggle */
+  learnerFullscreen: string
+  learnerExitFullscreen: string
   learnerMinimized: string
   learnerRestore: string
+  // Learner: the stage per the learner Figma (frames 02 – 09, G1, G2)
+  /** joined, the coordinator has not started: "Waiting for the session to start" */
+  learnerWaitingStartTitle: string
+  learnerWaitingStartBody: string
+  learnerWaitingStartPill: string
+  learnerHowItWorks: string
+  learnerHowStep1: string
+  learnerHowStep2: string
+  learnerHowStep3: string
+  /** the program card: "Facilitated by" over the facilitator's name */
+  learnerFacilitatedBy: string
+  /** {n} people connected */
+  learnerParticipantsJoined: string
+  learnerParticipantJoined: string
+  /** Response recorded: the line under the title */
+  learnerRecordedNote: string
+  /** the answer card's heading; {n}: the question's number */
+  learnerYourAnswerQ: string
+  learnerYourAnswer: string
+  /** the pill on Response recorded and Time's up */
+  learnerNextQuestionPill: string
+  /** after the last question (the push carries the total) */
+  learnerLastQuestionPill: string
+  /** after a question when the total is not known: no promise of another */
+  learnerWaitingCoordinatorPill: string
+  /** Time's up: the line under the title, and the "missed it" note */
+  learnerTimesUpNote: string
+  learnerTimesUpMissed: string
+  learnerReconnectingBody: string
+  /** {n}: the reconnect attempt */
+  learnerReconnectingAttempt: string
+  learnerAnswersSaved: string
+  /** the answer form's button while the socket reconnects, and after a failed send */
+  learnerWaitingConnection: string
+  learnerRetrySubmit: string
+  learnerRejoinSession: string
+  learnerBackToProgram: string
+  learnerBackToHome: string
   // Learner: the leave dialog (§3.5)
   leaveDialogTitle: string
   leaveDialogBody: string
@@ -317,6 +364,11 @@ export interface LiPlayConfig {
   reconnect: LiPlayReconnectConfig
   /** a request with no _RESULT by then fails with TIMEOUT */
   requestTimeoutMs: number
+  /**
+   * An open socket sends PING this often (RTS protocol §5.7); after two beats with nothing from the server it counts
+   * as dropped and reconnects. 0: no heartbeat.
+   */
+  heartbeatMs: number
   labels: LiPlayLabels
   features: LiPlayFeatures
   timer: LiPlayTimerConfig
@@ -324,7 +376,7 @@ export interface LiPlayConfig {
   endingSoonSec: number
   /** learner: how often to ask for the run's status (B10) before Join */
   statusPollMs: number
-  /** learner: Join asks for the coordinator's 6-digit code and sends it with JOIN (rtsCode) */
+  /** learner: Join asks for the coordinator's 6-digit code (a host may check it; the validate request never carries it) */
   learnerJoinCode: boolean
 }
 
@@ -335,7 +387,14 @@ export interface LiPlayConfigInput {
   joinPath?: string
   reconnect?: Partial<LiPlayReconnectConfig>
   requestTimeoutMs?: number
+  /** 0 turns the heartbeat off */
+  heartbeatMs?: number
   labels?: Partial<LiPlayLabels>
+  /**
+   * Looks a label up each time a screen reads it (e.g. the portal's i18n JSON through ngx-translate), so a language
+   * loaded after start-up still shows. Nothing (null, undefined, '') falls back to `labels`, then to the default.
+   */
+  labelSource?: LiLabelSource
   features?: Partial<LiPlayFeatures>
   timer?: Partial<LiPlayTimerConfig>
   endingSoonSec?: number
@@ -466,58 +525,89 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   respondentsHint: 'Coordinator only — tap an answer to see who chose it',
   respondentsLoading: 'Loading respondents…',
   respondentsFailed: 'Couldn\'t load who responded',
-  answerPickOne: 'Choose one',
+  answerPickOne: 'Choose one answer',
   answerPickMany: 'Choose all that apply',
   answerTextPlaceholder: 'Type your answer',
   answerCharCount: '{n}/{max}',
   answerWordPlaceholder: 'Type a word and press Enter',
   answerAddWord: 'Add',
   answerRemoveWord: 'Remove {word}',
-  answerWordsHint: 'Up to 3 words',
-  answerSubmit: 'Submit',
+  answerWordsHint: 'Up to {n} words, {max} characters each',
+  answerWordHintOne: 'One word, up to {max} characters',
+  answerSubmit: 'Submit response',
   answerSending: 'Sending…',
   answerYours: 'Your answer',
   answerNotCorrect: 'Not correct',
   optionImageAlt: 'Option {n}',
   learnerNotStartedTitle: 'This live interaction hasn\'t started yet',
   learnerNotStartedBody: 'Your program coordinator hasn\'t opened this activity yet. When they begin the session it will open here automatically.',
-  learnerNotStartedPill: 'Waiting for the coordinator to begin',
+  learnerNotStartedPill: 'Waiting for coordinator to begin',
   learnerStartedTitle: 'Your coordinator has started the activity',
   learnerStartedBody: 'The live room is now open. Tap Join to enter and wait for the first question.',
   learnerStartedPill: 'Live now · you can join',
+  learnerJoinTitle: 'Join the live interaction',
+  learnerJoinBody: 'Tap Join to enter the live room. If your coordinator hasn\'t started it yet, we\'ll let you know here.',
   learnerJoin: 'Join live interaction',
   learnerCodeLabel: 'Enter the 6-digit code shown by your coordinator',
   learnerCodePlaceholder: '000000',
   learnerCodeInvalid: 'That code isn\'t right. Check the code on the screen and try again.',
   learnerCodeTooMany: 'Too many attempts. Please wait a few minutes, then try again.',
-  learnerCodeNotLive: 'This live interaction hasn\'t started yet. Join once your coordinator shows the code.',
+  learnerCodeNotLive: 'This live interaction hasn\'t started yet. Try again once your coordinator starts it.',
   learnerWaitingTitle: 'Waiting for the first question',
   learnerWaitingBody: 'You\'re in the live room. Your coordinator will push the first question shortly — it appears here automatically.',
   learnerWaitingPill: 'Connected · waiting for first question',
   learnerLeave: 'Leave session',
   learnerQuestionN: 'Question {n}',
   learnerRecordedTitle: 'Response recorded',
-  learnerRecordedBody: 'Waiting for the next question…',
+  learnerRecordedBody: 'Waiting for the coordinator…',
   learnerResultsTitle: 'Results',
   learnerRevealedTitle: 'Answer revealed',
   learnerTimesUpTitle: 'Time\'s up for Question {n}',
   learnerTimesUp: 'Time\'s up',
-  learnerTimesUpBody: 'The next question will open shortly',
+  learnerTimesUpBody: 'Watch the main screen for what comes next',
   learnerTooLate: 'Answers closed before your response was sent',
   learnerSendFailed: 'Your response didn\'t go through. Please try again.',
   learnerPaused: 'Connection to the coordinator was lost. They\'ll be back shortly.',
-  learnerEndedTitle: 'This live interaction has ended',
-  learnerEndedBody: 'Thank you for taking part. Your answers are saved.',
+  learnerEndedTitle: 'Session complete!',
+  learnerEndedBody: 'Thank you for taking part. Your responses have been shared with the facilitator.',
   learnerReconnecting: 'Trying to reconnect…',
   learnerLostTitle: 'Connection lost',
-  learnerLostBody: 'We couldn\'t reach the live session.',
+  learnerLostBody: 'We couldn\'t reconnect you to the session. Check your internet, then rejoin to continue.',
   learnerRejoin: 'Rejoin',
   learnerNotEnrolled: 'You\'re not enrolled in this batch.',
   learnerSwitchPrompt: 'You\'re in another live session. Leave it to open this one?',
   learnerSwitchYes: 'Leave and open this one',
   learnerMinimize: 'Minimize',
+  learnerFullscreen: 'Full screen',
+  learnerExitFullscreen: 'Exit full screen',
   learnerMinimized: 'This live interaction is playing in the mini player.',
   learnerRestore: 'Restore',
+  learnerWaitingStartTitle: 'Waiting for the session to start',
+  learnerWaitingStartBody: 'Your program coordinator will start the session shortly. The first question will appear here automatically — please keep this screen open.',
+  learnerWaitingStartPill: 'Waiting for coordinator…',
+  learnerHowItWorks: 'How it works',
+  learnerHowStep1: 'Wait here — the coordinator starts the session',
+  learnerHowStep2: 'Answer each question before its timer ends',
+  learnerHowStep3: 'See the room\'s results on the main screen',
+  learnerFacilitatedBy: 'Facilitated by',
+  learnerParticipantsJoined: '{n} participants have joined',
+  learnerParticipantJoined: '{n} participant has joined',
+  learnerRecordedNote: 'Thanks! Look at the main screen to see how the room answered.',
+  learnerYourAnswerQ: 'Your answer · Question {n}',
+  learnerYourAnswer: 'Your answer',
+  learnerNextQuestionPill: 'Waiting for the next question…',
+  learnerLastQuestionPill: 'That was the last question · the coordinator will wrap up shortly',
+  learnerWaitingCoordinatorPill: 'Waiting for the coordinator…',
+  learnerTimesUpNote: 'Responses for this question are closed. Watch the main screen for the results.',
+  learnerTimesUpMissed: 'Missed this one? No problem — you can still answer any question that opens next.',
+  learnerReconnectingBody: 'Your connection is unstable. We\'re reconnecting you to the session — please keep this page open.',
+  learnerReconnectingAttempt: 'Reconnecting… attempt {n}',
+  learnerAnswersSaved: 'Answers you submitted before the connection dropped are saved.',
+  learnerWaitingConnection: 'Waiting for connection…',
+  learnerRetrySubmit: 'Retry submit',
+  learnerRejoinSession: 'Rejoin session',
+  learnerBackToProgram: 'Back to Program',
+  learnerBackToHome: 'Back to Home',
   leaveDialogTitle: 'Leave the live session?',
   leaveDialogBody: 'You\'ll stop receiving questions. Answers you\'ve already submitted are saved, and you can rejoin from the program page while the session is live.',
   leaveDialogLeave: 'Leave session',
@@ -569,6 +659,9 @@ export const LI_PLAY_DEFAULT_RECONNECT: LiPlayReconnectConfig = {
 
 export const LI_PLAY_DEFAULT_REQUEST_TIMEOUT_MS = 10000
 
+/** PING every 15 s: a silent socket counts as dropped after about 30 – 45 s (the server's idle timeout is 50 s) */
+export const LI_PLAY_DEFAULT_HEARTBEAT_MS = 15000
+
 export const LI_PLAY_DEFAULT_STATUS_POLL_MS = 10000
 
 export const LI_PLAY_DEFAULT_CONFIG: LiPlayConfig = {
@@ -577,6 +670,7 @@ export const LI_PLAY_DEFAULT_CONFIG: LiPlayConfig = {
   joinPath: `${LI_DEFAULT_API_BASE}/join`,
   reconnect: LI_PLAY_DEFAULT_RECONNECT,
   requestTimeoutMs: LI_PLAY_DEFAULT_REQUEST_TIMEOUT_MS,
+  heartbeatMs: LI_PLAY_DEFAULT_HEARTBEAT_MS,
   labels: LI_PLAY_DEFAULT_LABELS,
   features: LI_PLAY_DEFAULT_FEATURES,
   timer: LI_PLAY_DEFAULT_TIMER,
@@ -598,6 +692,36 @@ function resolveTimer(input?: Partial<LiPlayTimerConfig>): LiPlayTimerConfig {
   return { defaultSec, stepSec: positive(given.stepSec, LI_PLAY_DEFAULT_TIMER.stepSec), minSec, maxSec }
 }
 
+/** A host's label lookup (LiPlayConfigInput.labelSource) */
+export type LiLabelSource = (key: keyof LiPlayLabels) => string | null | undefined
+
+/**
+ * The labels: the defaults with the host's on top. With a label source, each label is a getter that asks the source
+ * first, so the screens show the host's current text without the library knowing where it comes from.
+ */
+export function resolveLiPlayLabels(given?: Partial<LiPlayLabels> | null, source?: LiLabelSource | null): LiPlayLabels {
+  const base: LiPlayLabels = { ...LI_PLAY_DEFAULT_LABELS, ...(given || {}) }
+  if (typeof source !== 'function') {
+    return base
+  }
+  const labels = {} as LiPlayLabels
+  ;(Object.keys(base) as (keyof LiPlayLabels)[]).forEach(key => {
+    Object.defineProperty(labels, key, {
+      enumerable: true,
+      get: () => {
+        let value: string | null | undefined = null
+        try {
+          value = source(key)
+        } catch {
+          value = null
+        }
+        return typeof value === 'string' && value ? value : base[key]
+      },
+    })
+  })
+  return labels
+}
+
 /** The defaults with the host's values on top */
 export function resolveLiPlayConfig(input?: LiPlayConfigInput | null): LiPlayConfig {
   const given = input || {}
@@ -608,7 +732,8 @@ export function resolveLiPlayConfig(input?: LiPlayConfigInput | null): LiPlayCon
     reconnect: { ...LI_PLAY_DEFAULT_RECONNECT, ...(given.reconnect || {}) },
     requestTimeoutMs: given.requestTimeoutMs && given.requestTimeoutMs > 0
       ? given.requestTimeoutMs : LI_PLAY_DEFAULT_REQUEST_TIMEOUT_MS,
-    labels: { ...LI_PLAY_DEFAULT_LABELS, ...(given.labels || {}) },
+    heartbeatMs: given.heartbeatMs !== undefined && given.heartbeatMs >= 0 ? given.heartbeatMs : LI_PLAY_DEFAULT_HEARTBEAT_MS,
+    labels: resolveLiPlayLabels(given.labels, given.labelSource),
     features: { ...LI_PLAY_DEFAULT_FEATURES, ...(given.features || {}) },
     timer: resolveTimer(given.timer),
     endingSoonSec: positive(given.endingSoonSec, LI_PLAY_DEFAULT_ENDING_SOON_SEC),
@@ -653,7 +778,7 @@ export const LI_PLAY_HOST = new InjectionToken<LiPlayHost>('LI_PLAY_HOST')
 export interface LiJoinOptions {
   role?: LiRole
   view?: 'DECK' | 'STAGE'
-  /** a learner's JOIN: the 6-digit code the coordinator shows (validate checks it once the run is live) */
+  /** a learner's JOIN: the 6-digit code typed, if any; for the host only, never put in the validate request */
   rtsCode?: string
 }
 

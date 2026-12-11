@@ -2,9 +2,11 @@
 // Kept free of Angular so the rules are tested on their own.
 
 import {
-  LI_DEFAULT_MAX_CHARS,
   LI_MAX_OPTIONS,
+  LI_MAX_WORDS,
   LI_MIN_OPTIONS,
+  LI_MIN_WORDS,
+  liMaxCharsLimit,
 } from '../constants/live-interaction.constants'
 import { LiOption, LiQuestion, LiQuestionMode, LiQuestionType } from '../models/live-interaction.model'
 
@@ -26,12 +28,14 @@ export interface LiQuestionDraft {
   correctOptionIds: string[]
   /** null while the field is empty */
   maxChars: number | null
+  /** Word Cloud's words per answer, 1 to 3; null while the field is empty */
+  maxWords: number | null
   /** set once the user has worked on the question, so its problems are shown from then on */
   touched: boolean
 }
 
 export type LiQuestionIssue = 'text' | 'optionCount' | 'optionText' | 'optionDuplicate' | 'correctSingle' | 'correctMulti'
-  | 'maxChars'
+  | 'maxChars' | 'maxWords'
 
 export const LI_QUESTION_ISSUE_MESSAGES: Record<LiQuestionIssue, string> = {
   text: 'Enter the question',
@@ -40,7 +44,16 @@ export const LI_QUESTION_ISSUE_MESSAGES: Record<LiQuestionIssue, string> = {
   optionDuplicate: 'Each option must be different',
   correctSingle: 'Mark the correct option',
   correctMulti: 'Mark at least one correct option',
-  maxChars: 'Enter a character limit of 1 or more',
+  maxChars: 'Enter a character limit within the allowed range',
+  maxWords: `Enter ${LI_MIN_WORDS} to ${LI_MAX_WORDS} words`,
+}
+
+/** an issue's message for this question: MAX Character names its type's range */
+export function questionIssueMessage(issue: LiQuestionIssue, draft: Pick<LiQuestionDraft, 'type'>): string {
+  if (issue === 'maxChars' && liMaxCharsLimit(draft.type)) {
+    return `Enter a character limit from 1 to ${liMaxCharsLimit(draft.type)}`
+  }
+  return LI_QUESTION_ISSUE_MESSAGES[issue]
 }
 
 let nextKey = 1
@@ -131,7 +144,8 @@ export function newQuestionDraft(): LiQuestionDraft {
     questionImageUrl: null,
     options,
     correctOptionIds: [],
-    maxChars: LI_DEFAULT_MAX_CHARS,
+    maxChars: liMaxCharsLimit('TEXT'),
+    maxWords: LI_MAX_WORDS,
     touched: false,
   }
 }
@@ -149,7 +163,10 @@ export function toQuestionDraft(question: LiQuestion): LiQuestionDraft {
       : { id: option.id, text: option.text || '' })
   }
   draft.correctOptionIds = [...(question.correctOptionIds || [])]
-  draft.maxChars = question.maxChars || LI_DEFAULT_MAX_CHARS
+  // within the type's limit: a form saved under an older, higher limit opens at the new one
+  const limit = liMaxCharsLimit(question.type) || liMaxCharsLimit('TEXT')
+  draft.maxChars = question.maxChars ? Math.min(question.maxChars, limit) : limit
+  draft.maxWords = question.maxWords ? Math.min(Math.max(question.maxWords, LI_MIN_WORDS), LI_MAX_WORDS) : LI_MAX_WORDS
   return draft
 }
 
@@ -165,6 +182,7 @@ export function fromQuestionDraft(draft: LiQuestionDraft): LiQuestion {
       : { id: option.id, text: option.text }),
     correctOptionIds: [...draft.correctOptionIds],
     maxChars: draft.maxChars === null ? undefined : draft.maxChars,
+    maxWords: draft.maxWords === null ? undefined : draft.maxWords,
   }
 }
 
@@ -173,6 +191,7 @@ export function fromQuestionDraft(draft: LiQuestionDraft): LiQuestion {
  * question keeps at most one correct option, and a choice question gets back up to the minimum of options.
  */
 export function changeQuestionType(draft: LiQuestionDraft, type: LiQuestionType): void {
+  const before = liMaxCharsLimit(draft.type)
   draft.type = type
   if (type === 'SINGLE' && draft.correctOptionIds.length > 1) {
     draft.correctOptionIds = draft.correctOptionIds.slice(0, 1)
@@ -181,8 +200,12 @@ export function changeQuestionType(draft: LiQuestionDraft, type: LiQuestionType)
     while (draft.options.length < LI_MIN_OPTIONS) {
       draft.options.push({ id: nextOptionId(draft.options), text: '' })
     }
-  } else if (draft.maxChars === null) {
-    draft.maxChars = LI_DEFAULT_MAX_CHARS
+  } else {
+    // MAX Character follows the type: empty, over the new limit, or the old type's default becomes the new limit
+    const limit = liMaxCharsLimit(type)
+    if (draft.maxChars === null || draft.maxChars > limit || (before && draft.maxChars === before)) {
+      draft.maxChars = limit
+    }
   }
 }
 
@@ -213,8 +236,13 @@ export function questionIssues(draft: LiQuestionDraft): LiQuestionIssue[] {
     }
   } else {
     const maxChars = draft.maxChars
-    if (maxChars === null || !Number.isInteger(maxChars) || maxChars < 1) {
+    if (maxChars === null || !Number.isInteger(maxChars) || maxChars < 1 || maxChars > liMaxCharsLimit(draft.type)) {
       issues.push('maxChars')
+    }
+    const maxWords = draft.maxWords
+    if (draft.type === 'WORD_CLOUD'
+      && (maxWords === null || !Number.isInteger(maxWords) || maxWords < LI_MIN_WORDS || maxWords > LI_MAX_WORDS)) {
+      issues.push('maxWords')
     }
   }
   return issues

@@ -8,6 +8,7 @@ import {
   LiSubmission,
 } from '../models/li-learner.model'
 import { LiPlayQuestion, LiPlayState, LiPush, LiRunStatus } from '../models/li-play.model'
+import { liMaxWords } from './rts-adapter'
 
 export interface LiLearnerScreenInput {
   /** a Live Interaction is open (LiLearnerSession.open) */
@@ -156,7 +157,7 @@ export function liAnswerValid(question: LiPlayQuestion | null, answer: LiAnswerV
       return !!answer.choice && answer.choice.length >= 1
     case 'WORD_CLOUD': {
       const words = (answer.words || []).map(word => word.trim()).filter(Boolean)
-      return words.length >= 1 && words.length <= 3
+      return words.length >= 1 && words.length <= liMaxWords(question)
         && (!question.maxChars || words.every(word => word.length <= (question.maxChars as number)))
     }
     case 'TEXT': {

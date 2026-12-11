@@ -158,8 +158,18 @@ function fromSessionState(state: LiPlayState, frame: RtsFrame): LiPlayState {
         return seen && roomId === state.roomId ? { ...seen, ...summary } : summary
       })
   } else {
-    // without B14 only this client remembers them, and only across a reconnect to the same room
+    // without B14 only this client remembers them (across a reconnect, or a refresh through the run memory)
     pushes = roomId && roomId === state.roomId ? state.pushes : []
+    if (Array.isArray(data.pushedQuestionIds)) {
+      // the server's set of questions pushed in the room (rts:{rk}:qids): those this client did not see are completed
+      const seen = pushes
+      const extra = data.pushedQuestionIds
+        .map((id: any) => String(id))
+        .filter((id: string) => !seen.some(item => item.questionId === id))
+        .map((id: string) => pushSummaryFrom({ pushId: `qid:${id}`, questionId: id }))
+        .filter((summary: LiPushSummary | null): summary is LiPushSummary => !!summary)
+      pushes = [...pushes, ...extra]
+    }
   }
   // the question that was live before the drop closed meanwhile: it is completed, not startable again
   const previous = state.push
@@ -168,7 +178,9 @@ function fromSessionState(state: LiPlayState, frame: RtsFrame): LiPlayState {
     pushes = [...pushes, summaryOf(state)]
   }
   if (push) {
-    pushes = pushes.filter(item => item.pushId !== push.pushId)
+    // the live one is not completed, nor is its entry in the server's question-id list
+    pushes = pushes.filter(item => item.pushId !== push.pushId
+      && !(item.pushId.indexOf('qid:') === 0 && item.questionId === push.questionId))
   }
   return {
     ...LI_PLAY_INITIAL_STATE,
@@ -443,9 +455,12 @@ export function liPlayReducer(state: LiPlayState, frame: RtsFrame): LiPlayState 
 export class RtsSessionStore implements OnDestroy {
   private readonly stateSignal = signal<LiPlayState>(LI_PLAY_INITIAL_STATE)
   private readonly errorsSubject = new Subject<LiPlayError>()
+  private readonly attemptSignal = signal(0)
   private sub: Subscription | null = null
 
   readonly state = this.stateSignal.asReadonly()
+  /** the reconnect attempt under way (1, 2, …) since the socket dropped; 0 while connected */
+  readonly reconnectAttempt = this.attemptSignal.asReadonly()
   readonly connection = computed(() => this.state().connection)
   readonly connectionProblem = computed(() => this.state().connectionProblem)
   readonly role = computed(() => this.state().role)
@@ -521,6 +536,9 @@ export class RtsSessionStore implements OnDestroy {
   }
 
   setConnection(connection: LiConnectionState): void {
+    if (connection === 'open') {
+      this.attemptSignal.set(0)
+    }
     this.stateSignal.update(state => ({
       ...state,
       connection,
@@ -537,6 +555,9 @@ export class RtsSessionStore implements OnDestroy {
     } else if (info.willRetry) {
       problem = null
     }
+    if (info.willRetry) {
+      this.attemptSignal.update(attempt => attempt + 1)
+    }
     this.stateSignal.update(state => ({ ...state, connectionProblem: problem }))
   }
 
@@ -544,6 +565,17 @@ export class RtsSessionStore implements OnDestroy {
    * The pushing socket knows what it sent: fill in what PUSH_QUESTION_RESULT leaves out (questionId, the question)
    * on the live push with this pushId. What the server sent wins.
    */
+  /**
+   * Before the first SESSION_STATE (a page refresh): the completed questions this tab remembers of the room. The next
+   * SESSION_STATE for that roomId keeps them, as it does across a reconnect; another room drops them.
+   */
+  restorePushes(roomId: string | null, pushes: LiPushSummary[]): void {
+    if (!roomId || !pushes.length) {
+      return
+    }
+    this.stateSignal.update(state => state.roomId ? state : { ...state, roomId, pushes: pushes.slice() })
+  }
+
   annotatePush(pushId: string, fields: Partial<LiPush>): void {
     this.stateSignal.update(state => {
       if (!state.push || state.push.pushId !== pushId) {
@@ -573,6 +605,7 @@ export class RtsSessionStore implements OnDestroy {
   /** back to the initial state, e.g. before following another room */
   reset(): void {
     this.stateSignal.set(LI_PLAY_INITIAL_STATE)
+    this.attemptSignal.set(0)
   }
 
   /** a request's own error, e.g. for a toast; kept until the next one */
