@@ -223,6 +223,8 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
   ) {
     this.config = resolveLiPlayConfig(configInput)
     this.labels = this.config.labels
+    // the server names questions by their stored id: the form says where each one is
+    this.store.bindQuestionIds(() => this.questions().map(question => question.questionId))
     // the stage's socket: a read-only COORDINATOR view (view=STAGE), as the signed-in user
     this.connection = (connectionFactory || liSocketConnectionFactory)({
       host, config: this.config, role: 'COORDINATOR', view: 'STAGE', user: () => this.user.get(),

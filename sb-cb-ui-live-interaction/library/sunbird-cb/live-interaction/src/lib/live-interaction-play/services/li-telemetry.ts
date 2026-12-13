@@ -37,6 +37,8 @@ export const LI_TELEMETRY_ACTIONS = {
   reportOption: 'li-report-option',
   /** the report, or one question's respondents (with its target, and pageid: the option id when there is one) */
   reportRetry: 'li-report-retry',
+  /** the Download report menu's option; pageid is the report type */
+  reportDownload: 'li-report-download',
   // Leave dialog
   leaveStay: 'li-leave-stay',
   leave: 'li-leave',

@@ -1,4 +1,5 @@
 <section class="li-reports" [attr.data-view]="view">
+  <p *ngIf="downloadError" class="li-reports-download-error" role="alert">{{ downloadError }}</p>
   <ng-container [ngSwitch]="view">
     <p *ngSwitchCase="'waiting'" class="li-reports-state li-reports-waiting">
       <mat-icon aria-hidden="true">bar_chart</mat-icon>
@@ -23,7 +24,7 @@
 
     <div *ngSwitchCase="'error'" class="li-reports-state li-reports-error" role="alert">
       <mat-icon aria-hidden="true">error_outline</mat-icon>
-      <span>{{ labels.reportsFailed }}</span>
+      <span>{{ errorText || labels.reportsFailed }}</span>
       <button type="button" class="li-btn li-reports-retry" (click)="retry.emit()">{{ labels.retry }}</button>
     </div>
 

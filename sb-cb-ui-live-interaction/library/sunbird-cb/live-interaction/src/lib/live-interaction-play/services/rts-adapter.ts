@@ -12,7 +12,7 @@ const QUESTION_TYPES: LiQuestionType[] = ['SINGLE', 'MULTI', 'TEXT', 'WORD_CLOUD
  * a mode that disagrees, so mode is sent to match.
  */
 export interface RtsPushQuestionBody {
-  /** 'Q<n>', n the 1-based position in the form; also in question.questionId */
+  /** the question's stored id (a UUID), else 'Q<n>' (n its 1-based position); also in question.questionId */
   questionId: string
   /** absent: no time limit (the server keeps no timer: the coordinator sends STOP_ANSWERS TIMER at 0) */
   timerSec?: number
@@ -61,14 +61,30 @@ function isChoice(type: LiQuestionType | undefined): boolean {
   return type === 'SINGLE' || type === 'MULTI'
 }
 
-/** 'Q3' for the third question (index 2) */
+/** 'Q3' for the third question (index 2): the id of a question that has no stored id */
 export function liQuestionId(index: number): string {
   return `Q${index + 1}`
 }
 
-/** 2 for 'Q3'; null for anything else */
-export function liQuestionIndexFromId(questionId: string | null | undefined): number | null {
-  const match = /^Q(\d+)$/i.exec(String(questionId || '').trim())
+/** the question's id on the socket (protocol §5.2): its stored id (a UUID), else 'Q<n>' */
+export function liFormQuestionId(question: LiQuestion | null | undefined, index: number): string {
+  const id = question && typeof question.questionId === 'string' ? question.questionId.trim() : ''
+  return id || liQuestionId(index)
+}
+
+/**
+ * The 0-based position of a question id: its place in the form's ids, when given, else from 'Q<n>' (2 for 'Q3');
+ * null when unknown
+ */
+export function liQuestionIndexFromId(questionId: string | null | undefined, formIds?: string[] | null): number | null {
+  const id = String(questionId || '').trim()
+  if (id && formIds && formIds.length) {
+    const found = formIds.indexOf(id)
+    if (found >= 0) {
+      return found
+    }
+  }
+  const match = /^Q(\d+)$/i.exec(id)
   if (!match) {
     return null
   }
@@ -76,15 +92,18 @@ export function liQuestionIndexFromId(questionId: string | null | undefined): nu
   return position >= 1 ? position - 1 : null
 }
 
-/** the push's 0-based position in the form: questionIndex (B14), else from questionId; null when unknown */
-export function liPushIndex(push: LiPush | null | undefined): number | null {
+/**
+ * The push's 0-based position in the form: questionIndex (B14), else its questionId looked up in the form's ids
+ * (or read from 'Q<n>'); null when unknown
+ */
+export function liPushIndex(push: LiPush | null | undefined, formIds?: string[] | null): number | null {
   if (!push) {
     return null
   }
   if (isCount(push.questionIndex)) {
     return Math.floor(push.questionIndex)
   }
-  return liQuestionIndexFromId(push.questionId)
+  return liQuestionIndexFromId(push.questionId, formIds)
 }
 
 /** a timer in whole seconds, or undefined for no limit */
@@ -92,10 +111,13 @@ function timerSeconds(timerSec: number | null | undefined): number | undefined {
   return isFiniteNumber(timerSec) && timerSec > 0 ? Math.round(timerSec) : undefined
 }
 
-/** LiQuestion → PUSH_QUESTION (§5.2): option objects with the form's ids, the answer key as ids, questionId 'Q<n>' */
+/**
+ * LiQuestion → PUSH_QUESTION (§5.2): option objects with the form's ids, the answer key as ids, questionId the
+ * question's stored id (or 'Q<n>' when it has none)
+ */
 export function liPushQuestionBody(question: LiQuestion, index: number, timerSec?: number | null,
                                    questionCount?: number | null): RtsPushQuestionBody {
-  const questionId = liQuestionId(index)
+  const questionId = liFormQuestionId(question, index)
   const body: RtsPushQuestionBody = {
     questionId,
     question: { questionId, type: question.type, text: question.text || '' },
@@ -203,7 +225,7 @@ export function liPlayQuestionFrom(question: LiQuestion, index: number): LiPlayQ
   const correctIds = question.mode === 'POLL' ? [] : liCorrectIds(options, question.correctOptionIds || [])
   const view: LiPlayQuestion = {
     index,
-    questionId: liQuestionId(index),
+    questionId: liFormQuestionId(question, index),
     type: question.type,
     text: question.text || '',
     options,

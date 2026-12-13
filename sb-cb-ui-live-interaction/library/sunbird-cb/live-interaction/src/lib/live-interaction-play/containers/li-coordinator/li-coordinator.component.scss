@@ -27,6 +27,13 @@
   border-bottom: 1px solid li('border');
 }
 
+.li-tabs-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+}
+
 .li-tabs {
   display: flex;
   gap: 4px;

@@ -30,6 +30,7 @@ import {
   LiQuestionGroupDetail,
   LiQuestionRunStatus,
   LiReport,
+  LiRunStatus,
   RtsCloseInfo,
   RtsFrame,
   RtsJoinResult,
@@ -57,6 +58,7 @@ import {
 import { RTS_ERROR_TIMEOUT, RtsConnection, RtsRequestError, liSocketConnectionFactory } from '../../services/rts-connection'
 import { RtsSessionStore } from '../../services/rts-session.store'
 import { liValidateErrorMessage } from '../../services/li-validate'
+import { LiReportDownloadType, liReportRefusal } from '../../services/li-report-api'
 import {
   LI_TELEMETRY_ACTIONS,
   LiTelemetry,
@@ -125,12 +127,12 @@ export function liSameContext(a: LiContext | null | undefined, b: LiContext | nu
 
 const LI_COORDINATOR_TABS: LiCoordinatorTab[] = ['lobby', 'deck', 'reports']
 
-/** a completed question's position: questionIndex (B14), else from questionId */
-function summaryIndex(summary: LiPushSummary): number | null {
+/** a completed question's position: questionIndex (B14), else its questionId looked up in the form's ids */
+function summaryIndex(summary: LiPushSummary, formIds: string[]): number | null {
   if (typeof summary.questionIndex === 'number') {
     return summary.questionIndex
   }
-  return liQuestionIndexFromId(summary.questionId)
+  return liQuestionIndexFromId(summary.questionId, formIds)
 }
 
 /** how often "1 min ago" is refreshed */
@@ -143,7 +145,9 @@ const LI_DECK_TICK_MS = 1000
  * The Program Coordinator's run-time page (screens spec §2, §3.4): header with the Coordinator | Stage View
  * switch, the View Lobby | Question Deck | Reports tabs, the View Lobby (QR panel, launch, people joining) and the
  * Question Deck (control bar, show results, live results, the question list and the participants panel), and
- * Reports (sb-uic-li-reports), whose report this container loads through LI_PLAY_HOST.getReport once the run ENDED.
+ * Reports (sb-uic-li-reports), whose report this container loads through LI_PLAY_HOST.getReport whenever the tab
+ * opens outside a live run (the server answers "not ended yet" until it has one), with the Download report menu
+ * (sb-uic-li-report-download) beside the tabs.
  * The deck keeps a cursor, separate from the live question: Prev / Next / a list row move it, Start pushes it.
  * It owns its connection and store. Nothing connects on init: Launch validates (LAUNCH, DECK) through the host, opens
  * the socket with that pass, then sends START_SESSION if the room is still WAITING. On destroy it sends LEAVE and
@@ -215,8 +219,18 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   readonly reportError = signal(false)
   /** the ended run's report, once loaded */
   readonly report = signal<LiReport | null>(null)
+  /** the last getReport's refusal in words (too many requests); null: "Couldn't load the report" */
+  readonly reportErrorText = signal<string | null>(null)
+  /** the last getReport was refused because the run has not ended: Reports shows its empty state */
+  readonly reportNotEnded = signal(false)
   /** the host has a report API (getReport); without it, ENDED shows "Reports aren't available yet" */
   readonly reportsAvailable: boolean
+  /** the host can download the CSV reports (downloadReport): the tab row shows Download report on Reports */
+  readonly downloadAvailable: boolean
+  /** the CSV report being downloaded */
+  readonly reportDownloading = signal<LiReportDownloadType | null>(null)
+  /** why the last download failed */
+  readonly reportDownloadError = signal<string | null>(null)
   /** who responded, through the host (getRespondents); null hides Who responded */
   readonly respondentsLoader: LiRespondentsLoader | null
 
@@ -250,7 +264,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   /** what this page saw of the cursor question when it ran before (B14 / client memory) */
   readonly cursorSummary = computed<LiPushSummary | null>(() => {
     const cursor = this.cursor()
-    const matches = this.store.pushes().filter(summary => summaryIndex(summary) === cursor)
+    const matches = this.store.pushes().filter(summary => summaryIndex(summary, this.store.formQuestionIds()) === cursor)
     return matches.length ? matches[matches.length - 1] : null
   })
 
@@ -474,9 +488,12 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   private deckTimer: any = null
   /** the push and deadline this page last closed with reason TIMER */
   private timerStoppedKey: string | null = null
-  /** Reports is open on an ENDED run: the report loads when this turns true */
+  /** Reports is open outside a live run: the report loads when this turns true */
   private reportWanted = false
+  /** the run status syncReport last saw, to load again when the run ends with Reports open */
+  private reportStatus: LiRunStatus | null = null
   private reportSub: Subscription | null = null
+  private downloadSub: Subscription | null = null
 
   constructor(
     readonly store: RtsSessionStore,
@@ -501,7 +518,10 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       { key: 'reports', label: this.labels.tabReports },
     ]
     this.timerSec.set(this.config.timer.defaultSec)
+    // the server names questions by their stored id: the form says where each one is
+    this.store.bindQuestionIds(() => this.questions().map(question => question.questionId))
     this.reportsAvailable = !!host && typeof host.getReport === 'function'
+    this.downloadAvailable = this.reportsAvailable && !!host && typeof host.downloadReport === 'function'
     this.respondentsLoader = host && typeof host.getRespondents === 'function'
       ? (questionIndex: number, optionId?: string) => this.loadRespondents(questionIndex, optionId)
       : null
@@ -561,6 +581,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.subs.unsubscribe()
     this.runSubs.unsubscribe()
     this.dropReportLoad()
+    this.dropDownload()
     // leaving the page (not a refresh, which never gets here): nothing to rejoin
     this.runMemory.clear(this.rtsCode())
     this.connection.leave()
@@ -685,10 +706,46 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.selectTab('reports', 'lobby')
   }
 
+  /** Download report waits while the run is live: the server refuses then */
+  downloadDisabled(): boolean {
+    const status = this.store ? this.store.status() : null
+    return status === 'LIVE' || status === 'PAUSED'
+  }
+
   /** Retry after "Couldn't load the report" */
   retryReport(): void {
     this.telemetry.interact('reports', LI_TELEMETRY_ACTIONS.reportRetry)
     this.loadReport()
+  }
+
+  /** a Download report option: the host fetches the CSV and the browser saves it; one download at a time */
+  downloadReport(type: LiReportDownloadType): void {
+    const context = this.context
+    const host = this.host
+    if (this.destroyed || !context || !host || typeof host.downloadReport !== 'function' || this.reportDownloading()
+      || this.downloadDisabled()) {
+      return
+    }
+    this.telemetry.interact('reports', LI_TELEMETRY_ACTIONS.reportDownload, { pageid: type })
+    const run = this.run
+    this.reportDownloading.set(type)
+    this.reportDownloadError.set(null)
+    const done = (error: any, failed: boolean) => {
+      if (run !== this.run || this.destroyed || this.reportDownloading() !== type) {
+        return
+      }
+      this.downloadSub = null
+      this.reportDownloading.set(null)
+      this.reportDownloadError.set(failed ? this.reportRefusalText(error) || this.labels.downloadFailed : null)
+    }
+    try {
+      this.downloadSub = host.downloadReport(context, type).pipe(take(1)).subscribe({
+        error: error => done(error, true),
+        complete: () => done(null, false),
+      })
+    } catch (error) {
+      done(error, true)
+    }
   }
 
   /** a report card's Who responded drill-down: telemetry only, the card loads its own respondents */
@@ -1008,24 +1065,35 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.lastPushId = null
     this.leaveApproved = false
     this.dropReportLoad()
+    this.dropDownload()
     this.reportWanted = false
+    this.reportStatus = null
     this.report.set(null)
     this.reportError.set(false)
+    this.reportErrorText.set(null)
+    this.reportNotEnded.set(false)
     this.reportLoading.set(false)
+    this.reportDownloading.set(null)
+    this.reportDownloadError.set(null)
   }
 
   /**
-   * The report loads once each time Reports is open on an ENDED run: when the PC opens the tab after the end, or
-   * when the run ends while the tab is open. Nothing is asked before the end.
+   * The report loads each time Reports opens, unless the run is LIVE or PAUSED (the server always refuses then).
+   * The store's status is not trusted beyond that: on a fresh page nothing has connected, so the run may well have
+   * ended; the server answers, and "not ended yet" shows the empty state. With the tab open, the report loads again
+   * when the run turns ENDED and none is shown yet.
    */
   private syncReport(): void {
     if (!this.store) {
       return
     }
-    const wanted = this.activeTab() === 'reports' && this.store.status() === 'ENDED'
+    const status = this.store.status()
+    const wanted = this.activeTab() === 'reports' && status !== 'LIVE' && status !== 'PAUSED'
     const turnedOn = wanted && !this.reportWanted
+    const ended = wanted && !turnedOn && status === 'ENDED' && this.reportStatus !== 'ENDED' && !this.report()
     this.reportWanted = wanted
-    if (turnedOn) {
+    this.reportStatus = status
+    if (turnedOn || ended) {
       this.loadReport()
     }
   }
@@ -1041,13 +1109,18 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     const run = this.run
     this.report.set(null)
     this.reportError.set(false)
+    this.reportErrorText.set(null)
+    this.reportNotEnded.set(false)
+    this.reportDownloadError.set(null)
     this.reportLoading.set(true)
-    const done = (report: LiReport | null, failed: boolean) => {
+    const done = (report: LiReport | null, failed: boolean, error?: any) => {
       if (run !== this.run || this.destroyed || !this.reportLoading()) {
         return
       }
       this.reportLoading.set(false)
       this.reportError.set(failed)
+      this.reportNotEnded.set(failed && liReportRefusal(error) === 'NOT_ENDED')
+      this.reportErrorText.set(failed ? this.reportRefusalText(error) : null)
       this.report.set(failed ? null : report || { questions: [] })
     }
     try {
@@ -1055,12 +1128,28 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       const source = roomId ? host.getReport(context, roomId) : host.getReport(context)
       this.reportSub = source.pipe(take(1)).subscribe({
         next: report => done(report && Array.isArray(report.questions) ? report : { ...(report || {}), questions: [] }, false),
-        error: () => done(null, true),
+        error: error => done(null, true, error),
         // completed without a report: an empty one
         complete: () => done({ questions: [] }, false),
       })
-    } catch {
-      done(null, true)
+    } catch (error) {
+      done(null, true, error)
+    }
+  }
+
+  /** a Reports call's refusal in the screen's words: not ended yet, or too many requests; null for any other error */
+  private reportRefusalText(error: any): string | null {
+    const refusal = liReportRefusal(error)
+    if (refusal === 'NOT_ENDED') {
+      return this.labels.reportNotEnded
+    }
+    return refusal === 'TOO_MANY' ? this.labels.reportTooManyRequests : null
+  }
+
+  private dropDownload(): void {
+    if (this.downloadSub) {
+      this.downloadSub.unsubscribe()
+      this.downloadSub = null
     }
   }
 

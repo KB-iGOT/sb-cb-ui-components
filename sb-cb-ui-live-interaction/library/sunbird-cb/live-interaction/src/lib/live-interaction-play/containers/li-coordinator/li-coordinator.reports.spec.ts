@@ -59,7 +59,7 @@ describe('LiCoordinatorComponent: Reports', () => {
   let getRespondents: jest.Mock
 
   function setup(status: LiRunStatus, hostOverrides: Partial<LiPlayHost> = {}, tab = 'reports',
-                 without: ('getReport' | 'getRespondents')[] = []): void {
+                 without: ('getReport' | 'getRespondents')[] = [], connect = true): void {
     fake = new FakeRtsConnection({ status })
     host = {
       getQuestionGroup: jest.fn(() => of({ groupId: 'group-1', title: 'Design Understanding', questions: QUESTIONS })),
@@ -85,11 +85,16 @@ describe('LiCoordinatorComponent: Reports', () => {
     fixture = TestBed.createComponent(LiCoordinatorComponent)
     component = fixture.componentInstance
     fixture.componentRef.setInput('context', context)
-    fixture.componentRef.setInput('tab', tab)
+    fixture.componentRef.setInput('tab', connect ? 'lobby' : tab)
     fixture.detectChanges()
-    // the PC has launched: the socket is open (Launch's validate is covered in li-coordinator.component.spec)
-    fake.connect('ABC123')
-    fixture.detectChanges()
+    if (connect) {
+      // the PC has launched: the socket is open (Launch's validate is covered in li-coordinator.component.spec);
+      // then the tab opens, so the status is known when Reports first renders
+      fake.connect('ABC123')
+      fixture.detectChanges()
+      fixture.componentRef.setInput('tab', tab)
+      fixture.detectChanges()
+    }
     element = fixture.nativeElement
   }
 
@@ -140,10 +145,38 @@ describe('LiCoordinatorComponent: Reports', () => {
     }
   })
 
-  it('before launch: the empty state, and no host call', () => {
-    setup('WAITING')
+  it('not started (no socket): asks the server anyway, and shows what it answers', () => {
+    getReport.mockImplementation(() => throwError({ status: 409, error: { params: { err: 'RTS_SESSION_NOT_ENDED' } } }))
+    setup('WAITING', {}, 'reports', [], false)
+    expect(component.statusPill()).toEqual({ kind: 'waiting', label: 'Not started' })
+    expect(getReport).toHaveBeenCalledTimes(1)
+    expect(getReport).toHaveBeenCalledWith(context)
     expect(text('.li-reports-waiting span')).toBe('Reports appear here after the live interaction ends')
-    expect(getReport).not.toHaveBeenCalled()
+    fixture.destroy()
+    TestBed.resetTestingModule()
+    getReport.mockImplementation(() => of(REPORT))
+    setup('WAITING', {}, 'reports', [], false)
+    expect(all('sb-uic-li-report-question').length).toBe(5)
+  })
+
+  it('before launch: asks the server, and its "not ended" refusal shows the empty state', () => {
+    const notEnded = new Subject<LiReport>()
+    getReport.mockImplementation(() => notEnded)
+    setup('WAITING')
+    expect(getReport).toHaveBeenCalledTimes(1)
+    expect(getReport).toHaveBeenCalledWith(context, 'room-fake')
+    expect(text('.li-reports-loading')).toBe('Loading report…')
+    notEnded.error({ status: 409, error: { params: { err: 'RTS_SESSION_NOT_ENDED' } } })
+    render()
+    expect(text('.li-reports-waiting span')).toBe('Reports appear here after the live interaction ends')
+    expect(element.querySelector('.li-reports-error')).toBeNull()
+    expect(component.reportNotEnded()).toBe(true)
+  })
+
+  it('before launch: shows the report when the server has one (an earlier run of this session)', () => {
+    setup('WAITING')
+    expect(getReport).toHaveBeenCalledTimes(1)
+    expect(all('sb-uic-li-report-question').length).toBe(5)
   })
 
   it('during a live run: "Live now: see Question Deck", and the link opens the deck', () => {
@@ -216,6 +249,21 @@ describe('LiCoordinatorComponent: Reports', () => {
     getReport.mockImplementation(() => new Observable<LiReport>(subscriber => subscriber.complete()))
     setup('ENDED')
     expect(all('.li-rq-responses').map(item => item.textContent!.trim())).toEqual(Array(5).fill('0 responses'))
+  })
+
+  it('a refused load before the run, then the run ends: loads again', () => {
+    getReport.mockImplementation(() => throwError({ status: 409, error: { params: { err: 'RTS_SESSION_NOT_ENDED' } } }))
+    setup('WAITING')
+    expect(getReport).toHaveBeenCalledTimes(1)
+    fake.emit({ event: 'SESSION_STARTED', data: {} })
+    render()
+    expect(text('.li-reports-live span')).toBe('Live now: see Question Deck')
+    getReport.mockImplementation(() => of(REPORT))
+    fake.emit({ event: 'SESSION_ENDED', data: { reason: 'COORDINATOR_ENDED' } })
+    fake.simulateClose(1000)
+    render()
+    expect(getReport).toHaveBeenCalledTimes(2)
+    expect(all('sb-uic-li-report-question').length).toBe(5)
   })
 
   it('loads once when the run ends while Reports is open', () => {
@@ -359,5 +407,153 @@ describe('LiCoordinatorComponent: Reports', () => {
     replies[1].next(REPORT)
     render()
     expect(all('sb-uic-li-report-question').length).toBe(5)
+  })
+
+  it('a load refused as not ended shows the empty state; too many reads says wait; others fail plainly', () => {
+    getReport.mockImplementation(() => throwError({ status: 409, error: { params: { err: 'RTS_SESSION_NOT_ENDED' } } }))
+    setup('ENDED')
+    expect(text('.li-reports-waiting span')).toBe('Reports appear here after the live interaction ends')
+    getReport.mockImplementation(() => throwError({ status: 429, error: { params: { err: 'RTS_TOO_MANY_REQUESTS' } } }))
+    tab(1)
+    tab(2)
+    expect(component.reportNotEnded()).toBe(false)
+    expect(text('.li-reports-error span')).toBe('Too many requests. Please wait a minute and try again.')
+    getReport.mockImplementation(() => throwError({ status: 500, error: { params: { err: 'RTS_INTERNAL' } } }))
+    click('.li-reports-retry')
+    expect(text('.li-reports-error span')).toBe('Couldn\'t load the report')
+  })
+
+  describe('Download report', () => {
+    let downloadReport: jest.Mock
+
+    beforeEach(() => {
+      jest.useFakeTimers()
+      downloadReport = jest.fn((): Observable<void> => of(undefined))
+    })
+
+    afterEach(() => {
+      if (fixture) {
+        fixture.destroy()
+      }
+      jest.runOnlyPendingTimers()
+      jest.useRealTimers()
+    })
+
+    it('without the host\'s downloadReport: no Download report menu', () => {
+      setup('ENDED')
+      expect(component.downloadAvailable).toBe(false)
+      expect(element.querySelector('.li-reports-download-btn')).toBeNull()
+    })
+
+    it('sits in the tab row, after the tabs, only on Reports, whatever the report shows', () => {
+      getReport.mockImplementation(() => throwError({ status: 409, error: { params: { err: 'RTS_SESSION_NOT_ENDED' } } }))
+      setup('WAITING', { downloadReport })
+      expect(element.querySelector('.li-reports-waiting')).toBeTruthy()
+      const menu = element.querySelector('.li-tabs-row .li-tabs-actions sb-uic-li-report-download') as HTMLElement
+      expect(menu).toBeTruthy()
+      expect(text('.li-reports-download-btn')).toBe('Download report')
+      expect((element.querySelector('.li-reports-download-btn') as HTMLButtonElement).disabled).toBe(false)
+      const row = Array.from(element.querySelector('.li-tabs-row')!.querySelectorAll('nav, sb-uic-li-report-download'))
+      expect(row.map(node => node.tagName.toLowerCase())).toEqual(['nav', 'sb-uic-li-report-download'])
+      tab(0)
+      expect(element.querySelector('sb-uic-li-report-download')).toBeNull()
+      tab(2)
+      expect(element.querySelector('sb-uic-li-report-download')).toBeTruthy()
+    })
+
+    it('is disabled while the run is live or paused, and downloads nothing', () => {
+      setup('LIVE', { downloadReport })
+      const button = element.querySelector('.li-reports-download-btn') as HTMLButtonElement
+      expect(button.disabled).toBe(true)
+      expect(component.downloadDisabled()).toBe(true)
+      component.downloadReport('RESPONDENTS')
+      expect(downloadReport).not.toHaveBeenCalled()
+      fake.emit({ event: 'SESSION_ENDED', data: { reason: 'COORDINATOR_ENDED' } })
+      fake.simulateClose(1000)
+      render()
+      expect(button.disabled).toBe(false)
+    })
+
+    it('each option downloads its report through the host, with li-report-download telemetry', () => {
+      setup('ENDED', { downloadReport })
+      expect(component.downloadAvailable).toBe(true)
+      events.raiseInteractTelemetry.mockClear()
+      click('.li-reports-download-btn')
+      click('.li-reports-download-item[data-type="RESPONDENTS"]')
+      expect(downloadReport).toHaveBeenLastCalledWith(context, 'RESPONDENTS')
+      click('.li-reports-download-btn')
+      click('.li-reports-download-item[data-type="QUESTION_RESULTS"]')
+      expect(downloadReport).toHaveBeenLastCalledWith(context, 'QUESTION_RESULTS')
+      expect(downloadReport).toHaveBeenCalledTimes(2)
+      expect(raised()).toEqual([
+        { subType: 'reports', id: 'li-report-download', pageid: 'RESPONDENTS' },
+        { subType: 'reports', id: 'li-report-download', pageid: 'QUESTION_RESULTS' },
+      ])
+      expect(component.reportDownloading()).toBeNull()
+      expect(element.querySelector('.li-reports-download-error')).toBeNull()
+    })
+
+    it('shows "Preparing…" while the file is fetched, and takes one download at a time', () => {
+      const reply = new Subject<void>()
+      downloadReport.mockImplementation(() => reply)
+      setup('ENDED', { downloadReport })
+      component.downloadReport('RESPONDENTS')
+      render()
+      const button = element.querySelector('.li-reports-download-btn') as HTMLButtonElement
+      expect(button.disabled).toBe(true)
+      expect(text('.li-reports-download-btn')).toContain('Preparing…')
+      component.downloadReport('QUESTION_RESULTS')
+      expect(downloadReport).toHaveBeenCalledTimes(1)
+      reply.complete()
+      render()
+      expect(button.disabled).toBe(false)
+      expect(component.reportDownloading()).toBeNull()
+    })
+
+    it('a failed download says so under the menu; refusals in their own words; the next try clears it', () => {
+      let failure: any = new Error('500')
+      downloadReport.mockImplementation(() => failure ? throwError(failure) : of(undefined))
+      setup('ENDED', { downloadReport })
+      component.downloadReport('RESPONDENTS')
+      render()
+      expect(text('.li-reports-download-error')).toBe('Couldn\'t download the report')
+      failure = { status: 409, error: { params: { err: 'RTS_SESSION_NOT_ENDED' } } }
+      component.downloadReport('RESPONDENTS')
+      render()
+      expect(text('.li-reports-download-error')).toBe('Report will be available after the session ends')
+      failure = { status: 429, error: { params: { err: 'RTS_TOO_MANY_REQUESTS' } } }
+      component.downloadReport('QUESTION_RESULTS')
+      render()
+      expect(text('.li-reports-download-error')).toBe('Too many requests. Please wait a minute and try again.')
+      failure = null
+      component.downloadReport('QUESTION_RESULTS')
+      render()
+      expect(element.querySelector('.li-reports-download-error')).toBeNull()
+    })
+
+    it('a downloadReport that throws counts as a failed download', () => {
+      downloadReport.mockImplementation(() => {
+        throw new Error('boom')
+      })
+      setup('ENDED', { downloadReport })
+      component.downloadReport('RESPONDENTS')
+      render()
+      expect(text('.li-reports-download-error')).toBe('Couldn\'t download the report')
+      expect(component.reportDownloading()).toBeNull()
+    })
+
+    it('a context change drops the download in flight and ignores its late reply', () => {
+      const reply = new Subject<void>()
+      downloadReport.mockImplementation(() => reply)
+      setup('ENDED', { downloadReport })
+      component.downloadReport('RESPONDENTS')
+      expect(reply.observers.length).toBe(1)
+      fixture.componentRef.setInput('context', { ...context, sessionId: 'session-2' })
+      render()
+      expect(reply.observers.length).toBe(0)
+      expect(component.reportDownloading()).toBeNull()
+      reply.error(new Error('late'))
+      expect(component.reportDownloadError()).toBeNull()
+    })
   })
 })

@@ -456,6 +456,8 @@ export class RtsSessionStore implements OnDestroy {
   private readonly stateSignal = signal<LiPlayState>(LI_PLAY_INITIAL_STATE)
   private readonly errorsSubject = new Subject<LiPlayError>()
   private readonly attemptSignal = signal(0)
+  /** the form's question ids in order, when the container has the form (bindQuestionIds) */
+  private readonly formIdsSource = signal<() => string[]>(() => [])
   private sub: Subscription | null = null
 
   readonly state = this.stateSignal.asReadonly()
@@ -474,8 +476,10 @@ export class RtsSessionStore implements OnDestroy {
   // Question Deck
   /** the live (or last) question, null before the first push */
   readonly push = computed(() => this.state().push)
+  /** the form's question ids in order (stored ids, else 'Q<n>'); empty without the form */
+  readonly formQuestionIds = computed(() => this.formIdsSource()())
   /** the live question's 0-based position in the form, when known */
-  readonly pushIndex = computed(() => liPushIndex(this.push()))
+  readonly pushIndex = computed(() => liPushIndex(this.push(), this.formQuestionIds()))
   readonly pushes = computed(() => this.state().pushes)
   readonly answersOpen = computed(() => {
     const push = this.push()
@@ -492,7 +496,7 @@ export class RtsSessionStore implements OnDestroy {
   readonly completedIndexes = computed(() => {
     const indexes: number[] = []
     this.pushes().forEach(summary => {
-      const index = isCount(summary.questionIndex) ? summary.questionIndex : liQuestionIndexFromId(summary.questionId)
+      const index = isCount(summary.questionIndex) ? summary.questionIndex : liQuestionIndexFromId(summary.questionId, this.formQuestionIds())
       if (index !== null && index !== undefined && indexes.indexOf(index) < 0) {
         indexes.push(index)
       }
@@ -516,6 +520,14 @@ export class RtsSessionStore implements OnDestroy {
     sub.add(connection.closed$.subscribe(info => this.onClosed(info)))
     sub.add(connection.events$.subscribe(frame => this.apply(frame)))
     this.sub = sub
+  }
+
+  /**
+   * The container that has the form (coordinator, stage): its question ids in order, so a question id the server
+   * sends (a UUID) gives the question's position. Read lazily, so a later form is seen too.
+   */
+  bindQuestionIds(source: () => string[]): void {
+    this.formIdsSource.set(source)
   }
 
   detach(): void {
@@ -583,7 +595,7 @@ export class RtsSessionStore implements OnDestroy {
       }
       const merged: LiPush = { ...fields, ...state.push } as LiPush
       if (!isCount(merged.questionIndex)) {
-        const index = liQuestionIndexFromId(merged.questionId)
+        const index = liQuestionIndexFromId(merged.questionId, this.formQuestionIds())
         if (index !== null) {
           merged.questionIndex = index
         }

@@ -295,4 +295,30 @@ describe('RtsSessionStore: deck selectors', () => {
     expect(store.completedIndexes()).toEqual([0, 2])
     expect(store.answersOpen()).toBe(false)
   })
+
+  it('places UUID question ids by the form\'s ids once bound, and knows none of them before', () => {
+    const store = new RtsSessionStore(null)
+    store.apply(live)
+    store.apply(pushed('p1', 'uuid-a'))
+    store.apply(pushed('p2', 'uuid-c'))
+    expect(store.pushIndex()).toBeNull()
+    expect(store.completedIndexes()).toEqual([])
+    let formIds = ['uuid-a', 'uuid-b']
+    store.bindQuestionIds(() => formIds)
+    expect(store.pushIndex()).toBeNull()
+    expect(store.completedIndexes()).toEqual([0])
+    formIds = ['uuid-a', 'uuid-b', 'uuid-c']
+    store.bindQuestionIds(() => formIds)
+    expect(store.pushIndex()).toBe(2)
+  })
+
+  it('fills in a UUID push\'s index from the form when the pushing socket sent none', () => {
+    const store = new RtsSessionStore(null)
+    store.bindQuestionIds(() => ['uuid-a', 'uuid-b'])
+    store.apply(live)
+    store.apply({ event: 'PUSH_QUESTION_RESULT', requestId: 'pc-1', status: 'OK', data: { pushId: 'p1', endsAt: 9 } })
+    store.annotatePush('p1', { questionId: 'uuid-b' })
+    expect(store.push()).toEqual(expect.objectContaining({ questionId: 'uuid-b', questionIndex: 1 }))
+    expect(store.pushIndex()).toBe(1)
+  })
 })
