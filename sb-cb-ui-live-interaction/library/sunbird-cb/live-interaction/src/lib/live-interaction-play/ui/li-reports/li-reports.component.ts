@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output } from '@angular/core'
 import { LiPlayQuestion, LiReport, LiReportQuestion, LiRunStatus } from '../../models/li-play.model'
+import { LiIcons } from '../../services/li-icons'
 import { LI_PLAY_DEFAULT_LABELS, LiPlayLabels } from '../../tokens/li-play.tokens'
 import { LiReportAction, LiRespondentsLoader } from '../li-report-question/li-report-question.component'
 
@@ -7,29 +8,31 @@ import { LiReportAction, LiRespondentsLoader } from '../li-report-question/li-re
 export type LiReportsView = 'waiting' | 'live' | 'unavailable' | 'loading' | 'error' | 'report'
 
 /**
- * The Reports tab by run status (screens spec §2.5): before the end, an empty state; while live, a pointer to the
- * Question Deck; once ENDED, the report (or its loading / error state, also when no load is under way), or
- * "not available" without a report API.
+ * The Reports tab (screens spec §2.5). The server decides whether a run has ended (the store's status can lag, as
+ * on a fresh page load), so the report loads whenever the tab opens outside a live run, and the view follows the
+ * load: while live, a pointer to the Question Deck; then loading, the report, or its error; a load refused as
+ * "not ended yet" (notEnded) shows the empty state. With nothing loaded: ENDED offers Retry, any other status the
+ * empty state. Without a report API: "not available" once ENDED, else the empty state.
  */
 export function liReportsView(status: LiRunStatus | null | undefined, available: boolean, loading: boolean,
-                              error: boolean, report: LiReport | null | undefined): LiReportsView {
+                              error: boolean, report: LiReport | null | undefined, notEnded = false): LiReportsView {
   if (status === 'LIVE' || status === 'PAUSED') {
     return 'live'
   }
-  if (status !== 'ENDED') {
-    return 'waiting'
-  }
   if (!available) {
-    return 'unavailable'
+    return status === 'ENDED' ? 'unavailable' : 'waiting'
   }
   if (loading) {
     return 'loading'
   }
+  if (report) {
+    return 'report'
+  }
   if (error) {
-    return 'error'
+    return notEnded ? 'waiting' : 'error'
   }
   // ended with nothing loading and no report: no load is under way, so offer Retry rather than a spinner
-  return report ? 'report' : 'error'
+  return status === 'ENDED' ? 'error' : 'waiting'
 }
 
 /**
@@ -56,6 +59,12 @@ export class LiReportsComponent implements OnChanges {
   /** null: Who responded is hidden */
   @Input() respondentsLoader: LiRespondentsLoader | null = null
   @Input() labels: LiPlayLabels = LI_PLAY_DEFAULT_LABELS
+  /** the load error's own text (a refusal such as "too many requests"); null: labels.reportsFailed */
+  @Input() errorText: string | null = null
+  /** the last load was refused because the run has not ended: shows the empty state, not an error */
+  @Input() notEnded = false
+  /** why the last download (the tab row's Download report) failed; null: it did not */
+  @Input() downloadError: string | null = null
 
   /** Retry after "Couldn't load the report" */
   @Output() retry = new EventEmitter<void>()
@@ -69,8 +78,10 @@ export class LiReportsComponent implements OnChanges {
   liveHint = { before: '', after: '' }
   private byIndex = new Map<number, LiReportQuestion>()
 
+  constructor(_icons: LiIcons) {}
+
   ngOnChanges(): void {
-    this.view = liReportsView(this.status, this.available, this.loading, this.error, this.report)
+    this.view = liReportsView(this.status, this.available, this.loading, this.error, this.report, this.notEnded)
     const parts = (this.labels.reportsLive || '').split('{deck}')
     this.liveHint = { before: parts[0] || '', after: parts.slice(1).join('') }
     this.byIndex = new Map<number, LiReportQuestion>()

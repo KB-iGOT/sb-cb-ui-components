@@ -90,6 +90,11 @@ export interface FakeRtsOptions {
    * STOP_ANSWERS TIMER. false behaves like the real server, which keeps no timer (protocol §8).
    */
   runTimer?: boolean
+  /**
+   * the form's question ids in order (the stored UUIDs), to tell where a pushed questionId sits; without them a 'Q<n>' id
+   * gives its place, and any other id the order it was first pushed in
+   */
+  questionIds?: string[]
 }
 
 const DEMO_NAMES = [
@@ -211,6 +216,8 @@ export class FakeRtsConnection implements RtsConnection {
 
   private seq = 0
   private pushSeq = 0
+  /** questionIds in the order they were first pushed, for ids the form list and 'Q<n>' cannot place */
+  private readonly pushedIds: string[] = []
   private autoJoinTimer: any = null
   private autoJoined = 0
   private current: FakePush | null = null
@@ -545,12 +552,27 @@ export class FakeRtsConnection implements RtsConnection {
     return state
   }
 
+  /** where a questionId sits in the form: the form's ids, then 'Q<n>', then the order it was first pushed in */
+  private indexOfQuestion(questionId: string): number | null {
+    const index = liQuestionIndexFromId(questionId, this.options.questionIds)
+    if (index !== null) {
+      return index
+    }
+    if (!questionId) {
+      return null
+    }
+    if (this.pushedIds.indexOf(questionId) < 0) {
+      this.pushedIds.push(questionId)
+    }
+    return this.pushedIds.indexOf(questionId)
+  }
+
   /** by question index, the latest push of each question */
   private latestRuns(): Map<number, FakePush> {
     const latest = new Map<number, FakePush>()
     this.runs.forEach(push => {
       const index = push.questionIndex !== null && isFinite(push.questionIndex)
-        ? push.questionIndex : liQuestionIndexFromId(push.questionId)
+        ? push.questionIndex : this.indexOfQuestion(push.questionId)
       if (index !== null) {
         latest.set(index, push)
       }
@@ -890,7 +912,7 @@ export class FakeRtsConnection implements RtsConnection {
     const push: FakePush = {
       pushId: `push-${this.pushSeq}`,
       questionId,
-      questionIndex: data.questionIndex !== undefined ? Number(data.questionIndex) : liQuestionIndexFromId(questionId),
+      questionIndex: data.questionIndex !== undefined ? Number(data.questionIndex) : this.indexOfQuestion(questionId),
       type: question.type,
       text: question.text || '',
       options,

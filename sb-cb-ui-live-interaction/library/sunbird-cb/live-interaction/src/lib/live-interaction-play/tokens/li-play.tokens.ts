@@ -2,6 +2,7 @@ import { InjectionToken } from '@angular/core'
 import { Observable } from 'rxjs'
 import { LI_DEFAULT_API_BASE } from '../constants/li-play.constants'
 import { LiContext, LiPerson, LiQuestionGroupDetail, LiReport, LiRole, RtsJoinResult } from '../models/li-play.model'
+import type { LiReportDownloadType } from '../services/li-report-api'
 import type { RtsConnection } from '../services/rts-connection'
 
 /** Every display string of the play screens, so a host can localize them */
@@ -169,6 +170,18 @@ export interface LiPlayLabels {
   respondentsHint: string
   respondentsLoading: string
   respondentsFailed: string
+  /** the Reports tab's download menu button */
+  downloadReport: string
+  /** the menu's options: one row per learner per question, or one row per option / word */
+  downloadRespondents: string
+  downloadQuestionResults: string
+  /** the button while a file is being prepared */
+  downloadPreparing: string
+  downloadFailed: string
+  /** a report asked for before the run ended (RTS_SESSION_NOT_ENDED) */
+  reportNotEnded: string
+  /** too many report reads in a minute (RTS_TOO_MANY_REQUESTS) */
+  reportTooManyRequests: string
   // Learner: the answer form
   answerPickOne: string
   answerPickMany: string
@@ -525,6 +538,13 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   respondentsHint: 'Coordinator only — tap an answer to see who chose it',
   respondentsLoading: 'Loading respondents…',
   respondentsFailed: 'Couldn\'t load who responded',
+  downloadReport: 'Download report',
+  downloadRespondents: 'Respondents',
+  downloadQuestionResults: 'Question results',
+  downloadPreparing: 'Preparing…',
+  downloadFailed: 'Couldn\'t download the report',
+  reportNotEnded: 'Report will be available after the session ends',
+  reportTooManyRequests: 'Too many requests. Please wait a minute and try again.',
   answerPickOne: 'Choose one answer',
   answerPickMany: 'Choose all that apply',
   answerTextPlaceholder: 'Type your answer',
@@ -747,8 +767,9 @@ export const LIVE_INTERACTION_PLAY_CONFIG = new InjectionToken<LiPlayConfigInput
 
 /**
  * The host's data source (screens spec §4.2). Each portal provides one, so the library makes no portal calls.
- * The status lookup is added with the screen that needs it. getReport and getRespondents are optional, so a host
- * without them still compiles: Reports then says it is not available yet, and Who responded is hidden.
+ * The status lookup is added with the screen that needs it. getReport, getRespondents and downloadReport are optional,
+ * so a host without them still compiles: Reports then says it is not available yet, Who responded is hidden, and so
+ * is the Download report menu. services/li-report-api has the Reports APIs' paths, bodies and readers for a host.
  */
 export interface LiPlayHost {
   /** the form with its questions; the coordinator needs it before launch */
@@ -770,6 +791,11 @@ export interface LiPlayHost {
    * responded (word cloud, open-ended)
    */
   getRespondents?(ctx: LiContext, questionIndex: number, optionId?: string): Observable<LiPerson[]>
+  /**
+   * downloads one CSV report of the ended run (the browser saves the file): RESPONDENTS or QUESTION_RESULTS.
+   * Completes once the file is handed to the browser; errors with the refusal (see liReportRefusal).
+   */
+  downloadReport?(ctx: LiContext, type: LiReportDownloadType): Observable<void>
 }
 
 export const LI_PLAY_HOST = new InjectionToken<LiPlayHost>('LI_PLAY_HOST')

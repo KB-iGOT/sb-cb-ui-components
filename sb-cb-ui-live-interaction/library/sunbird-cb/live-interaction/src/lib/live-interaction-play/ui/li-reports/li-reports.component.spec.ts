@@ -17,16 +17,21 @@ const questions: LiPlayQuestion[] = [
 ]
 
 describe('liReportsView', () => {
-  it('picks the tab body by run status, then by the report load', () => {
+  it('picks the tab body: live first, then the report load; the server decides whether a report exists', () => {
     const report = { questions: [] }
-    expect(liReportsView(null, true, false, false, null)).toBe('waiting')
-    expect(liReportsView('WAITING', true, true, true, report)).toBe('waiting')
     expect(liReportsView('LIVE', true, false, false, report)).toBe('live')
     expect(liReportsView('PAUSED', false, false, false, null)).toBe('live')
     expect(liReportsView('ENDED', false, true, false, report)).toBe('unavailable')
+    expect(liReportsView('WAITING', false, false, false, null)).toBe('waiting')
+    expect(liReportsView(null, true, false, false, null)).toBe('waiting')
+    expect(liReportsView('WAITING', true, true, false, null)).toBe('loading')
     expect(liReportsView('ENDED', true, true, false, report)).toBe('loading')
-    expect(liReportsView('ENDED', true, false, true, null)).toBe('error')
+    expect(liReportsView('WAITING', true, false, false, report)).toBe('report')
     expect(liReportsView('ENDED', true, false, false, report)).toBe('report')
+    expect(liReportsView('WAITING', true, false, true, null, true)).toBe('waiting')
+    expect(liReportsView('ENDED', true, false, true, null, true)).toBe('waiting')
+    expect(liReportsView('WAITING', true, false, true, null)).toBe('error')
+    expect(liReportsView('ENDED', true, false, true, null)).toBe('error')
     expect(liReportsView('ENDED', true, false, false, null)).toBe('error')
   })
 })
@@ -125,5 +130,30 @@ describe('LiReportsComponent', () => {
   it('says the form has no questions when there are none', () => {
     render({ status: 'ENDED', questions: [], report: { questions: [{ questionIndex: 0, total: 1 }] } })
     expect(text('.li-reports-empty')).toBe('This form has no questions.')
+  })
+
+  it('shows a refusal\'s own text instead of the plain failure', () => {
+    render({ status: 'ENDED', error: true, errorText: 'Report will be available after the session ends' })
+    expect(text('.li-reports-error span')).toBe('Report will be available after the session ends')
+  })
+
+  it('shows a refused "not ended yet" load as the empty state, not an error', () => {
+    render({ status: 'WAITING', error: true, notEnded: true })
+    expect(text('.li-reports-waiting span')).toBe('Reports appear here after the live interaction ends')
+    expect(element.querySelector('.li-reports-retry')).toBeNull()
+  })
+
+  it('shows a loaded report whatever the local status says (the server decides when it exists)', () => {
+    render({ status: 'WAITING', questions, report: { questions: [{ questionIndex: 0, total: 2, counts: [1, 1] }] } })
+    expect(text('.li-reports-heading')).toBe('QUESTION BY QUESTION')
+    expect(all('sb-uic-li-report-question').length).toBe(4)
+  })
+
+  it('shows why the last download failed, in any view', () => {
+    render({ status: 'WAITING', downloadError: 'Couldn\'t download the report' })
+    expect(text('.li-reports-download-error')).toBe('Couldn\'t download the report')
+    expect(element.querySelector('.li-reports-waiting')).toBeTruthy()
+    render({ downloadError: null })
+    expect(element.querySelector('.li-reports-download-error')).toBeNull()
   })
 })

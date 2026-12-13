@@ -17,6 +17,8 @@ export interface LiOption {
 }
 
 export interface LiQuestion {
+  /** the stored question's id (a UUID): the group read API returns it; the socket's questionId (protocol §5.2) */
+  questionId?: string
   type: LiQuestionType
   /** SINGLE and MULTI only */
   mode?: LiQuestionMode

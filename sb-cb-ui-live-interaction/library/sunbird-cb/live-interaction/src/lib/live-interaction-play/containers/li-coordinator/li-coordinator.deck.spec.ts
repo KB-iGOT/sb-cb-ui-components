@@ -52,10 +52,10 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
   let snackBar: { open: jest.Mock }
 
   /** realDialog: keep the module's MatDialog, so the confirmation really renders in the overlay */
-  function setup(options: FakeRtsOptions = {}, config: LiPlayConfigInput | null = null, realDialog = false): void {
+  function setup(options: FakeRtsOptions = {}, config: LiPlayConfigInput | null = null, realDialog = false, questions = QUESTIONS): void {
     fake = new FakeRtsConnection({ status: 'LIVE', participants: PEOPLE.map(person => ({ ...person })), ...options })
     const host: LiPlayHost = {
-      getQuestionGroup: jest.fn(() => of({ groupId: 'group-1', title: 'Design Understanding', questions: QUESTIONS })),
+      getQuestionGroup: jest.fn(() => of({ groupId: 'group-1', title: 'Design Understanding', questions })),
       getRtsCode: jest.fn(() => of('ABC123')),
       join: jest.fn(() => of({ pass: 'p', role: 'COORDINATOR' as const })),
       getQrImageUrl: jest.fn(() => of('qr.png')),
@@ -245,6 +245,27 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       expect(chips()).toEqual(['Currently Showing', '', '', '', ''])
       expect(text('.li-deck-primary')).toBe('Stop')
       expect(button('.li-deck-reveal').disabled).toBe(false)
+    })
+
+    it('sends each question\'s stored id (a UUID) as the socket\'s questionId, and places the push by it', async () => {
+      const ids = ['8f1c2d3e-0000-4000-8000-000000000001', '8f1c2d3e-0000-4000-8000-000000000002']
+      const questions = QUESTIONS.map((question, index) => (ids[index] ? { ...question, questionId: ids[index] } : question))
+      setup({ bareReplies: true, questionIds: questions.map(question => question.questionId as string) }, null, false, questions)
+      await click('.li-deck-primary')
+      const [first] = sent('PUSH_QUESTION') as { questionId: string, question: { questionId: string } }[]
+      expect(first.questionId).toBe(ids[0])
+      expect(first.question.questionId).toBe(ids[0])
+      expect(component.store.push()).toEqual(expect.objectContaining({ questionId: ids[0], questionIndex: 0 }))
+      expect(chips()).toEqual(['Currently Showing', '', '', '', ''])
+      await click('.li-deck-next')
+      await click('.li-deck-primary')
+      expect((sent('PUSH_QUESTION')[1] as { questionId: string }).questionId).toBe(ids[1])
+      expect(component.store.push()).toEqual(expect.objectContaining({ questionId: ids[1], questionIndex: 1 }))
+      expect(chips()).toEqual(['Completed', 'Currently Showing', '', '', ''])
+      // a question with no stored id still goes out as Q<n>
+      await click('.li-deck-next')
+      await click('.li-deck-primary')
+      expect((sent('PUSH_QUESTION')[2] as { questionId: string }).questionId).toBe('Q3')
     })
 
     it('after a page refresh: the questions this tab completed stay Completed next to the live one', () => {

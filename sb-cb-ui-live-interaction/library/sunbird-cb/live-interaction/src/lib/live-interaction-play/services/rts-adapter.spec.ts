@@ -12,6 +12,7 @@ import {
   liOptionImageAlt,
   liPushQuestionBody,
   liSafeImageUrl,
+  liFormQuestionId,
   liQuestionId,
   liQuestionIndexFromId,
   liResultsFrom,
@@ -42,6 +43,30 @@ describe('RtsAdapter', () => {
       expect(liPushIndex({ pushId: 'p', answersOpen: true, questionId: 'Q2' })).toBe(1)
       expect(liPushIndex({ pushId: 'p', answersOpen: true })).toBeNull()
       expect(liPushIndex(null)).toBeNull()
+    })
+
+    it('a stored question is named by its id (a UUID); Q<n> only when it has none', () => {
+      expect(liFormQuestionId({ ...single, questionId: '1f0c2a9e-uuid' }, 4)).toBe('1f0c2a9e-uuid')
+      expect(liFormQuestionId({ ...single, questionId: '  ' }, 4)).toBe('Q5')
+      expect(liFormQuestionId(single, 4)).toBe('Q5')
+      expect(liFormQuestionId(null, 0)).toBe('Q1')
+    })
+
+    it('finds a UUID id\'s position in the form\'s ids, and still reads Q<n> without them', () => {
+      const formIds = ['uuid-a', 'uuid-b', 'uuid-c']
+      expect(liQuestionIndexFromId('uuid-c', formIds)).toBe(2)
+      expect(liQuestionIndexFromId('uuid-x', formIds)).toBeNull()
+      expect(liQuestionIndexFromId('uuid-c')).toBeNull()
+      expect(liQuestionIndexFromId('Q2', formIds)).toBe(1)
+      expect(liPushIndex({ pushId: 'p', answersOpen: true, questionId: 'uuid-b' }, formIds)).toBe(1)
+      expect(liPushIndex({ pushId: 'p', answersOpen: true, questionIndex: 0, questionId: 'uuid-b' }, formIds)).toBe(0)
+    })
+
+    it('PUSH_QUESTION carries the stored id, at the top and in the question', () => {
+      const body = liPushQuestionBody({ ...single, questionId: 'uuid-b' }, 1, 30)
+      expect(body.questionId).toBe('uuid-b')
+      expect(body.question.questionId).toBe('uuid-b')
+      expect(liPlayQuestionFrom({ ...single, questionId: 'uuid-b' }, 1).questionId).toBe('uuid-b')
     })
   })
 

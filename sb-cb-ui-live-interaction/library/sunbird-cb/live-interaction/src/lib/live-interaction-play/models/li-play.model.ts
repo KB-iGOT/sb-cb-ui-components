@@ -48,9 +48,9 @@ export interface LiPerson {
  */
 export interface LiPush {
   pushId: string
-  /** 0-based position in the form: B14, or read from questionId 'Q<n>' */
+  /** 0-based position in the form: B14, or found from questionId (the form's ids, or 'Q<n>') */
   questionIndex?: number
-  /** 'Q<n>', n 1-based */
+  /** the question's stored id (a UUID); 'Q<n>' (n 1-based) when it has none */
   questionId?: string
   /** absent until known (a bare PUSH_QUESTION_RESULT) */
   type?: LiQuestionType
@@ -115,6 +115,8 @@ export interface LiTextAnswer {
 export interface LiReportQuestion {
   /** 0-based position in the form */
   questionIndex: number
+  /** the question's id in the Reports APIs (a UUID), when the report came from them */
+  questionId?: string
   /** how many responded */
   total: number
   /** graded questions: how many answered correctly; absent when the server does not say */
@@ -130,8 +132,14 @@ export interface LiReportQuestion {
 /** A finished run's results, question by question (B16) */
 export interface LiReport {
   roomId?: string
+  /** the run's title, when the Reports API says it */
+  title?: string
+  /** epoch ms or ISO */
+  launchedAt?: number | string
   /** epoch ms or ISO */
   endedAt?: number | string
+  /** how many learners answered at least one question */
+  responderCount?: number
   questions: LiReportQuestion[]
 }
 
@@ -250,7 +258,7 @@ export interface LiQuestionGroupDetail {
 export interface LiPlayQuestion {
   /** 0-based position in the form */
   index: number
-  /** 'Q<n>', n 1-based */
+  /** the question's stored id (a UUID); 'Q<n>' (n 1-based) when it has none */
   questionId: string
   type: LiQuestionType
   mode?: LiQuestionMode

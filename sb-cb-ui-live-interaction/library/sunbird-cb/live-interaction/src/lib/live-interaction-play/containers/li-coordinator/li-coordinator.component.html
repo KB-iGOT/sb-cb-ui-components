@@ -12,8 +12,14 @@
         {{ item.label }}
       </button>
     </nav>
-    <sb-uic-li-status-pill *ngIf="statusPill() as pill" class="li-run-status" [kind]="pill.kind" [label]="pill.label">
-    </sb-uic-li-status-pill>
+    <div class="li-tabs-actions">
+      <sb-uic-li-report-download *ngIf="activeTab() === 'reports' && downloadAvailable" class="li-report-download"
+        [labels]="labels" [downloading]="reportDownloading()" [disabled]="downloadDisabled()"
+        (download)="downloadReport($event)">
+      </sb-uic-li-report-download>
+      <sb-uic-li-status-pill *ngIf="statusPill() as pill" class="li-run-status" [kind]="pill.kind" [label]="pill.label">
+      </sb-uic-li-status-pill>
+    </div>
   </div>
 
   <sb-uic-li-banner *ngIf="banner() as notice" class="li-coordinator-banner" [tone]="notice.tone" [text]="notice.text"
@@ -141,7 +147,8 @@
 
     <sb-uic-li-reports *ngSwitchDefault class="li-reports-tab" role="tabpanel" [status]="store.status()"
       [available]="reportsAvailable" [loading]="reportLoading()" [error]="reportError()" [report]="report()"
-      [questions]="questions()" [respondentsLoader]="respondentsLoader" [labels]="labels" (retry)="retryReport()"
+      [questions]="questions()" [respondentsLoader]="respondentsLoader" [labels]="labels" [errorText]="reportErrorText()"
+      [notEnded]="reportNotEnded()" [downloadError]="reportDownloadError()" (retry)="retryReport()"
       (openDeck)="selectTab('deck', 'reports')" (reportAction)="onReportAction($event)">
     </sb-uic-li-reports>
   </ng-container>
