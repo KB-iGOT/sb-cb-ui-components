@@ -1,0 +1,36 @@
+@use '../li-controls' as *;
+
+.li-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+}
+
+.li-copy-title {
+  margin: 0;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: $li-text;
+
+  &::before {
+    display: none;
+  }
+}
+
+.li-copy-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+
+  .li-counter {
+    margin-left: auto;
+  }
+}
+
+.li-copy-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}

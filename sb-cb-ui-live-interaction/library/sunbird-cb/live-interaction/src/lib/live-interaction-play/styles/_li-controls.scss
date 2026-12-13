@@ -1,0 +1,130 @@
+// Compact native controls for the Live Interaction play screens, sized to the Figma (Audience Connect).
+// The rules the play pieces use from consumption's live-interaction/_li-controls.scss, copied so this package does
+// not depend on consumption. Native buttons, so the host portal's global Material overrides do not reach them.
+
+$li-primary: #1b4ca1;
+$li-primary-disabled: #b3c2df;
+$li-text: #1f1f1f;
+
+button.li-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  min-width: 64px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid $li-primary;
+  border-radius: 14px;
+  background: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  color: $li-primary;
+  cursor: pointer;
+  white-space: nowrap;
+
+  .mat-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+    line-height: 16px;
+  }
+
+  &:hover:not(:disabled) {
+    background: #eef2fa;
+  }
+
+  &:disabled {
+    border-color: #d0d0d0;
+    color: #9e9e9e;
+    cursor: default;
+  }
+
+  &.li-btn-primary {
+    background: $li-primary;
+    color: #ffffff;
+
+    &:hover:not(:disabled) {
+      background: #163f86;
+    }
+
+    &:disabled {
+      border-color: $li-primary-disabled;
+      background: $li-primary-disabled;
+      color: #ffffff;
+    }
+  }
+}
+
+button.li-icon-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #4d4d4d;
+  cursor: pointer;
+
+  .mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+    line-height: 18px;
+  }
+
+  &:hover:not(:disabled) {
+    background: rgba(0, 0, 0, 0.06);
+  }
+
+  &:disabled {
+    color: rgba(0, 0, 0, 0.26);
+    cursor: default;
+  }
+}
+
+.li-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: $li-text;
+  cursor: pointer;
+
+  input {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    accent-color: $li-primary;
+    cursor: pointer;
+  }
+
+  input:disabled,
+  input:disabled + span {
+    cursor: default;
+    opacity: 0.6;
+  }
+}
+
+.li-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  border: 0;
+}

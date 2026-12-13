@@ -1,0 +1,17 @@
+{
+  "name": "@sunbird-cb/live-interaction",
+  "version": "0.0.2-cbrelease-4.8.42",
+  "dependencies": {
+    "tslib": "^2.0.0"
+  },
+  "peerDependencies": {
+    "@angular/common": "^20.3.16",
+    "@angular/core": "^20.3.16",
+    "@angular/material": "^20.2.14",
+    "rxjs": "^6.5.2 || ^7.4.0",
+    "@sunbird-cb/utils-v2": "0.1.1-cbrelease-4.8.42"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

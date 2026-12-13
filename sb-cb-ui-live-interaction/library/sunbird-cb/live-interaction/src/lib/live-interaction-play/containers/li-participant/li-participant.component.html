@@ -1,0 +1,282 @@
+<div class="li-part" aria-live="polite">
+
+  <!-- another Live Interaction is joined -->
+  <section *ngIf="busy(); else ownRun" class="li-part-screen li-part-status" data-screen="busy">
+    <span class="li-part-icon" aria-hidden="true"><mat-icon>swap_horiz</mat-icon></span>
+    <p class="li-part-body">{{ labels.learnerSwitchPrompt }}</p>
+    <button type="button" class="li-btn li-btn-primary li-part-action" (click)="switchHere()">{{ labels.learnerSwitchYes }}</button>
+  </section>
+
+  <ng-template #ownRun>
+    <!-- minimized to the PiP: a strip with Restore -->
+    <section *ngIf="minimized(); else fullStage" class="li-part-mini" data-screen="minimized">
+      <mat-icon aria-hidden="true">picture_in_picture_alt</mat-icon>
+      <span class="li-part-mini-text">{{ labels.learnerMinimized }}</span>
+      <button type="button" class="li-btn li-btn-primary li-part-restore" (click)="restore()">
+        <mat-icon aria-hidden="true">fullscreen</mat-icon>{{ labels.learnerRestore }}
+      </button>
+    </section>
+  </ng-template>
+
+  <ng-template #fullStage>
+    <!-- the Figma header's status (NOT STARTED, LIVE, RECONNECTING, OFFLINE), Full screen and Minimize -->
+    <div *ngIf="statusChip() || canMinimize() || canFullscreen" class="li-part-bar">
+      <span *ngIf="statusChip() as chip" class="li-part-chip" [ngClass]="'li-part-chip--' + chip.kind" role="status">
+        <span class="li-part-chip-dot" aria-hidden="true"></span>{{ chip.label }}
+      </span>
+      <button *ngIf="canFullscreen" type="button" class="li-btn li-part-minimize li-part-fullscreen"
+              [attr.aria-pressed]="fullscreen()" (click)="toggleFullscreen()">
+        <mat-icon aria-hidden="true">{{ fullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>{{ fullscreen() ? labels.learnerExitFullscreen : labels.learnerFullscreen }}
+      </button>
+      <button *ngIf="canMinimize()" type="button" class="li-btn li-part-minimize" (click)="minimize()">
+        <mat-icon aria-hidden="true">picture_in_picture_alt</mat-icon>{{ labels.learnerMinimize }}
+      </button>
+    </div>
+
+    <sb-uic-li-banner *ngIf="paused()" class="li-part-banner" tone="warn" [text]="labels.learnerPaused"></sb-uic-li-banner>
+
+    <ng-container [ngSwitch]="stageScreen()">
+
+      <section *ngSwitchCase="'connecting'" class="li-part-screen li-part-status" data-screen="connecting">
+        <span class="li-part-spinner" aria-hidden="true"></span>
+        <p class="li-part-body">{{ labels.connecting }}</p>
+      </section>
+
+      <!-- 02 · not started: before Join ("hasn't started yet"), or joined and waiting for the coordinator -->
+      <section *ngSwitchCase="'not-started'" class="li-part-screen li-part-status" data-screen="not-started">
+        <span class="li-part-icon" aria-hidden="true"><mat-icon class="li-part-icon-glyph--tall" svgIcon="li:hourglass_top"></mat-icon></span>
+        <ng-container *ngIf="!joined(); else waitingToStart">
+          <h2 class="li-part-title">{{ labels.learnerNotStartedTitle }}</h2>
+          <p class="li-part-body">{{ labels.learnerNotStartedBody }}</p>
+          <span class="li-part-pill li-part-pill--grey">
+            <span class="li-part-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ labels.learnerNotStartedPill }}
+          </span>
+        </ng-container>
+        <ng-template #waitingToStart>
+          <h2 class="li-part-title">{{ labels.learnerWaitingStartTitle }}</h2>
+          <p class="li-part-body">{{ labels.learnerWaitingStartBody }}</p>
+          <span class="li-part-pill li-part-pill--grey">
+            <span class="li-part-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ labels.learnerWaitingStartPill }}
+          </span>
+          <ng-container *ngTemplateOutlet="programCard"></ng-container>
+          <div class="li-part-how">
+            <h3 class="li-part-how-title">{{ labels.learnerHowItWorks }}</h3>
+            <ol class="li-part-how-steps">
+              <li><span class="li-part-how-n" aria-hidden="true">1</span>{{ labels.learnerHowStep1 }}</li>
+              <li><span class="li-part-how-n" aria-hidden="true">2</span>{{ labels.learnerHowStep2 }}</li>
+              <li><span class="li-part-how-n" aria-hidden="true">3</span>{{ labels.learnerHowStep3 }}</li>
+            </ol>
+          </div>
+          <button type="button" class="li-btn li-part-leave" (click)="leave()">
+          <mat-icon svgIcon="li:logout" aria-hidden="true"></mat-icon>{{ labels.learnerLeave }}
+        </button>
+        </ng-template>
+      </section>
+
+      <!-- 02 · started: the code, Join -->
+      <section *ngSwitchCase="'started'" class="li-part-screen li-part-status" data-screen="started">
+        <span class="li-part-icon" aria-hidden="true"><mat-icon svgIcon="li:co_present"></mat-icon></span>
+        <h2 class="li-part-title">{{ startedKnown() ? labels.learnerStartedTitle : labels.learnerJoinTitle }}</h2>
+        <p class="li-part-body">{{ startedKnown() ? labels.learnerStartedBody : labels.learnerJoinBody }}</p>
+        <form class="li-part-join-form" novalidate (submit)="$event.preventDefault(); join()">
+          <ng-container *ngIf="askCode">
+            <label class="li-part-code-label" for="li-part-code">{{ labels.learnerCodeLabel }}</label>
+            <input id="li-part-code" class="li-part-code" type="text" inputmode="numeric" autocomplete="one-time-code"
+              [attr.maxlength]="codeLength" [placeholder]="labels.learnerCodePlaceholder" [value]="code()"
+              [class.li-part-code--error]="!!codeProblem()" [attr.aria-invalid]="!!codeProblem()"
+              [attr.aria-describedby]="codeProblem() ? 'li-part-code-problem' : null" (input)="onCodeInput($event)">
+          </ng-container>
+          <!-- why the last Join did not get in: not started yet, or (with the code field) a wrong code -->
+          <p *ngIf="codeProblem() as problem" id="li-part-code-problem" class="li-part-problem" role="alert">{{ problem }}</p>
+          <button type="submit" class="li-btn li-btn-primary li-part-action li-part-join" [disabled]="!canJoin()">
+            <mat-icon svgIcon="li:play_arrow" aria-hidden="true"></mat-icon>{{ labels.learnerJoin }}
+          </button>
+        </form>
+        <span *ngIf="startedKnown()" class="li-part-pill li-part-pill--green"><span class="li-part-dot" aria-hidden="true"></span>{{ labels.learnerStartedPill }}</span>
+      </section>
+
+      <!-- 02 · in the room, no question yet -->
+      <section *ngSwitchCase="'waiting'" class="li-part-screen li-part-status" data-screen="waiting">
+        <span class="li-part-icon" aria-hidden="true"><mat-icon svgIcon="li:pending_actions"></mat-icon></span>
+        <h2 class="li-part-title">{{ labels.learnerWaitingTitle }}</h2>
+        <p class="li-part-body">{{ labels.learnerWaitingBody }}</p>
+        <span class="li-part-pill li-part-pill--green">
+          <span class="li-part-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ labels.learnerWaitingPill }}
+        </span>
+        <button type="button" class="li-btn li-part-leave" (click)="leave()">
+          <mat-icon svgIcon="li:logout" aria-hidden="true"></mat-icon>{{ labels.learnerLeave }}
+        </button>
+      </section>
+
+      <!-- 03 / 04 / 08 / 09 · a question open: also while reconnecting, so the pick is kept -->
+      <section *ngSwitchCase="'question'" class="li-part-screen li-part-run" [attr.data-screen]="screen()">
+        <ng-container *ngTemplateOutlet="questionView; context: { mode: 'answer' }"></ng-container>
+        <button *ngIf="joined()" type="button" class="li-btn li-part-leave" (click)="leave()">
+          <mat-icon svgIcon="li:logout" aria-hidden="true"></mat-icon>{{ labels.learnerLeave }}
+        </button>
+      </section>
+
+      <!-- 05 · response recorded -->
+      <section *ngSwitchCase="'recorded'" class="li-part-screen li-part-status" data-screen="recorded">
+        <span class="li-part-icon li-part-icon--success" aria-hidden="true"><mat-icon svgIcon="li:check"></mat-icon></span>
+        <h2 class="li-part-title">{{ labels.learnerRecordedTitle }}</h2>
+        <p class="li-part-body">{{ labels.learnerRecordedNote }}</p>
+        <div *ngIf="answerItems().length" class="li-part-answer">
+          <span class="li-part-answer-label">{{ yourAnswerLabel() }}</span>
+          <ng-container *ngFor="let item of answerItems()">
+            <span *ngIf="item.html !== null" class="li-part-answer-text" [innerHTML]="item.html"></span>
+            <!-- the learner's own words: always text, never HTML -->
+            <span *ngIf="item.html === null" class="li-part-answer-text">{{ item.text }}</span>
+          </ng-container>
+        </div>
+        <span class="li-part-pill li-part-pill--grey">
+          <span class="li-part-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ afterQuestionPill() }}
+        </span>
+        <button type="button" class="li-btn li-part-leave" (click)="leave()">
+          <mat-icon svgIcon="li:logout" aria-hidden="true"></mat-icon>{{ labels.learnerLeave }}
+        </button>
+      </section>
+
+      <!-- 06 · time's up, unanswered -->
+      <section *ngSwitchCase="'times-up'" class="li-part-screen li-part-status" data-screen="times-up">
+        <span class="li-part-icon li-part-icon--warn" aria-hidden="true"><mat-icon svgIcon="li:timer"></mat-icon></span>
+        <h2 class="li-part-title">{{ labels.learnerTimesUp }}</h2>
+        <p class="li-part-body">{{ labels.learnerTimesUpNote }}</p>
+        <p *ngIf="submitProblem() as problem" class="li-part-problem" role="alert">{{ problem }}</p>
+        <p class="li-part-info">
+          <mat-icon svgIcon="li:info" aria-hidden="true"></mat-icon><span>{{ labels.learnerTimesUpMissed }}</span>
+        </p>
+        <span class="li-part-pill li-part-pill--grey">
+          <span class="li-part-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ afterQuestionPill() }}
+        </span>
+        <button type="button" class="li-btn li-part-leave" (click)="leave()">
+          <mat-icon svgIcon="li:logout" aria-hidden="true"></mat-icon>{{ labels.learnerLeave }}
+        </button>
+      </section>
+
+      <!-- results on the learner's device (the coordinator's Show results), and the reveal -->
+      <section *ngSwitchCase="'results'" class="li-part-screen li-part-run" data-screen="results">
+        <p class="li-part-note" role="status">
+          <mat-icon aria-hidden="true">insert_chart</mat-icon><strong>{{ labels.learnerResultsTitle }}</strong>
+        </p>
+        <ng-container *ngTemplateOutlet="questionView; context: { mode: 'review', results: true }"></ng-container>
+        <button type="button" class="li-btn li-part-leave" (click)="leave()">
+          <mat-icon svgIcon="li:logout" aria-hidden="true"></mat-icon>{{ labels.learnerLeave }}
+        </button>
+      </section>
+
+      <section *ngSwitchCase="'revealed'" class="li-part-screen li-part-run" data-screen="revealed">
+        <p class="li-part-note li-part-note--done" role="status">
+          <mat-icon aria-hidden="true">done_all</mat-icon><strong>{{ labels.learnerRevealedTitle }}</strong>
+        </p>
+        <ng-container *ngTemplateOutlet="questionView; context: { mode: 'review', results: !!results() }"></ng-container>
+        <button type="button" class="li-btn li-part-leave" (click)="leave()">
+          <mat-icon svgIcon="li:logout" aria-hidden="true"></mat-icon>{{ labels.learnerLeave }}
+        </button>
+      </section>
+
+      <!-- 07 · session complete -->
+      <section *ngSwitchCase="'ended'" class="li-part-screen li-part-status" data-screen="ended">
+        <span class="li-part-icon li-part-icon--warn" aria-hidden="true"><mat-icon svgIcon="li:emoji_events"></mat-icon></span>
+        <h2 class="li-part-title">{{ labels.learnerEndedTitle }}</h2>
+        <p class="li-part-body">{{ labels.learnerEndedBody }}</p>
+        <button *ngIf="listening(backToProgram)" type="button" class="li-btn li-btn-primary li-part-action li-part-wide"
+          (click)="goBackToProgram()">{{ labels.learnerBackToProgram }}</button>
+      </section>
+
+      <!-- G1 · trying to reconnect (no question open) -->
+      <section *ngSwitchCase="'reconnecting'" class="li-part-screen li-part-status" data-screen="reconnecting">
+        <span class="li-part-icon li-part-icon--warn" aria-hidden="true">
+          <mat-icon class="li-part-spin" svgIcon="li:refresh"></mat-icon>
+        </span>
+        <h2 class="li-part-title">{{ labels.learnerReconnecting }}</h2>
+        <p class="li-part-body">{{ labels.learnerReconnectingBody }}</p>
+        <span class="li-part-pill li-part-pill--warn">
+          <span class="li-part-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ attemptLabel() }}
+        </span>
+        <ng-container *ngTemplateOutlet="answersSaved"></ng-container>
+        <button type="button" class="li-btn li-part-leave" (click)="leave()">
+          <mat-icon svgIcon="li:logout" aria-hidden="true"></mat-icon>{{ labels.learnerLeave }}
+        </button>
+      </section>
+
+      <!-- G2 · connection lost -->
+      <section *ngSwitchCase="'lost'" class="li-part-screen li-part-status" data-screen="lost">
+        <span class="li-part-icon li-part-icon--error" aria-hidden="true"><mat-icon svgIcon="li:wifi_off"></mat-icon></span>
+        <h2 class="li-part-title">{{ labels.learnerLostTitle }}</h2>
+        <p class="li-part-body">{{ labels.learnerLostBody }}</p>
+        <ng-container *ngTemplateOutlet="answersSaved"></ng-container>
+        <button type="button" class="li-btn li-btn-primary li-part-action li-part-wide" (click)="rejoin()">
+          {{ labels.learnerRejoinSession }}
+        </button>
+        <button *ngIf="listening(backToHome)" type="button" class="li-part-link" (click)="goBackToHome()">
+          {{ labels.learnerBackToHome }}
+        </button>
+      </section>
+
+      <section *ngSwitchCase="'not-enrolled'" class="li-part-screen li-part-status" data-screen="not-enrolled">
+        <span class="li-part-icon li-part-icon--error" aria-hidden="true"><mat-icon>block</mat-icon></span>
+        <h2 class="li-part-title">{{ labels.learnerNotEnrolled }}</h2>
+      </section>
+
+      <section *ngSwitchCase="'full'" class="li-part-screen li-part-status" data-screen="full">
+        <span class="li-part-icon li-part-icon--error" aria-hidden="true"><mat-icon>block</mat-icon></span>
+        <h2 class="li-part-title">{{ labels.sessionFull }}</h2>
+      </section>
+    </ng-container>
+  </ng-template>
+</div>
+
+<!-- the question: its number and type, the timer, the text, then the form (answer) or my answer and results (review) -->
+<ng-template #questionView let-mode="mode" let-showResults="results">
+  <div *ngIf="question() as q" class="li-part-q">
+    <div class="li-part-q-head">
+      <span class="li-part-q-meta">{{ meta() }}</span>
+      <sb-uic-li-countdown *ngIf="mode === 'answer'" class="li-part-q-timer" [endsAt]="push()?.endsAt"
+        [clockOffset]="clockOffset()" [closed]="!push()?.answersOpen" [endingSoonSec]="endingSoonSec"
+        [noLimitLabel]="labels.noTimeLimit" [endingSoonLabel]="null">
+      </sb-uic-li-countdown>
+    </div>
+    <h2 *ngFor="let item of shownQuestion(); trackBy: trackByQuestion" class="li-part-q-text" [innerHTML]="item.text"></h2>
+
+    <sb-uic-li-answer-input class="li-part-q-form" [question]="q" [pushId]="push()?.pushId || null" [mode]="mode"
+      [disabled]="mode === 'answer' && !session.canAnswer() && !sending()" [sending]="sending()" [value]="myAnswer()"
+      [correctIds]="revealed() ? correct() : null" [labels]="labels" [submitLabel]="mode === 'answer' ? submitLabel() : null"
+      (submitted)="submit($event)">
+    </sb-uic-li-answer-input>
+    <p *ngIf="mode === 'answer' && submitProblem()" class="li-part-problem" role="alert">{{ submitProblem() }}</p>
+
+    <div *ngIf="showResults" class="li-part-results">
+      <sb-uic-li-results [question]="q" [results]="results()" [textItems]="textItems()" [showNames]="false"
+        [revealed]="revealed()" [correctIds]="revealed() ? correct() : null" [highlightId]="highlightId()"
+        [emptyLabel]="labels.noResponses" [anonymousLabel]="labels.anonymous" [correctLabel]="labels.correctAnswer"
+        [columns]="1">
+      </sb-uic-li-results>
+    </div>
+  </div>
+</ng-template>
+
+<!-- G1 / G2: what the learner already sent is safe -->
+<ng-template #answersSaved>
+  <p class="li-part-saved">
+    <mat-icon svgIcon="li:check_circle" aria-hidden="true"></mat-icon><span>{{ labels.learnerAnswersSaved }}</span>
+  </p>
+</ng-template>
+
+<!-- the program, its facilitator and who is in the room (joined, waiting for the coordinator) -->
+<ng-template #programCard>
+  <div *ngIf="program?.title" class="li-part-program">
+    <span *ngIf="program?.category" class="li-part-program-chip">{{ program?.category }}</span>
+    <h3 class="li-part-program-title">{{ program?.title }}</h3>
+    <div *ngIf="program?.facilitator" class="li-part-program-by">
+      <span class="li-part-avatar" aria-hidden="true">{{ initials(program?.facilitator) }}</span>
+      <span class="li-part-program-by-text">
+        <span class="li-part-program-by-label">{{ labels.learnerFacilitatedBy }}</span>
+        <span class="li-part-program-by-name">{{ program?.facilitator }}</span>
+      </span>
+    </div>
+    <div *ngIf="participantsLabel() as joinedLabel" class="li-part-program-count">
+      <mat-icon svgIcon="li:group" aria-hidden="true"></mat-icon>{{ joinedLabel }}
+    </div>
+  </div>
+</ng-template>

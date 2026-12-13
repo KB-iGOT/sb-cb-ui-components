@@ -1,0 +1,100 @@
+// Sized like consumption's ConfirmationDialogComponent, with native buttons so the portal's Material overrides
+// do not reach them.
+
+$li-confirm-primary: #1b4ca1;
+
+.li-confirm {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 16px;
+}
+
+.li-confirm-icon {
+  width: 48px;
+  height: 48px;
+  font-size: 48px;
+  line-height: 48px;
+
+  &--warning {
+    color: #f3962f;
+  }
+
+  &--primary {
+    color: $li-confirm-primary;
+  }
+}
+
+.li-confirm-text {
+  margin: 0;
+  font-family: Lato, sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: normal;
+  text-align: center;
+  color: $li-confirm-primary;
+}
+
+.li-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+button.li-confirm-btn {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 90px;
+  height: 40px;
+  margin: 0;
+  padding: 0 20px;
+  border: 1px solid $li-confirm-primary;
+  border-radius: 20px;
+  font-family: Lato, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:focus-visible {
+    outline: 2px solid $li-confirm-primary;
+    outline-offset: 2px;
+  }
+}
+
+button.li-confirm-cancel {
+  background: #ffffff;
+  color: $li-confirm-primary;
+
+  &:hover {
+    background: #eef2fa;
+  }
+}
+
+// the third choice, e.g. End for everyone: outlined in the warning colour, as it is the stronger action
+button.li-confirm-extra {
+  border-color: #d13924;
+  background: #ffffff;
+  color: #d13924;
+
+  &:hover {
+    background: #fdecea;
+  }
+}
+
+button.li-confirm-yes {
+  background: $li-confirm-primary;
+  color: #ffffff;
+
+  &:hover {
+    background: #163f86;
+  }
+}

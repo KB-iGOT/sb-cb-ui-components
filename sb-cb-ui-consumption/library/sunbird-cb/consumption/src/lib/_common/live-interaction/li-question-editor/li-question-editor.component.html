@@ -1,0 +1,76 @@
+<div class="li-question-card" role="group" [attr.aria-label]="'Question ' + (index + 1)">
+  <button type="button" class="li-select li-question-type" [matMenuTriggerFor]="typeMenu" [disabled]="disabled"
+    [attr.aria-label]="'Question ' + (index + 1) + ' type: ' + typeLabel">
+    <span>{{ typeLabel }}</span>
+    <mat-icon>arrow_drop_down</mat-icon>
+  </button>
+  <mat-menu #typeMenu="matMenu" class="li-menu">
+    <button mat-menu-item *ngFor="let type of types" type="button"
+      [class.li-menu-selected]="type.value === question.type" (click)="onType(type.value)">
+      {{ type.label }}
+    </button>
+  </mat-menu>
+
+  <div class="li-question-mode" *ngIf="isChoice" role="radiogroup" [attr.aria-label]="'Question ' + (index + 1) + ' scoring'">
+    <label class="li-choice" *ngFor="let mode of modes">
+      <input type="radio" [name]="uid + '-mode'" [value]="mode.value" [checked]="question.mode === mode.value"
+        [disabled]="disabled" (change)="onMode(mode.value)">
+      <span>{{ mode.label }}</span>
+    </label>
+  </div>
+
+  <label class="li-label li-gap" [attr.for]="uid + '-text'">Question <span class="li-required">*</span></label>
+  <div class="li-question-row" [class.rich]="richText">
+    <ng-container *ngIf="richText; else plainQuestion">
+      <sb-uic-li-rich-text *ngIf="!disabled; else readonlyQuestion" class="li-rich-field" size="question"
+        placeholder="Type Here" [value]="question.text" [invalid]="textInvalid" (valueChange)="onRichText($event)">
+      </sb-uic-li-rich-text>
+      <ng-template #readonlyQuestion>
+        <div class="li-rich-readonly" [innerHTML]="question.text"></div>
+      </ng-template>
+    </ng-container>
+    <ng-template #plainQuestion>
+      <input class="li-input" type="text" placeholder="Type Here" [id]="uid + '-text'" [value]="questionText"
+        [disabled]="disabled" [class.invalid]="textInvalid" (input)="onText($any($event.target).value)"
+        (blur)="markChanged()">
+    </ng-template>
+    <button type="button" class="li-icon-btn" [disabled]="disabled || !canDelete"
+      [attr.aria-label]="'Delete question ' + (index + 1)"
+      [matTooltip]="canDelete ? 'Delete question' : 'A form needs at least one question'" (click)="remove.emit()">
+      <mat-icon>delete</mat-icon>
+    </button>
+  </div>
+
+  <ng-container *ngIf="isChoice; else maxCharacter">
+    <span class="li-label li-gap">Answer Options <span class="li-required">*</span></span>
+    <p class="li-help" *ngIf="question.mode === 'GRADED' && !disabled">
+      {{ question.type === 'SINGLE' ? 'Select the correct option' : 'Tick every correct option' }}
+    </p>
+    <sb-uic-li-option-list [question]="question" [disabled]="disabled" [showErrors]="question.touched"
+      (changed)="markChanged()">
+    </sb-uic-li-option-list>
+  </ng-container>
+
+  <ng-template #maxCharacter>
+    <label class="li-label li-gap" [attr.for]="uid + '-max'">MAX Character <span class="li-required">*</span></label>
+    <p class="li-help">
+      {{ question.type === 'WORD_CLOUD' ? 'Enter Character limit for each word' : 'Enter Character limit for user to write the answer' }}
+      (1 to {{ maxCharsLimit }})
+    </p>
+    <input class="li-input li-max-chars" type="number" min="1" [max]="maxCharsLimit" step="1" inputmode="numeric"
+      [id]="uid + '-max'" [value]="question.maxChars === null ? '' : question.maxChars" [disabled]="disabled"
+      [class.invalid]="maxCharsInvalid" (input)="onMaxChars($any($event.target).value)">
+
+    <ng-container *ngIf="question.type === 'WORD_CLOUD' && showMaxWords">
+      <label class="li-label li-gap" [attr.for]="uid + '-words'">MAX Words <span class="li-required">*</span></label>
+      <p class="li-help">How many words each user can enter ({{ minWords }} to {{ maxWordsLimit }})</p>
+      <input class="li-input li-max-chars" type="number" [min]="minWords" [max]="maxWordsLimit" step="1"
+        inputmode="numeric" [id]="uid + '-words'" [value]="question.maxWords === null ? '' : question.maxWords"
+        [disabled]="disabled" [class.invalid]="maxWordsInvalid" (input)="onMaxWords($any($event.target).value)">
+    </ng-container>
+  </ng-template>
+
+  <ul class="li-issues" *ngIf="issueMessages.length" aria-live="polite">
+    <li *ngFor="let message of issueMessages">{{ message }}</li>
+  </ul>
+</div>

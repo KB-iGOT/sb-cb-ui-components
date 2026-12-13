@@ -1,0 +1,259 @@
+// Live Interaction play: colours, sizes and motion (screens spec §3.5).
+// Every value is read through a --li-* custom property with the Figma value as fallback, so a host can override
+// any of them on the container or any ancestor, e.g. `sb-uic-li-coordinator { --li-primary: #123456; }`.
+@use 'sass:map';
+
+$li-play-tokens: (
+  // brand
+  'primary': #1b4ca1,
+  'primary-hover': #163f86,
+  'primary-soft': #e8eef8,
+  'qr-panel': #1b4ca1,
+  // bars and results (Question Deck, Stage, Reports)
+  'bar-leader': #1b4ca1,
+  'bar-other': #7fa8f8,
+  'bar-track': #e1e1e1,
+  'correct': #1e8a2e,
+  'correct-start': #00a651,
+  'correct-end': #00b884,
+  'muted-bar': #b8b8b8,
+  'report': #7b61ff,
+  'report-end': #5b45d6,
+  // word cloud: a word keeps its colour (hash of the word)
+  'word-1': #1b4ca1,
+  'word-2': #7b61ff,
+  'word-3': #d9730d,
+  // countdown: running (the learner stage sets an orange one), closed
+  'countdown-running': #d93025,
+  'countdown-running-bg': #fdecea,
+  'countdown-closed': #6b6b6b,
+  'countdown-closed-bg': #ededed,
+  // pills: text on background
+  'live': #d93025,
+  'live-bg': #fdecea,
+  'showing': #f29100,
+  'showing-bg': #fff4e5,
+  'completed': #1e8a2e,
+  'completed-bg': #e8f5e9,
+  'joined': #1e8a2e,
+  'joined-bg': #e8f5e9,
+  'left': #6b6b6b,
+  'left-bg': #ededed,
+  'paused': #b26a00,
+  'paused-bg': #fff4e5,
+  'ended': #4d4d4d,
+  'ended-bg': #ededed,
+  // banners
+  'info': #1b4ca1,
+  'info-bg': #e8eef8,
+  'warn': #8a5300,
+  'warn-bg': #fff4e5,
+  'error': #b3261e,
+  'error-bg': #fdecea,
+  // surfaces and text
+  'surface': #ffffff,
+  'page-bg': #f5f7fa,
+  'border': #e0e4ea,
+  'text': #1f1f1f,
+  'text-muted': rgba(0, 0, 0, 0.6),
+  'avatar-bg': #dfe7f5,
+  // sizes
+  'radius': 12px,
+  'radius-pill': 999px,
+  'avatar-size': 36px,
+  'qr-size': 240px,
+  'gap': 16px,
+  // type
+  'font-heading': (Montserrat, Lato, 'Noto Sans Devanagari', sans-serif),
+  'font-body': (Lato, 'Noto Sans Devanagari', sans-serif),
+  // motion
+  'motion-fast': 200ms,
+  'motion-medium': 300ms,
+  'motion-slow': 400ms,
+);
+
+/// var(--li-<name>, <Figma value>)
+@function li($name) {
+  @if not map.has-key($li-play-tokens, $name) {
+    @error 'Unknown Live Interaction token: #{$name}';
+  }
+  @return var(--li-#{$name}, #{map.get($li-play-tokens, $name)});
+}
+
+/// Declares every token as a custom property, for a host that wants to see or set them all in one place
+@mixin li-play-token-vars {
+  @each $name, $value in $li-play-tokens {
+    --li-#{$name}: #{$value};
+  }
+}
+
+/// An option's image, under its text (answer form, bars, question list, report)
+@mixin li-option-image {
+  display: block;
+  max-width: 100%;
+  max-height: 120px;
+  margin-top: 6px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+
+/// Motion is off for people who ask for less of it
+@mixin li-reduced-motion {
+  @media (prefers-reduced-motion: reduce) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/// A row that slides in from the top when it is added (new participant, respondent, text answer)
+@mixin li-slide-in($duration: li('motion-fast')) {
+  animation: li-slide-in $duration ease-out both;
+  @include li-reduced-motion;
+
+  @keyframes li-slide-in {
+    from {
+      opacity: 0;
+      transform: translateY(-8px);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/// Fades content in (question change, panel swap)
+@mixin li-fade-in($duration: li('motion-fast')) {
+  animation: li-fade-in $duration ease-out both;
+  @include li-reduced-motion;
+
+  @keyframes li-fade-in {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/// A colour / filter / width change that eases
+@mixin li-transition($properties...) {
+  transition-property: $properties;
+  transition-duration: li('motion-medium');
+  transition-timing-function: ease-out;
+  @include li-reduced-motion;
+}
+
+/// A spinner ring; still (and the label carries the meaning) under reduced motion
+@mixin li-spinner($size: 16px, $width: 2px) {
+  box-sizing: border-box;
+  display: inline-block;
+  width: $size;
+  height: $size;
+  border: $width solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: li-spin 800ms linear infinite;
+  @include li-reduced-motion;
+
+  @keyframes li-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+/// The Q1 / Q2 badge; filled for the selected question
+@mixin li-qbadge {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid li('primary');
+  border-radius: 6px;
+  background: li('surface');
+  font-family: li('font-heading');
+  font-size: 12px;
+  font-weight: 700;
+  color: li('primary');
+  @include li-transition(color, background-color);
+
+  &.li-qbadge--filled {
+    background: li('primary');
+    color: #ffffff;
+  }
+}
+
+/// Sanitized rich text (question and option HTML): no outer margins, images kept small. Never upper-cased.
+@mixin li-rich-text($image-max: 240px) {
+  overflow-wrap: anywhere;
+
+  ::ng-deep {
+    p {
+      margin: 0;
+    }
+
+    img {
+      max-width: 100%;
+      max-height: $image-max;
+      object-fit: contain;
+    }
+  }
+}
+
+/// Clamps text to a number of lines
+@mixin li-clamp($lines: 4) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: $lines;
+  line-clamp: $lines;
+}
+
+/// An on / off switch on a native button (role="switch"); add .li-switch--on when on
+@mixin li-switch {
+  position: relative;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #b0b7c3;
+  cursor: pointer;
+  @include li-transition(background-color);
+
+  .li-switch-knob {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+    @include li-transition(transform);
+  }
+
+  &.li-switch--on {
+    background: li('primary');
+
+    .li-switch-knob {
+      transform: translateX(16px);
+    }
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.55;
+  }
+}

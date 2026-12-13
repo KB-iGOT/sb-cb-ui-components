@@ -1,0 +1,52 @@
+<div class="li-stage">
+  <sb-uic-li-play-header class="li-stage-header" [title]="group()?.title || ''" [questionCount]="questionCount()"
+    [createdOn]="group()?.createdOn || null" view="stage" [showBack]="false" [labels]="labels"
+    (viewChange)="onViewChange($event)">
+  </sb-uic-li-play-header>
+
+  <sb-uic-li-banner *ngIf="banner() as notice" class="li-stage-banner" [tone]="notice.tone" [text]="notice.text"
+    [actionLabel]="notice.action" (action)="retry()">
+  </sb-uic-li-banner>
+
+  <ng-container [ngSwitch]="screen()">
+    <section *ngSwitchCase="'waiting'" class="li-stage-screen li-stage-waiting" data-screen="waiting">
+      <sb-uic-li-qr-panel class="li-stage-qr" [imageUrl]="qrUrl()" [qrAlt]="labels.qrAlt" [blurred]="true"
+        [message]="waitingCaption()">
+      </sb-uic-li-qr-panel>
+    </section>
+
+    <section *ngSwitchCase="'qr'" class="li-stage-screen li-stage-join" data-screen="qr">
+      <sb-uic-li-qr-panel *ngIf="qrUrl(); else codeOnly" class="li-stage-qr" [imageUrl]="qrUrl()" [qrAlt]="labels.qrAlt"
+        [code]="rtsCode()" [codeLabel]="labels.joinCode" [blurred]="false">
+      </sb-uic-li-qr-panel>
+      <ng-template #codeOnly>
+        <div *ngIf="rtsCode()" class="li-stage-code">
+          <span class="li-stage-code-label">{{ labels.joinCode }}</span>
+          <span class="li-stage-code-value">{{ rtsCode() }}</span>
+        </div>
+      </ng-template>
+      <div class="li-stage-join-text">
+        <p class="li-stage-joined" aria-live="polite">
+          <mat-icon aria-hidden="true">group</mat-icon><span class="li-stage-joined-text">{{ joinedText() }}</span>
+        </p>
+        <p class="li-stage-waiting-start">{{ labels.stageWaitingToStart }}</p>
+      </div>
+    </section>
+
+    <section *ngSwitchCase="'live'" class="li-stage-screen li-stage-live" data-screen="live">
+      <sb-uic-li-live-results-card class="li-stage-card" [state]="card()" [labels]="labels" [large]="true"
+        [showHint]="false">
+      </sb-uic-li-live-results-card>
+    </section>
+
+    <section *ngSwitchCase="'end'" class="li-stage-screen li-stage-end" data-screen="end">
+      <mat-icon class="li-stage-end-icon" aria-hidden="true">celebration</mat-icon>
+      <h2 class="li-stage-end-title">{{ labels.stageThankYou }}</h2>
+      <p *ngIf="group()?.title" class="li-stage-end-form">{{ group()?.title }}</p>
+      <ul class="li-stage-end-stats">
+        <li class="li-stage-end-questions">{{ questionsRunText() }}</li>
+        <li class="li-stage-end-learners">{{ learnersJoinedText() }}</li>
+      </ul>
+    </section>
+  </ng-container>
+</div>

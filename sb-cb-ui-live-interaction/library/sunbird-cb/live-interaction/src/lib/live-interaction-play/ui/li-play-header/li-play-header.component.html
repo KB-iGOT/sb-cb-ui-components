@@ -1,0 +1,27 @@
+<header class="li-header">
+  <div class="li-header-main">
+    <button *ngIf="showBack" type="button" class="li-icon-btn li-header-back" [attr.aria-label]="labels.back"
+      (click)="back.emit()">
+      <mat-icon aria-hidden="true">arrow_back</mat-icon>
+    </button>
+    <div class="li-header-text">
+      <h1 class="li-header-title">{{ title }}</h1>
+      <p *ngIf="questionsText || createdAt !== null" class="li-header-meta">
+        <span *ngIf="questionsText" class="li-header-count">{{ questionsText }}</span>
+        <span *ngIf="questionsText && createdAt !== null" aria-hidden="true"> · </span>
+        <span *ngIf="createdAt !== null" class="li-header-created">{{ labels.createdOn }} {{ createdAt | date: 'MMM dd, yyyy' }}</span>
+      </p>
+    </div>
+  </div>
+
+  <div class="li-view-switch" role="group">
+    <button type="button" class="li-view-option" [class.active]="view === 'coordinator'"
+      [attr.aria-pressed]="view === 'coordinator'" (click)="select('coordinator')">
+      {{ labels.coordinatorView }}
+    </button>
+    <button type="button" class="li-view-option" [class.active]="view === 'stage'"
+      [attr.aria-pressed]="view === 'stage'" (click)="select('stage')">
+      {{ labels.stageView }}
+    </button>
+  </div>
+</header>

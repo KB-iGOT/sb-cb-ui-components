@@ -1,0 +1,35 @@
+<section class="li-live-card" [class.li-live-card--large]="large">
+  <header class="li-live-head">
+    <div class="li-live-title-row">
+      <h2 class="li-live-title">{{ labels.liveResults }}</h2>
+      <sb-uic-li-status-pill class="li-live-responded" kind="responded" [count]="state?.responded || 0"
+        [label]="labels.responded">
+      </sb-uic-li-status-pill>
+      <span class="li-live-spacer"></span>
+      <sb-uic-li-status-pill *ngIf="state?.status as pill" class="li-live-status" [kind]="pill.kind" [label]="pill.label">
+      </sb-uic-li-status-pill>
+    </div>
+    <p *ngIf="showHint && labels.liveResultsHint" class="li-live-hint">{{ labels.liveResultsHint }}</p>
+  </header>
+
+  <ng-container *ngIf="state?.question as question; else noQuestion">
+    <sb-uic-li-question-card class="li-live-question" [question]="question" [meta]="state!.meta" [large]="large">
+      <sb-uic-li-countdown *ngIf="state!.showCountdown" liCardAside [endsAt]="state!.endsAt"
+        [clockOffset]="state!.clockOffset" [closed]="state!.closed" [noLimitLabel]="labels.noTimeLimit"
+        [endingSoonSec]="state!.endingSoonSec" [endingSoonLabel]="labels.endingSoon">
+      </sb-uic-li-countdown>
+      <sb-uic-li-results [question]="question" [results]="state!.results" [total]="state!.responded"
+        [revealed]="state!.revealed" [correctIds]="state!.correctIds" [textItems]="state!.textItems"
+        [showNames]="state!.showNames" [emptyLabel]="labels.noResponses" [anonymousLabel]="state!.showNames ? null : labels.anonymous">
+      </sb-uic-li-results>
+    </sb-uic-li-question-card>
+  </ng-container>
+  <ng-template #noQuestion>
+    <p class="li-live-empty">{{ labels.noQuestions }}</p>
+  </ng-template>
+
+  <footer class="li-live-foot">
+    <span class="li-live-footer-text">{{ footer }}</span>
+    <span *ngIf="state?.resultsClosed" class="li-live-closed">{{ labels.resultsClosed }}</span>
+  </footer>
+</section>

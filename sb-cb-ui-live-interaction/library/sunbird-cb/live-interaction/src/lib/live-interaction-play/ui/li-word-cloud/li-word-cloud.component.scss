@@ -1,0 +1,60 @@
+@use '../../styles/li-play-tokens' as *;
+
+:host {
+  display: block;
+}
+
+.li-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 18px;
+  min-height: 160px;
+  margin: 0;
+  padding: 12px 8px;
+  list-style: none;
+  font-family: li('font-heading');
+}
+
+.li-cloud-word {
+  font-weight: 700;
+  line-height: 1.15;
+  text-transform: none;
+  white-space: nowrap;
+  transition: font-size li('motion-medium') ease-out;
+  animation: li-word-in 250ms ease-out both;
+  @include li-reduced-motion;
+
+  &.li-cloud-word--c0 {
+    color: li('word-1');
+  }
+
+  &.li-cloud-word--c1 {
+    color: li('word-2');
+  }
+
+  &.li-cloud-word--c2 {
+    color: li('word-3');
+  }
+}
+
+@keyframes li-word-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.li-cloud-empty {
+  margin: 32px 0;
+  font-family: li('font-body');
+  font-size: 13px;
+  text-align: center;
+  color: li('text-muted');
+}

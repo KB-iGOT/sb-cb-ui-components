@@ -1,0 +1,225 @@
+@use '../../styles/li-play-tokens' as *;
+
+// Projector sizes (screens spec §2.4): the question at 40px (the large card), options at 24px or more.
+
+:host {
+  display: block;
+  min-height: 100%;
+  background: li('page-bg');
+}
+
+.li-stage {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: li('gap');
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 20px 32px 32px;
+  font-family: li('font-body');
+  color: li('text');
+
+  @media (max-width: 600px) {
+    padding: 16px;
+  }
+}
+
+.li-stage-screen {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  @include li-fade-in;
+}
+
+// Waiting and QR
+
+// the QR fills most of the screen height: the panel's QR box reads --li-qr-size (li-qr-panel .li-qr-card)
+.li-stage-qr {
+  flex: 1 1 auto;
+  --li-qr-size: min(56vh, 520px);
+}
+
+.li-stage-waiting ::ng-deep .li-qr-message {
+  font-size: 28px;
+  line-height: 36px;
+}
+
+.li-stage-join {
+  gap: li('gap');
+}
+
+.li-stage-join ::ng-deep .li-qr-code-label {
+  font-size: 18px;
+}
+
+.li-stage-join ::ng-deep .li-qr-code-value {
+  font-size: 56px;
+  line-height: 64px;
+}
+
+.li-stage-code {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 320px;
+  border-radius: li('radius');
+  background: li('qr-panel');
+  color: #ffffff;
+}
+
+.li-stage-code-label {
+  font-size: 20px;
+  opacity: 0.85;
+}
+
+.li-stage-code-value {
+  font-family: li('font-heading');
+  font-size: 96px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: 0.12em;
+  word-break: break-all;
+}
+
+.li-stage-join-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 32px;
+  text-align: center;
+}
+
+.li-stage-joined,
+.li-stage-waiting-start {
+  margin: 0;
+  font-family: li('font-heading');
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 36px;
+}
+
+.li-stage-joined {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: li('primary');
+
+  .mat-icon {
+    width: 32px;
+    height: 32px;
+    font-size: 32px;
+  }
+}
+
+.li-stage-waiting-start {
+  color: li('text-muted');
+}
+
+// Live: options, open-ended cards and the meta line at projector size
+
+.li-stage-live ::ng-deep {
+  .li-qcard-meta {
+    font-size: 18px;
+  }
+
+  .li-bar-head {
+    margin-bottom: 8px;
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .li-bar-track {
+    height: 22px;
+  }
+
+  .li-bar-fill-percent {
+    font-size: 14px;
+  }
+
+  // seven options and more: two columns
+  .li-bars:has(> :nth-child(7)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 40px;
+  }
+
+  .li-bars.li-bars--scroll {
+    max-height: none;
+  }
+
+  .li-answers {
+    max-height: none;
+  }
+
+  .li-answer-text {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  .li-answer-meta {
+    font-size: 16px;
+    line-height: 22px;
+  }
+
+  .li-cloud {
+    min-height: 240px;
+  }
+}
+
+// End
+
+.li-stage-end {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 420px;
+  padding: 40px 24px;
+  border: 1px solid li('border');
+  border-radius: li('radius');
+  background: li('surface');
+  text-align: center;
+}
+
+.li-stage-end-icon {
+  width: 72px;
+  height: 72px;
+  font-size: 72px;
+  color: li('primary');
+}
+
+.li-stage-end-title {
+  margin: 0;
+  font-family: li('font-heading');
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 58px;
+}
+
+.li-stage-end-form {
+  margin: 0;
+  font-size: 28px;
+  line-height: 36px;
+  color: li('text-muted');
+}
+
+.li-stage-end-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 16px 48px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    font-family: li('font-heading');
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 36px;
+    color: li('primary');
+  }
+}
