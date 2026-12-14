@@ -2,6 +2,7 @@ import { Component, EventEmitter, HostBinding, Inject, Input, OnChanges, OnDestr
 import { MatDialog } from '@angular/material/dialog'
 import { Subscription } from 'rxjs'
 import { ConfirmationDialogComponent } from '../dialog-components/confirmation-dialog/confirmation-dialog.component'
+import { LiFormViewDialogComponent, LiFormViewDialogData } from '../live-interaction/li-form-view-dialog/li-form-view-dialog.component'
 import { LiFormSaved, LiveInteractionFormSummary } from '../live-interaction/models/live-interaction.model'
 import {
   SESSION_RESOURCE_DEFAULT_MAX,
@@ -81,11 +82,18 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
    * allow content uploads; null offers them all. Resources of a type left out can still be edited.
    */
   @Input() enabledTypes: SessionResourceTypeKey[] | null = null
+  /**
+   * true gives the Live Interaction picker a Content creator content tab: the locked Live Interaction rows, which
+   * can only be edited as a copy. The host decides who sees it, e.g. the Program Coordinator.
+   */
+  @Input() showCreatorLiveInteractions = false
 
   @Output() resourcesChange = new EventEmitter<SessionResource[]>()
   @Output() error = new EventEmitter<{ step: string, error: any }>()
 
   list: SessionResource[] = []
+  /** the picker's Content creator content tab; null without showCreatorLiveInteractions */
+  creatorForms: LiveInteractionFormSummary[] | null = null
   rows: SessionResourceRow[] = []
   types: SessionResourceTypeConfig[]
   /** every type the config enables; enabledTypes picks from these */
@@ -122,6 +130,10 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
       this.setList(this.resources || [])
     } else if (changes['lockedResources'] || changes['liveInteractionFirst'] || changes['disabled']) {
       this.buildRows()
+    }
+    if (changes['lockedResources'] || changes['showCreatorLiveInteractions'] || changes['programId']
+      || changes['sessionId']) {
+      this.creatorForms = this.buildCreatorForms()
     }
   }
 
@@ -230,8 +242,10 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
       return
     }
     // Use Interaction attaches a form as it is: the row keeps the session that owns it
-    const sourceSessionId = event.action === 'used' ? event.sourceSessionId : null
-    this.persist([...this.list, this.liveInteractionResource(event.groupId, event.title, sourceSessionId)], 'addLiveInteraction')
+    const resource = event.action === 'used'
+      ? this.attachedLiveInteraction(event.groupId, event.title, event.sourceSessionId)
+      : this.liveInteractionResource(event.groupId, event.title)
+    this.persist([...this.list, resource], 'addLiveInteraction')
   }
 
   /** forms were picked in Use Existing */
@@ -241,7 +255,7 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
       .filter(form => !attached.has(form.groupId))
       .slice(0, this.remainingSlots)
       // attached as they are: a form from another session keeps the session that owns it
-      .map(form => this.liveInteractionResource(form.groupId, form.title, form.sessionId))
+      .map(form => this.attachedLiveInteraction(form.groupId, form.title, form.sessionId))
     if (added.length) {
       this.persist([...this.list, ...added], 'attachLiveInteraction')
     }
@@ -249,6 +263,28 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
 
   onEditorCancelled(): void {
     this.editing = null
+  }
+
+  /**
+   * A Live Interaction name was clicked: its questions, read-only. Read from the session the form belongs to, as the
+   * picker does, so a creator's form shows in a batch session too. Not blocked while saving: it changes nothing.
+   */
+  view(resource: SessionResource): void {
+    if (!resource || resource.type !== 'liveInteraction') {
+      return
+    }
+    const data: LiFormViewDialogData = {
+      programId: this.programId,
+      groupId: resource.groupId || resource.identifier,
+      sessionId: resource.sourceSessionId || this.sessionId || null,
+      title: resource.name,
+    }
+    this.dialog.open(LiFormViewDialogComponent, {
+      width: '720px',
+      maxWidth: '95vw',
+      autoFocus: false,
+      data,
+    })
   }
 
   edit(resource: SessionResource): void {
@@ -383,6 +419,30 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
     return this.lockedResources || []
   }
 
+  /**
+   * The locked Live Interaction rows as picker forms. The creator saved them under the template session, which a
+   * batch session shares its sessionId with, unless the row names the session it came from.
+   */
+  private buildCreatorForms(): LiveInteractionFormSummary[] | null {
+    if (!this.showCreatorLiveInteractions) {
+      return null
+    }
+    return this.locked
+      .filter(resource => resource.type === 'liveInteraction' && resource.groupId)
+      .map(resource => ({
+        groupId: resource.groupId as string,
+        programId: this.programId,
+        sessionId: resource.sourceSessionId || this.sessionId,
+        title: resource.name,
+        createdBy: '',
+        createdByName: resource.addedBy || 'Content Creator',
+        createdOn: '',
+        questionCount: 0,
+        responseCount: 0,
+        locked: false,
+      }))
+  }
+
   private isLocked(resource: SessionResource): boolean {
     return this.locked.includes(resource)
   }
@@ -418,20 +478,25 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
       resource,
       typeLabel: type ? type.label : resource.type,
       canEdit: !locked && this.canEdit(resource) && !this.disabled,
-      showEdit: !this.isAttached(resource),
-      editHint: locked ? lockedHint
-        : resource.readonly ? 'Saved before resources; it can be deleted but not edited' : '',
+      // A row that can never be edited (creator's, attached, saved before resources) shows no ✎ at all.
+      showEdit: !locked && this.canEdit(resource),
+      editHint: '',
       canDelete: !locked && !this.disabled,
       deleteHint: locked ? lockedHint : '',
     }
   }
 
-  private liveInteractionResource(groupId: string, title: string, sourceSessionId?: string | null): SessionResource {
-    const resource: SessionResource = { identifier: groupId, groupId, name: title, type: 'liveInteraction', order: this.list.length + 1 }
-    // a form of this session's own is not "from" another session
-    if (sourceSessionId && sourceSessionId !== this.sessionId) {
-      resource.sourceSessionId = sourceSessionId
-    }
-    return resource
+  private liveInteractionResource(groupId: string, title: string): SessionResource {
+    return { identifier: groupId, groupId, name: title, type: 'liveInteraction', order: this.list.length + 1 }
+  }
+
+  /**
+   * A form attached as it is (Use Interaction / Use Existing) always keeps a sourceSessionId, so its row has no ✎.
+   * Batch sessions can share the session id of the form they use (or the form may not say), so the owner falls back
+   * to this session. Delete is unchanged: a host deletes a form for good only when it has no sourceSessionId or it
+   * equals the session, exactly as when the field was left out.
+   */
+  private attachedLiveInteraction(groupId: string, title: string, sourceSessionId?: string | null): SessionResource {
+    return { ...this.liveInteractionResource(groupId, title), sourceSessionId: sourceSessionId || this.sessionId }
   }
 }

@@ -56,12 +56,29 @@
 
 }
 
-.sr-col-name a {
+.sr-col-name a,
+.sr-col-name .sr-name-link {
   color: #1b4ca1;
   text-decoration: none;
 
   &:hover {
     text-decoration: underline;
+  }
+}
+
+// a Live Interaction name: opens its questions, so a button that looks like the links beside it
+.sr-col-name .sr-name-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid #1b4ca1;
+    outline-offset: 2px;
   }
 }
 

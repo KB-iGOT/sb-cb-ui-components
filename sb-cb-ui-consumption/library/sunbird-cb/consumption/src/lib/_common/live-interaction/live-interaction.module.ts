@@ -7,9 +7,11 @@ import { MatMenuModule } from '@angular/material/menu'
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner'
 import { MatTooltipModule } from '@angular/material/tooltip'
 import { LiCopyTitleDialogComponent } from './li-copy-title-dialog/li-copy-title-dialog.component'
+import { LiFormViewDialogComponent } from './li-form-view-dialog/li-form-view-dialog.component'
 import { LiFormBuilderComponent } from './li-form-builder/li-form-builder.component'
 import { LiFormsPickerDialogComponent } from './li-forms-picker-dialog/li-forms-picker-dialog.component'
 import { LiOptionListComponent } from './li-option-list/li-option-list.component'
+import { LiQuestionsListComponent } from './li-questions-list/li-questions-list.component'
 import { LiQuestionEditorComponent } from './li-question-editor/li-question-editor.component'
 import { LiRichTextComponent } from './li-rich-text/li-rich-text.component'
 import { LiveInteractionResourceComponent } from './live-interaction-resource/live-interaction-resource.component'
@@ -28,6 +30,8 @@ import { LiveInteractionResourceComponent } from './live-interaction-resource/li
     LiFormsPickerDialogComponent,
     LiCopyTitleDialogComponent,
     LiveInteractionResourceComponent,
+    LiQuestionsListComponent,
+    LiFormViewDialogComponent,
   ],
   imports: [
     CommonModule,
@@ -38,6 +42,13 @@ import { LiveInteractionResourceComponent } from './live-interaction-resource/li
     MatProgressSpinnerModule,
     MatTooltipModule,
   ],
-  exports: [LiFormBuilderComponent, LiFormsPickerDialogComponent, LiCopyTitleDialogComponent, LiveInteractionResourceComponent],
+  exports: [
+    LiFormBuilderComponent,
+    LiFormsPickerDialogComponent,
+    LiCopyTitleDialogComponent,
+    LiveInteractionResourceComponent,
+    LiQuestionsListComponent,
+    LiFormViewDialogComponent,
+  ],
 })
 export class LiveInteractionModule { }

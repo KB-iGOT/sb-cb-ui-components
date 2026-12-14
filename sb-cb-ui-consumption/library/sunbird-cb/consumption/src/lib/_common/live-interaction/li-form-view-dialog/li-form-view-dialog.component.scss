@@ -1,0 +1,100 @@
+@use '../li-controls' as *;
+
+.li-view {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px;
+}
+
+.li-view-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.li-view-title {
+  margin: 0;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #1f1f1f;
+  overflow-wrap: anywhere;
+
+  &::before {
+    display: none;
+  }
+}
+
+.li-view-x {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #4d4d4d;
+  cursor: pointer;
+
+  &:hover {
+    background: rgba(0, 0, 0, 0.06);
+  }
+
+  &:focus-visible {
+    outline: 2px solid $li-primary;
+    outline-offset: 2px;
+  }
+
+  .mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+    line-height: 18px;
+  }
+}
+
+.li-view-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 0 !important;
+  max-height: none;
+  overflow: visible;
+}
+
+.li-view-strip {
+  padding: 8px 12px;
+  border-radius: 4px;
+  background: #f1f1f1;
+  font-size: 13px;
+  color: $li-text;
+}
+
+.li-view-total {
+  font-weight: 600;
+}
+
+// the list scrolls inside; the header, strip and footer stay put
+.li-view-questions {
+  max-height: 60vh;
+}
+
+.li-view-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 0;
+  font-size: 13px;
+  color: $li-muted;
+}
+
+.li-view-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}

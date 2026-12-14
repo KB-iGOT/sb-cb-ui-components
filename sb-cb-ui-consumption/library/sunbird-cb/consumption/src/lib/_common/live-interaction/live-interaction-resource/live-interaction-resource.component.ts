@@ -45,6 +45,8 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
   @Input() editGroupId: string | null = null
   /** the session that owns the form being edited, when it was attached from another session (Use Interaction) */
   @Input() editSessionId: string | null = null
+  /** the content creator's forms for this session; given, the picker opens on a Content creator content tab */
+  @Input() creatorForms: LiveInteractionFormSummary[] | null = null
 
   /** a form made in the builder; attach it */
   @Output() formSaved = new EventEmitter<LiFormSaved>()
@@ -116,6 +118,9 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
       remainingSlots: this.remainingSlots,
       attachedGroupIds: this.attachedGroupIds,
       target: { programId: this.programId, sessionId: this.sessionId, batchId: this.batchId },
+    }
+    if (this.creatorForms) {
+      data.creatorForms = this.creatorForms
     }
     const ref = this.dialog.open<LiFormsPickerDialogComponent, LiPickerDialogData, LiPickerDialogResult>(
       LiFormsPickerDialogComponent,

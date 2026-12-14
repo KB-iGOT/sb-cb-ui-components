@@ -1,8 +1,8 @@
 import { Component, Inject, OnDestroy, OnInit } from '@angular/core'
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog'
 import { Subscription } from 'rxjs'
-import { LI_DEFAULT_PAGE_SIZE, LI_QUESTION_MODES, LI_QUESTION_TYPES } from '../constants/live-interaction.constants'
-import { LiFormSaved, LiOption, LiQuestion, LiReadResult, LiveInteractionFormSummary } from '../models/live-interaction.model'
+import { LI_DEFAULT_PAGE_SIZE } from '../constants/live-interaction.constants'
+import { LiFormSaved, LiReadResult, LiveInteractionFormSummary } from '../models/live-interaction.model'
 import { LiImageZoomService } from '../services/li-image-zoom.service'
 import { LiveInteractionService } from '../services/live-interaction.service'
 
@@ -13,7 +13,16 @@ export interface LiPickerDialogData {
   attachedGroupIds?: string[]
   /** the session Use Interaction attaches a form to */
   target: { programId: string, sessionId: string, batchId?: string | null }
+  /**
+   * The content creator's forms for this content (e.g. from its session template). Given, even empty, the dialog
+   * shows two tabs, opening on "Your contents": "Content creator content" with these forms, offering Edit Interaction only (a copy, so the
+   * creator's form is never changed), and "Your contents" with the search. Left out, the dialog shows the search alone.
+   */
+  creatorForms?: LiveInteractionFormSummary[] | null
 }
+
+/** creator: the content creator's forms; mine: the search */
+export type LiPickerTab = 'creator' | 'mine'
 
 /** A form's questions, read when its row is first expanded */
 export interface LiPickerFormDetails {
@@ -39,6 +48,7 @@ export type LiPickerDialogResult =
  * options. Edit Interaction opens the builder on a copy; Use Interaction attaches the form itself (its groupId and
  * source session), with no copy API call. A form the session already has is view-only: its row reads View and has
  * neither action (it is edited from the session's own resource row).
+ * Given creatorForms, it also has a "Content creator content" tab listing them with Edit Interaction only.
  */
 @Component({
   selector: 'sb-uic-li-forms-picker-dialog',
@@ -57,6 +67,10 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
   expandedGroupId: string | null = null
   /** each form read once, by groupId; a failed read is tried again on Retry */
   details = new Map<string, LiPickerFormDetails>()
+  /** the content creator's forms; null when the dialog has no tabs */
+  readonly creatorForms: LiveInteractionFormSummary[] | null
+  /** "Your contents" opens first, also when there are creator forms */
+  tab: LiPickerTab = 'mine'
 
   private searchSub: Subscription | null = null
   private readSubs: Subscription[] = []
@@ -69,10 +83,38 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
     private imageZoom: LiImageZoomService,
   ) {
     this.attached = new Set((data && data.attachedGroupIds) || [])
+    this.creatorForms = data && Array.isArray(data.creatorForms) ? data.creatorForms : null
   }
 
   ngOnInit(): void {
     this.search()
+  }
+
+  get hasTabs(): boolean {
+    return this.creatorForms !== null
+  }
+
+  get isCreatorTab(): boolean {
+    return this.tab === 'creator'
+  }
+
+  /** the open tab's forms */
+  get rows(): LiveInteractionFormSummary[] {
+    return this.isCreatorTab ? (this.creatorForms || []) : this.items
+  }
+
+  /** the Sr. No. of the open tab's first row, less one */
+  get rowOffset(): number {
+    return this.isCreatorTab ? 0 : this.page * this.pageSize
+  }
+
+  selectTab(tab: LiPickerTab): void {
+    if (tab === this.tab || (tab === 'creator' && !this.hasTabs)) {
+      return
+    }
+    this.tab = tab
+    this.expandedGroupId = null
+    this.imageZoom.hideHover()
   }
 
   ngOnDestroy(): void {
@@ -141,6 +183,23 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
     return this.attached.has(form.groupId)
   }
 
+  /**
+   * Edit Interaction is offered: on any content creator's form (it is shown on the session already, and Edit only
+   * changes a copy), and on a searched form the session does not have
+   */
+  canEdit(form: LiveInteractionFormSummary): boolean {
+    return this.isCreatorTab ? this.isCreatorForm(form) : !this.isAttached(form)
+  }
+
+  /** Use Interaction is offered on a searched form the session does not have; never on the creator's tab */
+  canUse(form: LiveInteractionFormSummary): boolean {
+    return !this.isCreatorTab && !this.isAttached(form)
+  }
+
+  private isCreatorForm(form: LiveInteractionFormSummary): boolean {
+    return !!this.creatorForms && this.creatorForms.some(item => item.groupId === form.groupId)
+  }
+
   toggleExpanded(form: LiveInteractionFormSummary): void {
     this.expandedGroupId = this.expandedGroupId === form.groupId ? null : form.groupId
     const known = this.details.get(form.groupId)
@@ -165,50 +224,9 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
     }))
   }
 
-  /** e.g. 'Single Choice · Graded', 'Word Cloud' */
-  questionLabel(question: LiQuestion): string {
-    const type = LI_QUESTION_TYPES.find(item => item.value === question.type)
-    const mode = (question.type === 'SINGLE' || question.type === 'MULTI')
-      ? LI_QUESTION_MODES.find(item => item.value === (question.mode || 'GRADED'))
-      : undefined
-    return [type ? type.label : question.type, mode ? mode.label : ''].filter(Boolean).join(' · ')
-  }
-
-  /** An image in a question or option (its own, or inside the rich text): a bigger view beside it */
-  onImageOver(event: Event): void {
-    const image = imageOf(event)
-    if (image) {
-      this.imageZoom.showHover(image)
-    }
-  }
-
-  onImageOut(event: Event): void {
-    if (imageOf(event)) {
-      this.imageZoom.hideHover()
-    }
-  }
-
-  /** Clicking an image opens it in full; the list scrolling moves the image from under its preview */
-  onImageClick(event: Event): void {
-    const image = imageOf(event)
-    if (image) {
-      event.preventDefault()
-      this.imageZoom.open(image)
-    }
-  }
-
-  onQuestionsScroll(): void {
-    this.imageZoom.hideHover()
-  }
-
-  /** a choice question's correct options; none for a poll */
-  isCorrect(question: LiQuestion, option: LiOption): boolean {
-    return question.mode !== 'POLL' && (question.correctOptionIds || []).indexOf(option.id) >= 0
-  }
-
   /** Edit Interaction: the builder opens on a copy, so the form itself is never changed */
   edit(form: LiveInteractionFormSummary, read: LiReadResult): void {
-    if (this.isAttached(form)) {
+    if (!this.canEdit(form)) {
       return
     }
     this.dialogRef.close({ action: 'edit', form, read })
@@ -220,7 +238,7 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
    */
   useTemplate(form: LiveInteractionFormSummary, read: LiReadResult): void {
     const target = this.data && this.data.target
-    if (!target || this.isAttached(form)) {
+    if (!target || !this.canUse(form)) {
       return
     }
     const saved: LiFormSaved = {
@@ -248,13 +266,4 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
   trackByGroup(_index: number, form: LiveInteractionFormSummary): string {
     return form.groupId
   }
-
-  trackByIndex(index: number): number {
-    return index
-  }
-}
-
-function imageOf(event: Event): HTMLImageElement | null {
-  const target = event.target as HTMLElement | null
-  return target && target.tagName === 'IMG' ? target as HTMLImageElement : null
 }

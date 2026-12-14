@@ -86,12 +86,6 @@ describe('LiFormsPickerDialogComponent', () => {
       expect(service.readGroup).not.toHaveBeenCalled()
     })
 
-    it('labels each question with its type, and mode for choice questions', () => {
-      create()
-      expect(component.questionLabel(questions[0] as any)).toBe('Single Choice · Poll')
-      expect(component.questionLabel({ type: 'MULTI', text: 'x' })).toBe('Multiple Choice · Graded')
-      expect(component.questionLabel(questions[1] as any)).toBe('Word Cloud')
-    })
   })
 
   it('searches again on paging, within the pages there are', () => {
@@ -134,53 +128,11 @@ describe('LiFormsPickerDialogComponent', () => {
     })
   })
 
-  describe('images in questions and options', () => {
-    const on = (target: any) => ({ target, preventDefault: jest.fn() } as any)
-
-    it('shows a bigger view of an image on hover, and drops it when the pointer leaves or the list scrolls', () => {
-      create()
-      const image = document.createElement('img')
-      component.onImageOver(on(image))
-      expect(imageZoom.showHover).toHaveBeenCalledWith(image)
-      component.onImageOut(on(image))
-      component.onQuestionsScroll()
-      expect(imageZoom.hideHover).toHaveBeenCalledTimes(2)
-    })
-
-    it('opens an image in full on click', () => {
-      create()
-      const image = document.createElement('img')
-      const click = on(image)
-      component.onImageClick(click)
-      expect(imageZoom.open).toHaveBeenCalledWith(image)
-      expect(click.preventDefault).toHaveBeenCalled()
-    })
-
-    it('ignores everything but images', () => {
-      create()
-      const text = document.createElement('span')
-      component.onImageOver(on(text))
-      component.onImageOut(on(text))
-      component.onImageClick(on(text))
-      expect(imageZoom.showHover).not.toHaveBeenCalled()
-      expect(imageZoom.hideHover).not.toHaveBeenCalled()
-      expect(imageZoom.open).not.toHaveBeenCalled()
-    })
-
-    it('closes any view when the dialog goes', () => {
-      create()
-      component.ngOnDestroy()
-      expect(imageZoom.hideHover).toHaveBeenCalled()
-      expect(imageZoom.close).toHaveBeenCalled()
-    })
-  })
-
-  it('marks the correct options of a graded question, and none of a poll', () => {
+  it('closes any image view when the dialog goes', () => {
     create()
-    const option = { id: 'o2', text: 'B' }
-    expect(component.isCorrect({ type: 'SINGLE', mode: 'GRADED', text: 'x', correctOptionIds: ['o2'] }, option)).toBe(true)
-    expect(component.isCorrect({ type: 'MULTI', mode: 'GRADED', text: 'x', correctOptionIds: ['o1'] }, option)).toBe(false)
-    expect(component.isCorrect({ type: 'SINGLE', mode: 'POLL', text: 'x', correctOptionIds: ['o2'] }, option)).toBe(false)
+    component.ngOnDestroy()
+    expect(imageZoom.hideHover).toHaveBeenCalled()
+    expect(imageZoom.close).toHaveBeenCalled()
   })
 
   it('returns createNew on Create New, nothing on Close', () => {
@@ -207,6 +159,67 @@ describe('LiFormsPickerDialogComponent', () => {
     failing.error(new Error('x'))
     expect(component.loadError).toContain('Couldn\'t load')
     expect(component.items).toEqual([])
+  })
+
+  describe('with the content creator\'s forms (Program Coordinator, BP Program Trainer)', () => {
+    const creator = [form('c1'), form('c2')]
+    const readC1 = { groupId: 'c1', programId: 'p', sessionId: 's', title: 'Form c1', questionCount: 0, locked: false, questions: [] }
+
+    it('opens on Your contents (searched), and lists the creator\'s forms on their tab without searching again', () => {
+      create({ remainingSlots: 2, target, creatorForms: creator })
+      expect(component.hasTabs).toBe(true)
+      expect(component.tab).toBe('mine')
+      expect(service.searchGroups).toHaveBeenCalledTimes(1)
+      expect(component.rows.map(row => row.groupId)).toEqual(['g1', 'g2', 'g3'])
+
+      component.toggleExpanded(form('g1'))
+      component.selectTab('creator')
+      expect(component.expandedGroupId).toBeNull()
+      expect(imageZoom.hideHover).toHaveBeenCalled()
+      expect(component.rows.map(row => row.groupId)).toEqual(['c1', 'c2'])
+      expect(component.rowOffset).toBe(0)
+
+      component.selectTab('mine')
+      expect(service.searchGroups).toHaveBeenCalledTimes(1)
+      expect(component.rows.map(row => row.groupId)).toEqual(['g1', 'g2', 'g3'])
+    })
+
+    it('offers Edit Interaction only on the creator\'s tab, even for a form the session already shows', () => {
+      create({ remainingSlots: 2, target, creatorForms: creator, attachedGroupIds: ['c1'] })
+      component.selectTab('creator')
+      expect(component.canEdit(form('c1'))).toBe(true)
+      expect(component.canUse(form('c1'))).toBe(false)
+      expect(component.canUse(form('c2'))).toBe(false)
+
+      component.useTemplate(form('c1'), readC1 as any)
+      expect(dialogRef.close).not.toHaveBeenCalled()
+      component.edit(form('c1'), readC1 as any)
+      expect(dialogRef.close).toHaveBeenCalledWith({ action: 'edit', form: form('c1'), read: readC1 })
+    })
+
+    it('keeps Your contents as it was: an attached form stays view-only there', () => {
+      create({ remainingSlots: 2, target, creatorForms: creator, attachedGroupIds: ['g1'] })
+      expect(component.canEdit(form('g1'))).toBe(false)
+      expect(component.canUse(form('g1'))).toBe(false)
+      expect(component.canEdit(form('g2'))).toBe(true)
+      expect(component.canUse(form('g2'))).toBe(true)
+    })
+
+    it('shows the tabs with an empty creator list, opening on Your contents', () => {
+      create({ remainingSlots: 2, target, creatorForms: [] })
+      expect(component.hasTabs).toBe(true)
+      expect(component.tab).toBe('mine')
+      expect(service.searchGroups).toHaveBeenCalledTimes(1)
+      component.selectTab('creator')
+      expect(component.rows).toEqual([])
+    })
+
+    it('has no tabs without them, and never shows the creator\'s tab', () => {
+      create()
+      expect(component.hasTabs).toBe(false)
+      component.selectTab('creator')
+      expect(component.tab).toBe('mine')
+    })
   })
 })
 
@@ -240,6 +253,14 @@ describe('LiveInteractionResourceComponent', () => {
       target: { programId: 'do_P1', sessionId: 'do_S1', batchId: null } })
     closed.next(undefined)
     expect(component.builderOpen).toBe(false)
+  })
+
+  it('hands the picker the content creator\'s forms when given', () => {
+    const creator = [{ groupId: 'c1', programId: 'do_P1', sessionId: 'do_S1', title: 'Creator form', createdBy: '',
+      createdByName: 'Content Creator', createdOn: '', questionCount: 0, responseCount: 0, locked: false }]
+    component.creatorForms = creator
+    component.useExisting()
+    expect(dialog.open.mock.calls[0][1].data.creatorForms).toBe(creator)
   })
 
   it('opens the builder when the picker asks for Create New', () => {

@@ -224,6 +224,8 @@ export * from './lib/_common/live-interaction/li-form-builder/li-form-builder.co
 export * from './lib/_common/live-interaction/li-form-builder/li-form-draft'
 export * from './lib/_common/live-interaction/li-forms-picker-dialog/li-forms-picker-dialog.component'
 export * from './lib/_common/live-interaction/li-copy-title-dialog/li-copy-title-dialog.component'
+export * from './lib/_common/live-interaction/li-questions-list/li-questions-list.component'
+export * from './lib/_common/live-interaction/li-form-view-dialog/li-form-view-dialog.component'
 export * from './lib/_common/live-interaction/live-interaction-resource/live-interaction-resource.component'
 export * from './lib/_common/live-interaction/li-rich-text/li-rich-text.component'
 export * from './lib/_common/live-interaction/services/li-image-upload.service'

@@ -14,8 +14,13 @@
         [class.active]="row.resource.identifier === activeIdentifier">
         <td class="sr-col-no">{{ i + 1 }}</td>
         <td class="sr-col-name">
-          <a *ngIf="row.resource.artifactUrl; else plainName" [href]="row.resource.artifactUrl" target="_blank"
-            rel="noopener">{{ row.resource.name }}</a>
+          <button *ngIf="row.resource.type === 'liveInteraction'; else fileName" type="button" class="sr-name-link"
+            [attr.aria-label]="'View questions of ' + row.resource.name" (click)="view.emit(row.resource)">
+            {{ row.resource.name }}</button>
+          <ng-template #fileName>
+            <a *ngIf="row.resource.artifactUrl; else plainName" [href]="row.resource.artifactUrl" target="_blank"
+              rel="noopener">{{ row.resource.name }}</a>
+          </ng-template>
           <ng-template #plainName>{{ row.resource.name }}</ng-template>
         </td>
         <td class="sr-col-type">{{ row.typeLabel }}</td>

@@ -13,4 +13,13 @@ describe('ResourceListTableComponent', () => {
     table.rows = [row(), row('Content Creator')]
     expect(table.showAddedBy).toBe(true)
   })
+
+  it('asks to view a Live Interaction when its name is clicked', () => {
+    const table = new ResourceListTableComponent()
+    const viewed: any[] = []
+    table.view.subscribe(resource => viewed.push(resource))
+    const resource = { identifier: 'g1', groupId: 'g1', name: 'Warm up', type: 'liveInteraction' as const, order: 1 }
+    table.view.emit(resource)
+    expect(viewed).toEqual([resource])
+  })
 })

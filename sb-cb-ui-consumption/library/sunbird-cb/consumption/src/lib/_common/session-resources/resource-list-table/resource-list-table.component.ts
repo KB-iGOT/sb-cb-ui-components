@@ -29,6 +29,8 @@ export class ResourceListTableComponent {
   @Input() rows: SessionResourceRow[] = []
   /** the row being edited, highlighted */
   @Input() activeIdentifier: string | null = null
+  /** a Live Interaction name was clicked: show its questions */
+  @Output() view = new EventEmitter<SessionResource>()
   @Output() edit = new EventEmitter<SessionResource>()
   @Output() remove = new EventEmitter<SessionResource>()
 

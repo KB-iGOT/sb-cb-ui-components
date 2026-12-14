@@ -32,7 +32,7 @@
         [attachedGroupIds]="attachedGroupIds" [discardLabel]="discardLabel" [titleMinLength]="titleMinLength"
         [titleMaxLength]="titleMaxLength" [titlePattern]="liveInteractionTitlePattern"
         [titlePatternError]="liveInteractionTitlePatternError" [disabled]="saving" [editGroupId]="editingGroupId"
-        [editSessionId]="editingSessionId"
+        [editSessionId]="editingSessionId" [creatorForms]="creatorForms"
         (formSaved)="onFormSaved($event)" (formsPicked)="onFormsPicked($event)" (cancelled)="onEditorCancelled()">
       </sb-uic-live-interaction-resource>
     </div>
@@ -42,6 +42,7 @@
   </div>
 
   <sb-uic-resource-list-table class="sr-table-block" [rows]="rows"
-    [activeIdentifier]="editing ? editing.identifier : null" (edit)="edit($event)" (remove)="remove($event)">
+    [activeIdentifier]="editing ? editing.identifier : null" (view)="view($event)"
+    (edit)="edit($event)" (remove)="remove($event)">
   </sb-uic-resource-list-table>
 </section>

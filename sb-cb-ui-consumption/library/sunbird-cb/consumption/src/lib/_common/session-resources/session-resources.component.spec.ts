@@ -1,4 +1,5 @@
 import { Subject } from 'rxjs'
+import { LiFormViewDialogComponent } from '../live-interaction/li-form-view-dialog/li-form-view-dialog.component'
 import { SessionResource } from './models/session-resource.model'
 import { SessionResourcesComponent } from './session-resources.component'
 import { SessionResourceDataSource } from './tokens/session-resource.tokens'
@@ -194,15 +195,32 @@ describe('SessionResourcesComponent', () => {
     })
   })
 
-  it('keeps the owning session of a picked form from another session, not of its own', async () => {
+  it('marks every picked form as attached: its owning session, else this one, and no edit for any', async () => {
     create()
     component.onFormsPicked([
       { groupId: 'g1', title: 'Other', sessionId: 'do_other' } as any,
       { groupId: 'g2', title: 'Own', sessionId: 'do_session' } as any,
+      { groupId: 'g3', title: 'Unknown' } as any,
     ])
     await flush()
-    expect(component.list[0].sourceSessionId).toBe('do_other')
-    expect(component.list[1].sourceSessionId).toBeUndefined()
+    expect(component.list.map(item => item.sourceSessionId)).toEqual(['do_other', 'do_session', 'do_session'])
+    expect(component.rows.map(row => row.showEdit)).toEqual([false, false, false])
+  })
+
+  it('offers no edit for a form used as it is from the same session (a batch session shares the session id)', async () => {
+    create()
+    component.onFormSaved({ action: 'used', groupId: 'g6', programId: 'p', sessionId: 'do_session', batchId: 'b1', title: 'Shared',
+      questionCount: 1, updatedOn: 't', sourceSessionId: 'do_session' })
+    await flush()
+    component.onFormSaved({ action: 'used', groupId: 'g7', programId: 'p', sessionId: 'do_session', batchId: 'b1', title: 'No owner',
+      questionCount: 1, updatedOn: 't', sourceSessionId: null })
+    await flush()
+    expect(component.list.map(item => item.sourceSessionId)).toEqual(['do_session', 'do_session'])
+    for (const row of component.rows) {
+      expect(row.showEdit).toBe(false)
+      expect(row.canEdit).toBe(false)
+      expect(row.canDelete).toBe(true)
+    }
   })
 
   it('asks the host to remove what goes with a resource, then stores the list without it', async () => {
@@ -257,7 +275,22 @@ describe('SessionResourcesComponent', () => {
   it('does not edit legacy rows', () => {
     create([{ ...html, readonly: true }, li])
     expect(component.rows.map(row => row.canEdit)).toEqual([false, true])
+    expect(component.rows.map(row => row.showEdit)).toEqual([false, true])
     component.edit(component.list[0])
+    expect(component.editing).toBeNull()
+  })
+
+  it('shows a Live Interaction\'s questions read-only, from the session that owns it', () => {
+    create([html, li, { identifier: 'g2', groupId: 'g2', name: 'Quiz', type: 'liveInteraction', order: 3, sourceSessionId: 'do_other' }])
+    component.view(component.list[0])
+    expect(dialog.open).not.toHaveBeenCalled()
+
+    component.view(component.list[1])
+    expect(dialog.open.mock.calls[0][0]).toBe(LiFormViewDialogComponent)
+    expect(dialog.open.mock.calls[0][1].data).toEqual({ programId: 'do_program', groupId: 'g1', sessionId: 'do_session', title: 'Warm up' })
+
+    component.view(component.list[2])
+    expect(dialog.open.mock.calls[1][1].data).toEqual({ programId: 'do_program', groupId: 'g2', sessionId: 'do_other', title: 'Quiz' })
     expect(component.editing).toBeNull()
   })
 
@@ -346,9 +379,11 @@ describe('SessionResourcesComponent', () => {
 
       expect(component.rows.map(row => row.resource.identifier)).toEqual(['do_c1', 'url-1'])
       expect(component.rows[0].canEdit).toBe(false)
+      expect(component.rows[0].showEdit).toBe(false)
       expect(component.rows[0].canDelete).toBe(false)
       expect(component.rows[0].deleteHint).toContain('content creator')
       expect(component.rows[1].canEdit).toBe(true)
+      expect(component.rows[1].showEdit).toBe(true)
       expect(component.remainingSlots).toBe(0)
 
       component.edit(creatorHtml)
@@ -365,6 +400,24 @@ describe('SessionResourcesComponent', () => {
       await flush()
 
       expect(dataSource.saveResources.mock.calls[0][1].map((r: SessionResource) => r.identifier)).toEqual(['url-1', 'g2'])
+    })
+
+    it('hands the picker the creator\'s Live Interactions only when the host asks', () => {
+      const creatorLiOther: SessionResource = { ...creatorLi, identifier: 'cg2', groupId: 'cg2', name: 'Other poll', sourceSessionId: 'do_template' }
+      createPc([pcLi], [creatorHtml, creatorLi, creatorLiOther])
+      expect(component.creatorForms).toBeNull()
+
+      component.showCreatorLiveInteractions = true
+      component.ngOnChanges({ showCreatorLiveInteractions: {} as any })
+      expect(component.creatorForms).toEqual([
+        expect.objectContaining({ groupId: 'cg1', programId: 'do_program', sessionId: 'do_session', title: 'Creator poll',
+          createdByName: 'Content Creator' }),
+        expect.objectContaining({ groupId: 'cg2', sessionId: 'do_template', title: 'Other poll' }),
+      ])
+
+      component.lockedResources = [creatorHtml]
+      component.ngOnChanges({ lockedResources: {} as any })
+      expect(component.creatorForms).toEqual([])
     })
 
     it('lists Live Interaction first: creator rows, then the PC rows in order', () => {
