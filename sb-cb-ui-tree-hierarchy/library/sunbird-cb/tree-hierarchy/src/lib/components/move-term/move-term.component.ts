@@ -1,5 +1,6 @@
 import { Component, Inject, OnDestroy, OnInit } from '@angular/core'
 import { FormControl } from '@angular/forms'
+import { HttpErrorResponse } from '@angular/common/http'
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog'
 import { MatSelect } from '@angular/material/select'
 import { MatSnackBar } from '@angular/material/snack-bar'
@@ -240,16 +241,30 @@ export class MoveTermComponent implements OnInit, OnDestroy {
       )
       .subscribe(res => {
         if (!this.treeHierarchySvc.isActionSuccess(res)) {
-          this.snackBar.open((res && res.params && res.params.errmsg) || 'Error in moving the organisation', 'cancel')
+          this.snackBar.open(this.treeHierarchySvc.getApiErrorMessage(res) || 'Error in moving the organisation', 'cancel')
           return
         }
         this.snackBar.open('Organisation moved successfully')
         // the tree view reloads the hierarchy when the dialog closes with moved: true
         this.dialogRef.close({ moved: true, organisation: this.data.organisation, newParent, response: res })
-      }, err => {
+      }, (err: HttpErrorResponse) => {
         console.error('Error in moving organisation', err)
-        const errMsg = err && err.error && err.error.params && err.error.params.errmsg
-        this.snackBar.open(errMsg || 'Error in moving the organisation', 'cancel')
+        let errMsg = 'Error in moving the organisation'
+        if (err && err.status === 400) {
+          // 400 BAD_REQUEST: { responseCode: 'BAD_REQUEST', params: { status: 'FAILED', errmsg: '...' }, result: {} }
+          let errBody = err.error
+          if (typeof errBody === 'string') {
+            try {
+              errBody = JSON.parse(errBody)
+            } catch {
+              errBody = null
+            }
+          }
+          if (errBody && errBody.params && errBody.params.errmsg) {
+            errMsg = errBody.params.errmsg
+          }
+        }
+        this.snackBar.open(errMsg, 'cancel')
       })
   }
 
