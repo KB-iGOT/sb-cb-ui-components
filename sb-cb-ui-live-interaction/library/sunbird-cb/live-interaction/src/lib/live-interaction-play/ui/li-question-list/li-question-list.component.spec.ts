@@ -73,7 +73,7 @@ describe('LiQuestionListComponent', () => {
     ;(row(2).querySelector('.li-qrow-toggle') as HTMLButtonElement).click()
     fixture.detectChanges()
     expect((row(1).querySelector('.li-qrow-option input') as HTMLInputElement).type).toBe('checkbox')
-    expect(row(2).querySelector('.li-qrow-hint')!.textContent!.trim()).toBe('Learners answer in 1 to 3 words')
+    expect(row(2).querySelector('.li-qrow-hint')!.textContent!.trim()).toBe('Learners answer in one word')
 
     ;(row(0).querySelector('.li-qrow-toggle') as HTMLButtonElement).click()
     fixture.detectChanges()

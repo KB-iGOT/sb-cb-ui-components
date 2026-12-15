@@ -108,8 +108,8 @@ let liReportQuestionSeq = 0
 
 /**
  * One question of the report (screens spec §2.5, frames 13–14): purple number badge, the question, its type line,
- * "N responses" and "N% correct", the results (purple / green bars, word cloud, anonymous answer cards) and the
- * coordinator-only "Who responded" drill-down. Respondents load on demand through respondentsLoader, once per
+ * "N responses" and "N% correct", the results (purple / green bars, word cloud, open-ended answer cards with
+ * the learner's name, six until View more) and the coordinator-only "Who responded" drill-down (not for open-ended). Respondents load on demand through respondentsLoader, once per
  * question and option; each request has its own loading, empty and error (Retry) state. Without a loader, or with
  * no responses, the toggle is hidden.
  */
@@ -157,6 +157,11 @@ export class LiReportQuestionComponent implements OnChanges, OnDestroy {
     return !!this.question && (this.question.type === 'SINGLE' || this.question.type === 'MULTI')
   }
 
+  /** open-ended: each card carries its learner's name, so there is no Who responded */
+  get isText(): boolean {
+    return !!this.question && this.question.type === 'TEXT'
+  }
+
   get number(): number {
     return this.question ? this.question.index + 1 : 0
   }
@@ -169,7 +174,7 @@ export class LiReportQuestionComponent implements OnChanges, OnDestroy {
     this.results = report ? { total: this.total, counts: report.counts, words: report.words } : null
     this.textItems = (report && Array.isArray(report.textAnswers) ? report.textAnswers : [])
       .filter(answer => !!answer && typeof answer.text === 'string')
-      .map(answer => ({ text: answer.text }))
+      .map(answer => answer.name ? { text: answer.text, name: answer.name } : { text: answer.text })
     this.typeLine = liReportTypeLine(question, labels)
     this.typeIcon = question ? LI_REPORT_TYPE_ICONS[question.type] || '' : ''
     this.responsesText = (this.total === 1 ? labels.reportResponse : labels.reportResponses).replace('{n}', String(this.total))
@@ -194,9 +199,9 @@ export class LiReportQuestionComponent implements OnChanges, OnDestroy {
     this.subs.clear()
   }
 
-  /** Who responded / Hide respondents (only with responses); the panel opens on the first option */
+  /** Who responded / Hide respondents (only with responses, never open-ended); the panel opens on the first option */
   toggle(): void {
-    if (!this.question || !this.respondentsLoader || !this.total) {
+    if (!this.question || !this.respondentsLoader || !this.total || this.isText) {
       return
     }
     const index = this.question.index

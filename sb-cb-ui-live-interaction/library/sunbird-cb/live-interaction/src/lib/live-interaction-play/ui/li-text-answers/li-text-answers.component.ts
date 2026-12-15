@@ -27,8 +27,34 @@ export class LiTextAnswersComponent implements OnChanges {
   @Input() emptyLabel: string | null = null
   /** in place of the name when names are hidden, e.g. "Anonymous"; nothing when null */
   @Input() anonymousLabel: string | null = null
+  /** at most this many cards until View more; every card when null */
+  @Input() limit: number | null = null
+  @Input() viewMoreLabel: string | null = null
+  @Input() viewLessLabel: string | null = null
 
   cards: LiTextAnswerCard[] = []
+  /** View more was pressed */
+  expanded = false
+
+  /** the limit as a whole number, or null for none */
+  get max(): number | null {
+    const limit = Math.floor(Number(this.limit))
+    return this.limit !== null && this.limit !== undefined && isFinite(limit) && limit > 0 ? limit : null
+  }
+
+  /** more cards than the limit */
+  get hasMore(): boolean {
+    const max = this.max
+    return max !== null && this.cards.length > max
+  }
+
+  get shown(): LiTextAnswerCard[] {
+    return this.hasMore && !this.expanded ? this.cards.slice(0, this.max!) : this.cards
+  }
+
+  toggleMore(): void {
+    this.expanded = !this.expanded
+  }
 
   get columnCount(): number {
     return Math.min(3, Math.max(1, Math.floor(Number(this.columns) || 1)))

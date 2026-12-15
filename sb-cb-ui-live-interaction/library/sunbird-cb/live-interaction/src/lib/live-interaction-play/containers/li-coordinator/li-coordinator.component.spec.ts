@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { MatDialog } from '@angular/material/dialog'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { NoopAnimationsModule } from '@angular/platform-browser/animations'
-import { of, throwError } from 'rxjs'
+import { Subject, of, throwError } from 'rxjs'
 import { ConfigurationsService, EventService } from '@sunbird-cb/utils-v2'
 import { LiveInteractionPlayModule } from '../../live-interaction-play.module'
 import { LiConfirmDialogComponent } from '../../ui/li-confirm-dialog/li-confirm-dialog.component'
@@ -47,6 +47,8 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
   let snackBar: { open: jest.Mock }
   /** setup opens the socket as if the PC had launched; false: the page as loaded, before Launch */
   let launched: boolean
+  /** set: the tab input before init, as from ?tab= */
+  let initialTab: string | null | undefined
 
   function setup(options: FakeRtsOptions = {}, hostOverrides: Partial<LiPlayHost> = {}, extraProviders: any[] = []): void {
     fake = new FakeRtsConnection(options)
@@ -77,6 +79,9 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     fixture = TestBed.createComponent(LiCoordinatorComponent)
     component = fixture.componentInstance
     fixture.componentRef.setInput('context', context)
+    if (initialTab !== undefined) {
+      fixture.componentRef.setInput('tab', initialTab)
+    }
     fixture.detectChanges()
     if (launched) {
       fake.connect('ABC123')
@@ -114,6 +119,7 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
 
   beforeEach(() => {
     launched = true
+    initialTab = undefined
     MockBroadcastChannel.instances = []
     ;(globalThis as any).BroadcastChannel = MockBroadcastChannel
   })
@@ -580,8 +586,10 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     fake.simulateClose(1000)
     render()
     expect(element.querySelector('.li-qr-card--blurred')).toBeTruthy()
-    expect(text('.li-qr-message')).toBe('Session ended')
+    expect(text('.li-qr-message')).toBe('Session has ended')
     expect(launchButton()).toBeNull()
+    expect(element.querySelector('.li-qr-stage-btn')).toBeNull()
+    expect(text('.li-qr-stage-note')).toContain('Session already completed')
     expect(element.querySelector('sb-uic-li-banner')).toBeNull()
     expect(fake.passCount).toBe(1)
     expect(text('.li-run-status')).toBe('Ended')
@@ -647,6 +655,73 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     render()
     expect(all('.li-tab')[0].classList).toContain('active')
     expect(element.querySelector('.li-lobby')).toBeTruthy()
+  })
+
+  describe('a run the read says has ended (liveStatus ENDED)', () => {
+    const endedGroup = () => of({
+      groupId: 'group-1', title: 'Design Understanding', questionCount: 14, liveStatus: 'ENDED',
+      launchedOn: '2026-05-20 12:09:24', endedOn: '2026-05-20 12:12:54', endReason: 'ENDED_BY_COORDINATOR',
+    })
+    let getReport: jest.Mock
+
+    beforeEach(() => {
+      launched = false
+      getReport = jest.fn(() => of({ roomId: 'room-1', questions: [] }))
+    })
+
+    it('opens on Reports, tells the host, and loads the report', () => {
+      setup({}, { getQuestionGroup: jest.fn(endedGroup), getReport })
+      const shown = all('.li-tab')
+      expect(shown[2].classList).toContain('active')
+      expect(shown[0].classList).not.toContain('active')
+      expect(getReport).toHaveBeenCalledTimes(1)
+      expect(text('.li-run-status')).toBe('Ended')
+    })
+
+    it('emits tabChange "reports" for the host to sync ?tab=', () => {
+      const tabs: string[] = []
+      const group$ = new Subject<any>()
+      setup({}, { getQuestionGroup: jest.fn(() => group$), getReport })
+      component.tabChange.subscribe((tab: string) => tabs.push(tab))
+      endedGroup().subscribe(group => group$.next(group))
+      render()
+      expect(tabs).toEqual(['reports'])
+      expect(all('.li-tab')[2].classList).toContain('active')
+    })
+
+    it('lobby: "Session has ended", no Launch interaction; deck: closed, not "yet to be launched"', () => {
+      setup({}, { getQuestionGroup: jest.fn(endedGroup), getReport })
+      all('.li-tab')[0].click()
+      render()
+      expect(text('.li-qr-message')).toBe('Session has ended')
+      expect(launchButton()).toBeNull()
+      expect(element.querySelector('.li-qr-card--blurred')).toBeTruthy()
+
+      all('.li-tab')[1].click()
+      render()
+      expect(element.querySelector('.li-deck-banner--waiting')).toBeNull()
+    })
+
+    it('stays on the tab ?tab= asked for', () => {
+      initialTab = 'lobby'
+      setup({}, { getQuestionGroup: jest.fn(endedGroup), getReport })
+      expect(all('.li-tab')[0].classList).toContain('active')
+      expect(text('.li-qr-message')).toBe('Session has ended')
+      expect(launchButton()).toBeNull()
+    })
+
+    it('NOT_STARTED and LIVE keep the lobby with Launch interaction', () => {
+      setup({}, { getQuestionGroup: jest.fn(() => of({ groupId: 'group-1', title: 'T', liveStatus: 'NOT_STARTED' })), getReport })
+      expect(all('.li-tab')[0].classList).toContain('active')
+      expect(launchButton()).toBeTruthy()
+      expect(text('.li-qr-message')).toBe('')
+      fixture.destroy()
+      TestBed.resetTestingModule()
+
+      setup({}, { getQuestionGroup: jest.fn(() => of({ groupId: 'group-1', title: 'T', liveStatus: 'LIVE' })), getReport })
+      expect(all('.li-tab')[0].classList).toContain('active')
+      expect(launchButton()).toBeTruthy()
+    })
   })
 
   it('goes back at once before launch, and after confirming while live', async () => {

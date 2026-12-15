@@ -156,8 +156,9 @@ export function liAnswerValid(question: LiPlayQuestion | null, answer: LiAnswerV
     case 'MULTI':
       return !!answer.choice && answer.choice.length >= 1
     case 'WORD_CLOUD': {
-      const words = (answer.words || []).map(word => word.trim()).filter(Boolean)
-      return words.length >= 1 && words.length <= liMaxWords(question)
+      // one word: no spaces in it or around it
+      const words = answer.words || []
+      return words.length >= 1 && words.length <= liMaxWords(question) && words.every(word => !!word && !/\s/.test(word))
         && (!question.maxChars || words.every(word => word.length <= (question.maxChars as number)))
     }
     case 'TEXT': {
@@ -171,7 +172,7 @@ export function liAnswerValid(question: LiPlayQuestion | null, answer: LiAnswerV
 
 /**
  * The SUBMIT_ANSWER data (cb-ext-rts-service RTS-WebSocket-Protocol.md §5.6): pushId plus choice (option ids, not
- * positions), words (1–3) or text, by the question's type.
+ * positions), words (one word) or text, by the question's type.
  */
 export function liSubmitAnswerBody(push: LiPush, answer: LiAnswerValue): any {
   const body: any = { pushId: push.pushId }

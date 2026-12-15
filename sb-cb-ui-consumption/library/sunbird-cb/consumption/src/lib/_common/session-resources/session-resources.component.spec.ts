@@ -123,10 +123,10 @@ describe('SessionResourcesComponent', () => {
   it('attaches a form used as it is with the session that owns it, and offers no edit for it', async () => {
     create([html])
     component.onFormSaved({ action: 'used', groupId: 'g5', programId: 'p', sessionId: 'do_session', batchId: null, title: 'Poll',
-      questionCount: 1, updatedOn: 't', sourceSessionId: 'do_other' })
+      questionCount: 1, updatedOn: 't', sourceSessionId: 'do_other', sourceProgramId: 'do_other_program' })
     await flush()
     expect(component.list[1]).toEqual({ identifier: 'g5', groupId: 'g5', name: 'Poll', type: 'liveInteraction', order: 2,
-      sourceSessionId: 'do_other' })
+      sourceSessionId: 'do_other', sourceProgramId: 'do_other_program' })
 
     const row = component.rows.find(item => item.resource.identifier === 'g5')!
     expect(row.showEdit).toBe(false)
@@ -198,13 +198,25 @@ describe('SessionResourcesComponent', () => {
   it('marks every picked form as attached: its owning session, else this one, and no edit for any', async () => {
     create()
     component.onFormsPicked([
-      { groupId: 'g1', title: 'Other', sessionId: 'do_other' } as any,
+      { groupId: 'g1', title: 'Other', sessionId: 'do_other', programId: 'do_other_program' } as any,
       { groupId: 'g2', title: 'Own', sessionId: 'do_session' } as any,
       { groupId: 'g3', title: 'Unknown' } as any,
     ])
     await flush()
     expect(component.list.map(item => item.sourceSessionId)).toEqual(['do_other', 'do_session', 'do_session'])
+    expect(component.list.map(item => item.sourceProgramId)).toEqual(['do_other_program', 'do_program', 'do_program'])
     expect(component.rows.map(row => row.showEdit)).toEqual([false, false, false])
+  })
+
+  it('never gives a form from another session this program: it may belong to another one', async () => {
+    create()
+    component.onFormsPicked([{ groupId: 'g4', title: 'Other, program unknown', sessionId: 'do_other' } as any])
+    await flush()
+    component.onFormSaved({ action: 'used', groupId: 'g5', programId: 'do_program', sessionId: 'do_session', batchId: null, title: 'Poll',
+      questionCount: 1, updatedOn: 't', sourceSessionId: 'do_other' })
+    await flush()
+    expect(component.list.map(item => [item.sourceSessionId, item.sourceProgramId]))
+      .toEqual([['do_other', undefined], ['do_other', undefined]])
   })
 
   it('offers no edit for a form used as it is from the same session (a batch session shares the session id)', async () => {
@@ -280,7 +292,7 @@ describe('SessionResourcesComponent', () => {
     expect(component.editing).toBeNull()
   })
 
-  it('shows a Live Interaction\'s questions read-only, from the session that owns it', () => {
+  it('shows a Live Interaction\'s questions read-only, read for this program and session first', () => {
     create([html, li, { identifier: 'g2', groupId: 'g2', name: 'Quiz', type: 'liveInteraction', order: 3, sourceSessionId: 'do_other' }])
     component.view(component.list[0])
     expect(dialog.open).not.toHaveBeenCalled()
@@ -290,8 +302,18 @@ describe('SessionResourcesComponent', () => {
     expect(dialog.open.mock.calls[0][1].data).toEqual({ programId: 'do_program', groupId: 'g1', sessionId: 'do_session', title: 'Warm up' })
 
     component.view(component.list[2])
-    expect(dialog.open.mock.calls[1][1].data).toEqual({ programId: 'do_program', groupId: 'g2', sessionId: 'do_other', title: 'Quiz' })
+    expect(dialog.open.mock.calls[1][1].data).toEqual({ programId: 'do_program', groupId: 'g2', sessionId: 'do_session', title: 'Quiz' })
     expect(component.editing).toBeNull()
+  })
+
+  it('reads a used Live Interaction with the program and session it came from only when this one\'s are not set', () => {
+    create([{ identifier: 'g2', groupId: 'g2', name: 'Quiz', type: 'liveInteraction', order: 1, sourceSessionId: 'do_other',
+      sourceProgramId: 'do_other_program' }])
+    component.programId = ''
+    component.sessionId = ''
+    component.view(component.list[0])
+    expect(dialog.open.mock.calls[0][1].data)
+      .toEqual({ programId: 'do_other_program', groupId: 'g2', sessionId: 'do_other', title: 'Quiz' })
   })
 
   it('edits a Live Interaction row by its group id, and renames the row on Update', async () => {

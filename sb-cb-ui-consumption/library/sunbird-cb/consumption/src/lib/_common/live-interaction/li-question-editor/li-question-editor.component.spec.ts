@@ -56,17 +56,17 @@ describe('LiQuestionEditorComponent', () => {
     expect(component.issueMessages).toEqual([])
   })
 
-  it('Max Words, when the host turns it on: 1 to 3', () => {
+  it('Max Words, when the host turns it on: one word only', () => {
     const editor = new LiQuestionEditorComponent(null, { maxWords: true })
     editor.question = newQuestionDraft()
     editor.onType('WORD_CLOUD')
     editor.onText('<p>One word?</p>')
     expect(editor.showMaxWords).toBe(true)
-    editor.onMaxWords('4')
-    expect(editor.maxWordsInvalid).toBe(true)
-    expect(editor.issueMessages).toEqual(['Enter 1 to 3 words'])
     editor.onMaxWords('2')
-    expect(editor.question.maxWords).toBe(2)
+    expect(editor.maxWordsInvalid).toBe(true)
+    expect(editor.issueMessages).toEqual(['Enter 1 word'])
+    editor.onMaxWords('1')
+    expect(editor.question.maxWords).toBe(1)
     expect(editor.issueMessages).toEqual([])
   })
 

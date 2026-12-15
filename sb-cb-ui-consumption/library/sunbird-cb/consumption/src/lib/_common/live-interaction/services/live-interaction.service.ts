@@ -20,6 +20,7 @@ import {
   LiQuestion,
   LiQuestionGroup,
   LiQuestionGroupUpdate,
+  LiReadExtras,
   LiReadResult,
   LiSearchRequest,
   LiSearchResult,
@@ -183,12 +184,18 @@ export class LiveInteractionService {
    * One form with its questions: POST /rts/v1/question-group/read with
    * { request: { programId, sessionId, rtsQuestionGroupId } } (backend: only a Content Creator of the program may read
    * it; 403 otherwise, 404 when it does not exist, 409 RTS_GROUP_DELETED when deleted). sessionId narrows it to the
-   * session's form; it is left out when not given.
+   * session's form; it is left out when not given. extras: batchId (the batch the form is read for; the backend finds
+   * a form linked from another session through the batch), sent only when set. No source ids are sent.
    */
-  readGroup(programId: string, groupId: string, sessionId?: string | null): Observable<LiReadResult> {
+  readGroup(programId: string, groupId: string, sessionId?: string | null,
+            extras: LiReadExtras = {}): Observable<LiReadResult> {
     const request: any = { programId, rtsQuestionGroupId: groupId }
     if (sessionId) {
       request.sessionId = sessionId
+    }
+    const { batchId } = extras || {} as LiReadExtras
+    if (batchId) {
+      request.batchId = batchId
     }
     return this.unwrap(this.http.post<RtsResponse<LiReadResult>>(`${this.apiBase}/question-group/read`, { request }))
       .pipe(map(result => ({

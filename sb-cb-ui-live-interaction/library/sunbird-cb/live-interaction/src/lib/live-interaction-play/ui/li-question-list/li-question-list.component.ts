@@ -58,7 +58,7 @@ export class LiQuestionListComponent implements OnChanges {
     showOptions: 'Show options',
     hideOptions: 'Hide options',
     textAnswerHint: 'Learners type their answer',
-    wordCloudHint: 'Learners answer in 1 to 3 words',
+    wordCloudHint: 'Learners answer in one word',
   }
 
   /** an option image's alt: its text, or "Option {n}" for an image-only option */

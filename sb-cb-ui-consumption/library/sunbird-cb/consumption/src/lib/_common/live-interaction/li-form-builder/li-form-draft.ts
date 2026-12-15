@@ -6,6 +6,7 @@ import {
   LI_MAX_WORDS,
   LI_MIN_OPTIONS,
   LI_MIN_WORDS,
+  LI_WORDS_RANGE,
   liMaxCharsLimit,
 } from '../constants/live-interaction.constants'
 import { LiOption, LiQuestion, LiQuestionMode, LiQuestionType } from '../models/live-interaction.model'
@@ -28,7 +29,7 @@ export interface LiQuestionDraft {
   correctOptionIds: string[]
   /** null while the field is empty */
   maxChars: number | null
-  /** Word Cloud's words per answer, 1 to 3; null while the field is empty */
+  /** Word Cloud's words per answer, LI_MIN_WORDS to LI_MAX_WORDS (1); null while the field is empty */
   maxWords: number | null
   /** set once the user has worked on the question, so its problems are shown from then on */
   touched: boolean
@@ -45,7 +46,7 @@ export const LI_QUESTION_ISSUE_MESSAGES: Record<LiQuestionIssue, string> = {
   correctSingle: 'Mark the correct option',
   correctMulti: 'Mark at least one correct option',
   maxChars: 'Enter a character limit within the allowed range',
-  maxWords: `Enter ${LI_MIN_WORDS} to ${LI_MAX_WORDS} words`,
+  maxWords: `Enter ${LI_WORDS_RANGE} word${LI_MAX_WORDS === 1 ? '' : 's'}`,
 }
 
 /** an issue's message for this question: MAX Character names its type's range */

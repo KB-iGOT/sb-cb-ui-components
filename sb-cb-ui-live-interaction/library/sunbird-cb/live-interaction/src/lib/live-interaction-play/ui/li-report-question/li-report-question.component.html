@@ -17,12 +17,13 @@
   <div class="li-rq-body">
     <p *ngIf="!total" class="li-rq-empty">{{ labels.reportNoResponses }}</p>
     <sb-uic-li-results *ngIf="total" [question]="question" [results]="results" [total]="total" variant="report"
-      [columns]="3" [showNames]="false" [textItems]="textItems" [anonymousLabel]="labels.anonymous"
+      [columns]="3" [showNames]="true" [textItems]="textItems" [anonymousLabel]="labels.anonymous"
+      [textLimit]="6" [viewMoreLabel]="labels.viewMore" [viewLessLabel]="labels.viewLess"
       [emptyLabel]="labels.reportNoResponses" [correctLabel]="labels.correctAnswer">
     </sb-uic-li-results>
   </div>
 
-  <ng-container *ngIf="respondentsLoader && total > 0">
+  <ng-container *ngIf="respondentsLoader && total > 0 && !isText">
     <button type="button" class="li-rq-toggle" [attr.aria-expanded]="open()" [attr.aria-controls]="uid + '-panel'"
       (click)="toggle()">
       <mat-icon aria-hidden="true">{{ open() ? 'expand_less' : 'expand_more' }}</mat-icon>

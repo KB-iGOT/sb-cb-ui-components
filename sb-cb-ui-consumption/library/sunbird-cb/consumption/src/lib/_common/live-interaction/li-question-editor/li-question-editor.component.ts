@@ -4,6 +4,7 @@ import {
   LI_MAX_WORDS,
   LI_MIN_WORDS,
   LI_QUESTION_MODES,
+  LI_WORDS_RANGE,
   LI_QUESTION_TYPES,
   LiveInteractionConfig,
   liMaxCharsLimit,
@@ -52,6 +53,7 @@ export class LiQuestionEditorComponent {
   readonly showMaxWords: boolean
   readonly minWords = LI_MIN_WORDS
   readonly maxWordsLimit = LI_MAX_WORDS
+  readonly wordsRange = LI_WORDS_RANGE
 
   constructor(
     @Optional() @Inject(LI_RICH_TEXT_EDITOR) editor: Type<LiRichTextEditor> | null,

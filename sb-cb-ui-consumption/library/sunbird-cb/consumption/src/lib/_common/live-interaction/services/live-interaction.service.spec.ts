@@ -297,6 +297,23 @@ describe('LiveInteractionService', () => {
       expect(result).toEqual({ groupId: 'do_A', programId: 'do_P1', title: 'Empty', questionCount: 0, questions: [] })
     })
 
+    it('should send the batch when given, and never the source session or program', () => {
+      service.readGroup('do_P1', 'do_A', 'S1', { batchId: 'B1', sourceSessionId: 'S0', sourceProgramId: 'do_P0' } as any)
+        .subscribe()
+      const req = httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/read')
+      expect(req.request.body).toEqual({ request: {
+        programId: 'do_P1', sessionId: 'S1', rtsQuestionGroupId: 'do_A', batchId: 'B1',
+      } })
+      req.flush(envelope('api.rts.questiongroup.read', read))
+    })
+
+    it('should leave out the batch when it is not set', () => {
+      service.readGroup('do_P1', 'do_A', 'S1', { batchId: null }).subscribe()
+      const req = httpMock.expectOne('apis/proxies/v8/rts/v1/question-group/read')
+      expect(req.request.body).toEqual({ request: { programId: 'do_P1', sessionId: 'S1', rtsQuestionGroupId: 'do_A' } })
+      req.flush(envelope('api.rts.questiongroup.read', read))
+    })
+
     it('should fail with the API error (e.g. 403 when not a content creator)', () => {
       let failed: any
       service.readGroup('do_P1', 'do_A').subscribe({ error: error => failed = error })
@@ -448,11 +465,11 @@ describe('LiveInteractionService', () => {
       expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words', maxChars: 12 }).maxChars).toBe(12)
     })
 
-    it('should send maxWords only when asked to (the API refuses fields it does not know), within 1 – 3', () => {
+    it('should send maxWords only when asked to (the API refuses fields it does not know), always 1', () => {
       expect('maxWords' in toApiQuestion({ type: 'WORD_CLOUD', text: 'Words', maxWords: 2 })).toBe(false)
-      expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words', maxWords: 2 }, true).maxWords).toBe(2)
-      expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words', maxWords: 9 }, true).maxWords).toBe(3)
-      expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words' }, true).maxWords).toBe(3)
+      expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words', maxWords: 2 }, true).maxWords).toBe(1)
+      expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words', maxWords: 9 }, true).maxWords).toBe(1)
+      expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words' }, true).maxWords).toBe(1)
       expect('maxWords' in toApiQuestion({ type: 'TEXT', text: 'Why?', maxWords: 2 }, true)).toBe(false)
     })
 

@@ -243,7 +243,7 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
     }
     // Use Interaction attaches a form as it is: the row keeps the session that owns it
     const resource = event.action === 'used'
-      ? this.attachedLiveInteraction(event.groupId, event.title, event.sourceSessionId)
+      ? this.attachedLiveInteraction(event.groupId, event.title, event.sourceSessionId, event.sourceProgramId)
       : this.liveInteractionResource(event.groupId, event.title)
     this.persist([...this.list, resource], 'addLiveInteraction')
   }
@@ -255,7 +255,7 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
       .filter(form => !attached.has(form.groupId))
       .slice(0, this.remainingSlots)
       // attached as they are: a form from another session keeps the session that owns it
-      .map(form => this.attachedLiveInteraction(form.groupId, form.title, form.sessionId))
+      .map(form => this.attachedLiveInteraction(form.groupId, form.title, form.sessionId, form.programId))
     if (added.length) {
       this.persist([...this.list, ...added], 'attachLiveInteraction')
     }
@@ -266,17 +266,17 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   }
 
   /**
-   * A Live Interaction name was clicked: its questions, read-only. Read from the session the form belongs to, as the
-   * picker does, so a creator's form shows in a batch session too. Not blocked while saving: it changes nothing.
+   * A Live Interaction name was clicked: its questions, read-only. Read for this program and session first; only when
+   * one is not set, the program and session the form was attached from. Not blocked while saving: it changes nothing.
    */
   view(resource: SessionResource): void {
     if (!resource || resource.type !== 'liveInteraction') {
       return
     }
     const data: LiFormViewDialogData = {
-      programId: this.programId,
+      programId: this.programId || resource.sourceProgramId,
       groupId: resource.groupId || resource.identifier,
-      sessionId: resource.sourceSessionId || this.sessionId || null,
+      sessionId: this.sessionId || resource.sourceSessionId || null,
       title: resource.name,
     }
     this.dialog.open(LiFormViewDialogComponent, {
@@ -431,7 +431,7 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
       .filter(resource => resource.type === 'liveInteraction' && resource.groupId)
       .map(resource => ({
         groupId: resource.groupId as string,
-        programId: this.programId,
+        programId: resource.sourceProgramId || this.programId,
         sessionId: resource.sourceSessionId || this.sessionId,
         title: resource.name,
         createdBy: '',
@@ -491,12 +491,24 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   }
 
   /**
-   * A form attached as it is (Use Interaction / Use Existing) always keeps a sourceSessionId, so its row has no ✎.
-   * Batch sessions can share the session id of the form they use (or the form may not say), so the owner falls back
-   * to this session. Delete is unchanged: a host deletes a form for good only when it has no sourceSessionId or it
-   * equals the session, exactly as when the field was left out.
+   * A form attached as it is (Use Interaction / Use Existing) always keeps a sourceSessionId, and the sourceProgramId
+   * when known (the session and program that own it), so its row has no ✎. Batch sessions can share the session id of the form they
+   * use (or the form may not say), so the owner falls back to this session; a form of this session falls back to this
+   * program too. A form from another session keeps only the program it came with: this program may not own it.
+   * Delete is unchanged: a host deletes a form for good only when it has no sourceSessionId or it equals the session,
+   * exactly as when the field was left out.
    */
-  private attachedLiveInteraction(groupId: string, title: string, sourceSessionId?: string | null): SessionResource {
-    return { ...this.liveInteractionResource(groupId, title), sourceSessionId: sourceSessionId || this.sessionId }
+  private attachedLiveInteraction(groupId: string, title: string, sourceSessionId?: string | null,
+                                  sourceProgramId?: string | null): SessionResource {
+    const resource: SessionResource = {
+      ...this.liveInteractionResource(groupId, title),
+      sourceSessionId: sourceSessionId || this.sessionId,
+    }
+    const ownSession = !sourceSessionId || sourceSessionId === this.sessionId
+    const programId = sourceProgramId || (ownSession ? this.programId : null)
+    if (programId) {
+      resource.sourceProgramId = programId
+    }
+    return resource
   }
 }

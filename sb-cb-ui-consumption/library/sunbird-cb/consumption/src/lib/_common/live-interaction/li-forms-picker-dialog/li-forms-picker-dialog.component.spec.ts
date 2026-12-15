@@ -123,7 +123,7 @@ describe('LiFormsPickerDialogComponent', () => {
       component.useTemplate(form('g2'), { ...read(true), updatedOn: 'u2', questionCount: 3 } as any)
       expect(dialogRef.close).toHaveBeenLastCalledWith({ action: 'used', saved: {
         action: 'used', groupId: 'g2', programId: 'p', sessionId: 'do_TS', batchId: 'b1', title: 'Form g2',
-        questionCount: 3, updatedOn: 'u2', sourceSessionId: 's',
+        questionCount: 3, updatedOn: 'u2', sourceSessionId: 's', sourceProgramId: 'p',
       } })
     })
   })
@@ -358,11 +358,18 @@ describe('LiveInteractionResourceComponent', () => {
       expect(component.editForm).toEqual({ title: 'Warm up', description: 'd', updatedOn: 'u1', locked: false, questions: [question] })
     })
 
-    it('reads a form attached from another session with that session, and tells the builder', () => {
+    it('reads a form attached from another session with this session first, and tells the builder its own', () => {
+      component.editSessionId = 'do_S0'
+      editGroup('do_g1')
+      expect(liService.readGroup).toHaveBeenCalledWith('do_P1', 'do_g1', 'do_S1')
+      expect(component.formSessionId).toBe('do_S0')
+    })
+
+    it('reads with the session it was attached from only when this session is not set', () => {
+      component.sessionId = ''
       component.editSessionId = 'do_S0'
       editGroup('do_g1')
       expect(liService.readGroup).toHaveBeenCalledWith('do_P1', 'do_g1', 'do_S0')
-      expect(component.formSessionId).toBe('do_S0')
     })
 
     it('passes on that the form is locked', () => {

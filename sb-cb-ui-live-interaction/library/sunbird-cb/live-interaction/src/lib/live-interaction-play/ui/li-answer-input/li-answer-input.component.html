@@ -45,21 +45,17 @@
     <!-- Word cloud -->
     <div *ngIf="type === 'WORD_CLOUD'" class="li-answer-words">
       <ng-container *ngIf="mode === 'answer'; else wordsReview">
-        <div class="li-answer-chips" *ngIf="words.length">
-          <span *ngFor="let word of words; let i = index" class="li-answer-chip">
-            <span class="li-answer-chip-text">{{ word }}</span>
-            <button type="button" class="li-answer-chip-remove" [disabled]="locked" [attr.aria-label]="removeLabel(word)"
-              (click)="removeWord(i)">×</button>
-          </span>
-        </div>
         <div class="li-answer-word-row">
           <input type="text" class="li-answer-field" [id]="uid + '-word'" [value]="draft"
-            [attr.maxlength]="maxChars" [placeholder]="labels.answerWordPlaceholder"
-            [disabled]="locked || wordsFull" [attr.aria-describedby]="uid + '-words-hint'"
+            [class.li-answer-field--invalid]="!!wordError" [attr.aria-invalid]="wordError ? 'true' : null"
+            [attr.maxlength]="maxChars" [placeholder]="labels.answerWordPlaceholder" [disabled]="locked"
+            [attr.aria-describedby]="uid + (wordError ? '-word-error' : '-words-hint')" autocomplete="off"
             (input)="setDraft($any($event.target).value)" (keydown)="onDraftKey($event)" />
-          <button type="button" class="li-btn" [disabled]="!canAddWord" (click)="addWord()">{{ labels.answerAddWord }}</button>
         </div>
-        <p class="li-answer-hint" [id]="uid + '-words-hint'">{{ wordsHint }}</p>
+        <p *ngIf="wordError; else wordHint" class="li-answer-error" [id]="uid + '-word-error'" role="alert">{{ wordError }}</p>
+        <ng-template #wordHint>
+          <p class="li-answer-hint" [id]="uid + '-words-hint'">{{ wordsHint }}</p>
+        </ng-template>
       </ng-container>
       <ng-template #wordsReview>
         <p class="li-answer-hint">{{ labels.answerYours }}</p>

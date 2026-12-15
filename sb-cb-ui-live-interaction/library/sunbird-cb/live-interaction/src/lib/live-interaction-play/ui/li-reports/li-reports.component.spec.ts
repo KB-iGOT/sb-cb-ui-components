@@ -122,7 +122,9 @@ describe('LiReportsComponent', () => {
     const actions: LiReportAction[] = []
     fixture.componentInstance.reportAction.subscribe((action: LiReportAction) => actions.push(action))
     render({ respondentsLoader: () => of([]) })
-    expect(all('.li-rq-toggle').length).toBe(4)
+    // an open-ended card (the 4th) names each answer, so it has no Who responded
+    expect(all('.li-rq-toggle').length).toBe(3)
+    expect(all('sb-uic-li-report-question')[3].querySelector('.li-rq-toggle')).toBeNull()
     all('.li-rq-toggle')[2].click()
     expect(actions).toEqual([{ action: 'open', questionIndex: 2 }])
   })

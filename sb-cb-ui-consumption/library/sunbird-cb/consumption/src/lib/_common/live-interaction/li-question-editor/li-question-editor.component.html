@@ -63,7 +63,7 @@
 
     <ng-container *ngIf="question.type === 'WORD_CLOUD' && showMaxWords">
       <label class="li-label li-gap" [attr.for]="uid + '-words'">MAX Words <span class="li-required">*</span></label>
-      <p class="li-help">How many words each user can enter ({{ minWords }} to {{ maxWordsLimit }})</p>
+      <p class="li-help">How many words each user can enter ({{ wordsRange }})</p>
       <input class="li-input li-max-chars" type="number" [min]="minWords" [max]="maxWordsLimit" step="1"
         inputmode="numeric" [id]="uid + '-words'" [value]="question.maxWords === null ? '' : question.maxWords"
         [disabled]="disabled" [class.invalid]="maxWordsInvalid" (input)="onMaxWords($any($event.target).value)">

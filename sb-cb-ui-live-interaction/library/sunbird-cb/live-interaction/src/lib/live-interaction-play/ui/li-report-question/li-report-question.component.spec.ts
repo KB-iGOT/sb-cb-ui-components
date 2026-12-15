@@ -134,7 +134,7 @@ describe('LiReportQuestionComponent', () => {
     expect(all('.li-cloud-word').length).toBe(30)
   })
 
-  it('shows open-ended answers in three columns, as text and anonymous', () => {
+  it('shows open-ended answers in three columns, as text, with the learner\'s name ("Anonymous" without one)', () => {
     render(open, {
       questionIndex: 4, total: 2,
       textAnswers: [{ text: '<b>More</b> examples', name: 'Anita Sharma' }, { text: 'Slower pace', userId: 'u2' }],
@@ -143,8 +143,27 @@ describe('LiReportQuestionComponent', () => {
     const grid = element.querySelector('.li-answers') as HTMLElement
     expect(grid.style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))')
     expect(all('.li-answer-text').map(item => item.textContent)).toEqual(['<b>More</b> examples', 'Slower pace'])
-    expect(all('.li-answer-name').map(item => item.textContent)).toEqual(['Anonymous', 'Anonymous'])
-    expect(element.textContent).not.toContain('Anita')
+    expect(all('.li-answer-name').map(item => item.textContent)).toEqual(['Anita Sharma', 'Anonymous'])
+  })
+
+  it('shows six open-ended answers, and the rest on View more', () => {
+    const textAnswers = Array.from({ length: 9 }, (_item, at) => ({ text: `Answer ${at}`, name: `Learner ${at}` }))
+    render(open, { questionIndex: 4, total: 9, textAnswers })
+    expect(all('.li-answer').length).toBe(6)
+    expect(text('.li-answers-more')).toContain('View more')
+    click('.li-answers-more')
+    expect(all('.li-answer').length).toBe(9)
+    expect(text('.li-answers-more')).toContain('View less')
+    click('.li-answers-more')
+    expect(all('.li-answer').length).toBe(6)
+  })
+
+  it('has no Who responded for an open-ended question: each answer carries its name', () => {
+    render(open, { questionIndex: 4, total: 1, textAnswers: [{ text: 'Hi', name: 'Anita Sharma' }] })
+    expect(element.querySelector('.li-rq-toggle')).toBeNull()
+    fixture.componentInstance.toggle()
+    expect(loader).not.toHaveBeenCalled()
+    expect(actions).toEqual([])
   })
 
   it('shows "0 responses" and "No responses" for a question that did not run, or that nobody answered', () => {
@@ -270,7 +289,7 @@ describe('LiReportQuestionComponent', () => {
     expect(element.querySelector('.li-rq-people-error')).toBeTruthy()
   })
 
-  it('lists everyone who responded for a word cloud or open-ended question, with no options column', () => {
+  it('lists everyone who responded for a word cloud, with no options column', () => {
     render(cloud, { questionIndex: 3, total: 1, words: [['design', 1]] })
     click('.li-rq-toggle')
     expect(element.querySelector('.li-rq-options')).toBeNull()
@@ -280,20 +299,20 @@ describe('LiReportQuestionComponent', () => {
 
     loader.mockClear()
     loader.mockImplementation(() => of([]))
-    render(open, { questionIndex: 4, total: 1 })
+    render(cloud, { questionIndex: 3, total: 1 })
     click('.li-rq-toggle')
-    expect(loader.mock.calls).toEqual([[4]])
+    expect(loader.mock.calls).toEqual([[3]])
     expect(text('.li-rq-people-empty')).toBe('No responses')
     let failed = false
     loader.mockImplementation(() => failed ? of([anita]) : throwError(() => new Error('x')))
     fixture.destroy()
-    render(open, { questionIndex: 4, total: 1 })
+    render(cloud, { questionIndex: 3, total: 1 })
     click('.li-rq-toggle')
     expect(element.querySelector('.li-rq-people-error')).toBeTruthy()
     failed = true
     click('.li-rq-retry')
     expect(names()).toEqual(['Anita Sharma'])
-    expect(actions.pop()).toEqual({ action: 'retry', questionIndex: 4 })
+    expect(actions.pop()).toEqual({ action: 'retry', questionIndex: 3 })
   })
 
   it('drops a pending request when destroyed', () => {

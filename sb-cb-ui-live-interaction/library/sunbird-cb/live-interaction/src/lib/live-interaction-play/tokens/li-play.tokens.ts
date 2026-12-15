@@ -42,6 +42,8 @@ export interface LiPlayLabels {
   ended: string
   waiting: string
   sessionEnded: string
+  /** lobby top-right, in place of Display QR in Stage View, once the run has ended */
+  sessionCompleted: string
   viewReport: string
   connecting: string
   reconnecting: string
@@ -164,6 +166,9 @@ export interface LiPlayLabels {
   reportNoResponses: string
   /** read out for a correct option */
   correctAnswer: string
+  /** open-ended report: more answers than the first few */
+  viewMore: string
+  viewLess: string
   whoResponded: string
   hideRespondents: string
   /** the respondents panel's heading */
@@ -189,6 +194,8 @@ export interface LiPlayLabels {
   /** "{n}/{max}" characters */
   answerCharCount: string
   answerWordPlaceholder: string
+  /** Word cloud: the typed answer has a space in it */
+  answerWordNoSpaces: string
   answerAddWord: string
   /** read out for a word chip's ×; {word} */
   answerRemoveWord: string
@@ -446,7 +453,8 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   paused: 'Paused',
   ended: 'Ended',
   waiting: 'Not started',
-  sessionEnded: 'Session ended',
+  sessionEnded: 'Session has ended',
+  sessionCompleted: 'Session already completed',
   viewReport: 'View report',
   connecting: 'Connecting…',
   reconnecting: 'Reconnecting…',
@@ -507,7 +515,7 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   graded: 'graded',
   poll: 'poll',
   textAnswerHint: 'Learners type their answer',
-  wordCloudHint: 'Learners answer in 1 to 3 words',
+  wordCloudHint: 'Learners answer in one word',
   anonymous: 'Anonymous',
   currentlyShowing: 'Currently Showing',
   completed: 'Completed',
@@ -533,6 +541,8 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   reportCorrect: '{n}% correct',
   reportNoResponses: 'No responses',
   correctAnswer: 'Correct answer',
+  viewMore: 'View more',
+  viewLess: 'View less',
   whoResponded: 'Who responded',
   hideRespondents: 'Hide respondents',
   respondentsHint: 'Coordinator only — tap an answer to see who chose it',
@@ -549,11 +559,12 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   answerPickMany: 'Choose all that apply',
   answerTextPlaceholder: 'Type your answer',
   answerCharCount: '{n}/{max}',
-  answerWordPlaceholder: 'Type a word and press Enter',
+  answerWordPlaceholder: 'Type one word',
+  answerWordNoSpaces: 'Enter only one word, without spaces',
   answerAddWord: 'Add',
   answerRemoveWord: 'Remove {word}',
   answerWordsHint: 'Up to {n} words, {max} characters each',
-  answerWordHintOne: 'One word, up to {max} characters',
+  answerWordHintOne: 'One word, no spaces, up to {max} characters',
   answerSubmit: 'Submit response',
   answerSending: 'Sending…',
   answerYours: 'Your answer',

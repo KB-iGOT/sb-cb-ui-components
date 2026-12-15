@@ -89,6 +89,14 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
     return (this.isEditing && this.editSessionId) || this.sessionId
   }
 
+  /**
+   * The session the form is read for: this session first, else (none set) the session it was attached from. The save
+   * still goes to the form's own session (formSessionId).
+   */
+  get readSessionId(): string | null {
+    return this.sessionId || (this.isEditing && this.editSessionId) || null
+  }
+
   get full(): boolean {
     return this.remainingSlots <= 0
   }
@@ -167,7 +175,7 @@ export class LiveInteractionResourceComponent implements OnChanges, OnDestroy {
     this.picked = null
     this.builderOpen = true
     this.loadingForm = true
-    this.readSub = this.liveInteractionService.readGroup(this.programId, groupId, this.formSessionId || null).subscribe({
+    this.readSub = this.liveInteractionService.readGroup(this.programId, groupId, this.readSessionId).subscribe({
       next: result => {
         this.loadingForm = false
         this.editForm = toFormValue(result)
