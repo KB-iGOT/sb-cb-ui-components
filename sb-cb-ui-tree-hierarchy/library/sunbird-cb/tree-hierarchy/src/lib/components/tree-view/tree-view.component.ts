@@ -1114,6 +1114,10 @@ export class TreeViewComponent implements OnInit, OnDestroy {
   }
 
   checkChildOrg() {
-    return (this.childOrgData?.rootOrgId !== this.orgSelectedData?.id || this.userRolesData?.has('mdo_admin')) ? true : false
+    // no child org passed in (e.g. admin portal managing the whole org): not a child-org view
+    if (!this.childOrgData) {
+      return false
+    }
+    return (this.childOrgData.rootOrgId !== this.orgSelectedData?.id || this.userRolesData?.has('mdo_admin')) ? true : false
   }
 }
