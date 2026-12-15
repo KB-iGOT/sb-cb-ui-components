@@ -41,7 +41,7 @@ export type LiPipView =
 export interface LiAnswerValue {
   /** SINGLE (one) / MULTI (one or more): option ids as the push gives them */
   choice?: string[]
-  /** WORD_CLOUD: 1 to 3 words */
+  /** WORD_CLOUD: one word, no spaces */
   words?: string[]
   /** TEXT */
   text?: string

@@ -48,15 +48,15 @@ describe('li-form-draft', () => {
     expect(draft.options).toEqual([{ id: 'o1', text: '' }, { id: 'o2', text: '' }])
     expect(draft.correctOptionIds).toEqual([])
     expect(draft.maxChars).toBe(100)
-    expect(draft.maxWords).toBe(3)
+    expect(draft.maxWords).toBe(1)
   })
 
   it('opens a saved question within its type\'s limit', () => {
     expect(toQuestionDraft({ type: 'TEXT', text: 'Why?', maxChars: 180 }).maxChars).toBe(100)
     expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?', maxChars: 50 }).maxChars).toBe(20)
     expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?' }).maxChars).toBe(20)
-    expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?', maxWords: 2 }).maxWords).toBe(2)
-    expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?', maxWords: 7 }).maxWords).toBe(3)
+    expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?', maxWords: 2 }).maxWords).toBe(1)
+    expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?', maxWords: 7 }).maxWords).toBe(1)
   })
 
   it('gives each question its own key', () => {
@@ -242,16 +242,16 @@ describe('li-form-draft', () => {
       expect(questionIssues(draft)).toEqual(['maxChars'])
     })
 
-    it('needs 1 to 3 words for word cloud only', () => {
+    it('needs exactly 1 word for word cloud only', () => {
       const draft = newQuestionDraft()
       draft.text = 'Why?'
       draft.type = 'WORD_CLOUD'
       draft.maxChars = 20
-      for (const good of [1, 2, 3]) {
+      for (const good of [1]) {
         draft.maxWords = good
         expect(questionIssues(draft)).toEqual([])
       }
-      for (const bad of [null, 0, 4, 1.5]) {
+      for (const bad of [null, 0, 2, 3, 1.5]) {
         draft.maxWords = bad
         expect(questionIssues(draft)).toEqual(['maxWords'])
       }

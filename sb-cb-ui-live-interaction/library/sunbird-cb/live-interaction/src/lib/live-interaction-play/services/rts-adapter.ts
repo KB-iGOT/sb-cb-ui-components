@@ -30,7 +30,7 @@ export interface RtsPushQuestionBody {
     correctOptionIds?: string[]
     /** TEXT: 1–100; WORD_CLOUD: 1–20 per word */
     maxChars?: number
-    /** WORD_CLOUD: 1–3 words; the server keeps 3 until it takes this field */
+    /** WORD_CLOUD: words per answer; the learner form takes one word */
     maxWords?: number
   }
 }
@@ -40,10 +40,10 @@ export interface RtsPushQuestionBody {
  * WORD_CLOUD 20 per word), also the push's default when a question has none
  */
 export const LI_MAX_CHARS_LIMIT: Partial<Record<LiQuestionType, number>> = { TEXT: 100, WORD_CLOUD: 20 }
-/** a word-cloud answer has 1 to this many words (the server's MAX_WORDS) */
-export const LI_MAX_WORDS = 3
+/** a word-cloud answer is one word, with no spaces (the server's MAX_WORDS is 3; one is within it) */
+export const LI_MAX_WORDS = 1
 
-/** a question's words per answer: its maxWords within 1 – 3, else 3 */
+/** a question's words per answer: its maxWords within 1 – LI_MAX_WORDS, else LI_MAX_WORDS */
 export function liMaxWords(question: { maxWords?: number | null } | null | undefined): number {
   const words = question ? Number(question.maxWords) : NaN
   return isFinite(words) && words >= 1 ? Math.min(Math.floor(words), LI_MAX_WORDS) : LI_MAX_WORDS

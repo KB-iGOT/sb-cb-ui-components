@@ -251,6 +251,7 @@ export class LiFormsPickerDialogComponent implements OnInit, OnDestroy {
       questionCount: read.questionCount,
       updatedOn: read.updatedOn || '',
       sourceSessionId: read.sessionId || form.sessionId || null,
+      sourceProgramId: read.programId || form.programId || null,
     }
     this.dialogRef.close({ saved, action: 'used' })
   }

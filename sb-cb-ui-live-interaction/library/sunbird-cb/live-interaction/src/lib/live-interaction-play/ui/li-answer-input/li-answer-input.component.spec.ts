@@ -112,16 +112,6 @@ describe('LiAnswerInputComponent', () => {
     expect(first.querySelector('script')).toBeNull()
   })
 
-  it('Word cloud with maxWords 1: one word, then the field closes; the hint says so', () => {
-    set({ question: question('WORD_CLOUD', { maxChars: 12, maxWords: 1 }) })
-    const field = one('.li-answer-word-row input') as HTMLInputElement
-    type(field, 'trust')
-    key(field, 'Enter')
-    expect(all('.li-answer-chip-text').map(chip => chip.textContent)).toEqual(['trust'])
-    expect(field.disabled).toBe(true)
-    expect(text('.li-answer-hint[id]')).toBe('One word, up to 12 characters')
-  })
-
   describe('Word cloud', () => {
     let input: HTMLInputElement
 
@@ -130,48 +120,47 @@ describe('LiAnswerInputComponent', () => {
       input = one('.li-answer-word-row input') as HTMLInputElement
     })
 
-    const chips = () => all('.li-answer-chip-text').map(chip => chip.textContent)
-
-    it('Enter and a comma add words; three at most; a repeat is ignored', () => {
+    it('sends one word; the hint says one word, no spaces', () => {
+      expect(text('.li-answer-hint[id]')).toBe('One word, no spaces, up to 12 characters')
+      expect(submitButton().disabled).toBe(true)
       type(input, 'trust')
-      key(input, 'Enter')
-      type(input, 'care,')
-      type(input, 'TRUST')
-      key(input, 'Enter')
-      expect(chips()).toEqual(['trust', 'care'])
-      type(input, 'speed')
-      key(input, 'Enter')
-      expect(chips()).toEqual(['trust', 'care', 'speed'])
-      expect(input.disabled).toBe(true)
-      expect(text('.li-answer-hint[id]')).toBe('Up to 3 words, 12 characters each')
-    })
-
-    it('× removes a word; Backspace on an empty field takes the last one back to edit', () => {
-      type(input, 'one')
-      key(input, 'Enter')
-      type(input, 'two')
-      key(input, 'Enter')
-      const remove = all('.li-answer-chip-remove')[0] as HTMLButtonElement
-      expect(remove.getAttribute('aria-label')).toBe('Remove one')
-      remove.click()
-      fixture.detectChanges()
-      expect(chips()).toEqual(['two'])
-      type(input, '')
-      key(input, 'Backspace')
-      expect(chips()).toEqual([])
-      expect(input.value).toBe('two')
-    })
-
-    it('a typed word not yet added is sent too', () => {
-      type(input, 'trust')
-      key(input, 'Enter')
-      type(input, 'care')
+      expect(submitButton().disabled).toBe(false)
       submitButton().click()
-      expect(host.sent).toEqual([{ words: ['trust', 'care'] }])
+      expect(host.sent).toEqual([{ words: ['trust'] }])
     })
 
-    it('keeps words within maxChars', () => {
+    it('two words show the error and keep Submit off', () => {
+      type(input, 'trust care')
+      expect(text('.li-answer-error')).toBe('Enter only one word, without spaces')
+      expect(input.getAttribute('aria-invalid')).toBe('true')
+      expect(input.classList).toContain('li-answer-field--invalid')
+      expect(one('.li-answer-hint[id]')).toBeNull()
+      expect(submitButton().disabled).toBe(true)
+      key(input, 'Enter')
+      expect(host.sent).toEqual([])
+    })
+
+    it('a space before or after the word is not allowed either', () => {
+      type(input, 'trust ')
+      expect(submitButton().disabled).toBe(true)
+      type(input, ' trust')
+      expect(submitButton().disabled).toBe(true)
+      type(input, 'trust')
+      expect(one('.li-answer-error')).toBeNull()
+      expect(input.getAttribute('aria-invalid')).toBeNull()
+      expect(submitButton().disabled).toBe(false)
+    })
+
+    it('Enter submits a valid word', () => {
+      type(input, 'care')
+      key(input, 'Enter')
+      expect(host.sent).toEqual([{ words: ['care'] }])
+    })
+
+    it('keeps the word within maxChars', () => {
       expect(input.getAttribute('maxlength')).toBe('12')
+      type(input, 'accountability')
+      expect(input.value).toBe('accountabili')
     })
   })
 

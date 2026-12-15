@@ -1,5 +1,5 @@
 <ul *ngIf="cards.length; else empty" class="li-answers" [style.grid-template-columns]="'repeat(' + columnCount + ', minmax(0, 1fr))'">
-  <li *ngFor="let card of cards; trackBy: trackByKey" class="li-answer">
+  <li *ngFor="let card of shown; trackBy: trackByKey" class="li-answer">
     <p class="li-answer-text">{{ card.text }}</p>
     <p *ngIf="who(card) || card.at" class="li-answer-meta">
       <span *ngIf="who(card) as name" class="li-answer-name">{{ name }}</span>
@@ -8,6 +8,11 @@
     </p>
   </li>
 </ul>
+<button *ngIf="hasMore && (expanded ? viewLessLabel : viewMoreLabel)" type="button" class="li-answers-more"
+  [attr.aria-expanded]="expanded" (click)="toggleMore()">
+  <span>{{ expanded ? viewLessLabel : viewMoreLabel }}</span>
+  <span class="li-answers-more-icon" aria-hidden="true">{{ expanded ? '▴' : '▾' }}</span>
+</button>
 <ng-template #empty>
   <p *ngIf="emptyLabel" class="li-answers-empty">{{ emptyLabel }}</p>
 </ng-template>

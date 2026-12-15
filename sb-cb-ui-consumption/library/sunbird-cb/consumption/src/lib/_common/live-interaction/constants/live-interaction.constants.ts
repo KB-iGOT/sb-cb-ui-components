@@ -11,9 +11,11 @@ export const LI_MAX_OPTIONS = 8
 export const LI_MAX_CHARS_LIMIT: Record<'TEXT' | 'WORD_CLOUD', number> = { TEXT: 100, WORD_CLOUD: 20 }
 /** MAX Character for Open Ended when none is given (Word Cloud: LI_MAX_CHARS_LIMIT.WORD_CLOUD) */
 export const LI_DEFAULT_MAX_CHARS = LI_MAX_CHARS_LIMIT.TEXT
-/** a Word Cloud answer has 1 to 3 words; the creator may ask for fewer */
+/** a Word Cloud answer is one word, with no spaces (the learner's play UI holds it to one as well) */
 export const LI_MIN_WORDS = 1
-export const LI_MAX_WORDS = 3
+export const LI_MAX_WORDS = 1
+/** the allowed word count as text: '1', or '1 to 3' should the limit grow */
+export const LI_WORDS_RANGE = LI_MIN_WORDS === LI_MAX_WORDS ? `${LI_MAX_WORDS}` : `${LI_MIN_WORDS} to ${LI_MAX_WORDS}`
 
 /** MAX Character's limit (and default) for a type; 0 for the choice types, which have none */
 export function liMaxCharsLimit(type: LiQuestionType): number {
@@ -54,7 +56,7 @@ export interface LiveInteractionConfig {
   /** RTS proxy base; defaults to LI_DEFAULT_API_BASE */
   apiBase?: string
   /**
-   * The RTS API takes a Word Cloud question's maxWords (1 to 3): the editor shows Max Words and saves it. Off by
+   * The RTS API takes a Word Cloud question's maxWords (LI_MIN_WORDS to LI_MAX_WORDS, now 1): the editor shows Max Words and saves it. Off by
    * default: the API refuses a field it does not know, so turn it on only once it takes maxWords.
    */
   maxWords?: boolean

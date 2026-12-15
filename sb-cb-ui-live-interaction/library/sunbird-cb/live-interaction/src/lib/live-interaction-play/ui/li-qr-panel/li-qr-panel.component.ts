@@ -31,6 +31,8 @@ export class LiQrPanelComponent {
   /** the top-right button, e.g. Display QR in Stage View; none when null */
   @Input() stageLabel: string | null = null
   @Input() stageDisabled = false
+  /** a note in the top-right instead of the stage button, e.g. Session already completed; none when null */
+  @Input() stageNote: string | null = null
 
   @Output() cta = new EventEmitter<void>()
   @Output() stage = new EventEmitter<void>()

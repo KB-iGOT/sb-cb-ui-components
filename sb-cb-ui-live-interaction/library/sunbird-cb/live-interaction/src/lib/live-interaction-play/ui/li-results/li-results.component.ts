@@ -28,6 +28,10 @@ export class LiResultsComponent {
   @Input() highlightId: string | null = null
   @Input() emptyLabel: string | null = null
   @Input() anonymousLabel: string | null = null
+  /** open-ended: cards shown before View more; all when null */
+  @Input() textLimit: number | null = null
+  @Input() viewMoreLabel: string | null = null
+  @Input() viewLessLabel: string | null = null
   @Input() correctLabel = 'Correct answer'
 
   get kind(): 'bars' | 'cloud' | 'text' | null {

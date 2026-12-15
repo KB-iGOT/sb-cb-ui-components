@@ -31,7 +31,7 @@ export interface LiQuestion {
   correctOptionIds?: string[]
   /** TEXT and WORD_CLOUD only; read and create return null for the others */
   maxChars?: number | null
-  /** WORD_CLOUD only: 1 to 3 words per answer; absent means 3 (sent only when LiveInteractionConfig.maxWords) */
+  /** WORD_CLOUD only: words per answer, LI_MAX_WORDS (1); absent means 1 (sent only when LiveInteractionConfig.maxWords) */
   maxWords?: number | null
 }
 
@@ -71,6 +71,14 @@ export interface LiCreateResult {
 }
 
 /**
+ * What else readGroup may send: batchId (the batch the form is read for), only when set. The read never sends
+ * sourceSessionId or sourceProgramId; those are stored on the resource, not read with.
+ */
+export interface LiReadExtras {
+  batchId?: string | null
+}
+
+/**
  * The result of read (GET /rts/v1/program/{programId}/question-group/{groupId}?sessionId=): the form with its ACTIVE
  * questions in creation order. locked: launched in a batch of the session (it can then only be copied).
  */
@@ -85,9 +93,18 @@ export interface LiReadResult {
   createdOn?: string
   updatedOn?: string
   locked?: boolean
+  /** the run in this batch session: NOT_STARTED, LIVE, or ENDED (LAUNCH or JOIN then answers 409 RTS_RUN_ENDED) */
+  liveStatus?: LiLiveStatus | string
+  launchedOn?: string
+  endedOn?: string
+  /** why the run ended, e.g. ENDED_BY_COORDINATOR */
+  endReason?: string
   questionCount: number
   questions: LiQuestion[]
 }
+
+/** read's liveStatus: the run of the form in this batch session */
+export type LiLiveStatus = 'NOT_STARTED' | 'LIVE' | 'ENDED'
 
 /**
  * The body of copy (POST /rts/v1/question-group/copy): the source form and the session to copy it into. Without a
@@ -172,6 +189,8 @@ export interface LiFormSaved {
    * The form is read and updated with this session.
    */
   sourceSessionId?: string | null
+  /** 'used' only: the program the form was made in, which owns it */
+  sourceProgramId?: string | null
 }
 
 /** The envelope every RTS response comes in */

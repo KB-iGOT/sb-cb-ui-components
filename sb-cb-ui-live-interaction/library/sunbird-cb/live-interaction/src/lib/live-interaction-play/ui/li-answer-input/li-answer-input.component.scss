@@ -246,6 +246,19 @@
   margin: 6px 0 0;
 }
 
+// a typed word with a space in it
+.li-answer-field--invalid,
+.li-answer-field--invalid:focus {
+  border-color: li('error');
+}
+
+.li-answer-error {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: li('error');
+}
+
 .li-answer-chips {
   display: flex;
   flex-wrap: wrap;

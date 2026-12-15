@@ -197,10 +197,14 @@ describe('liAnswerValid', () => {
     expect(liAnswerValid(question({ type: 'MULTI' }), {})).toBe(false)
   })
 
-  it('WORD_CLOUD takes 1 to 3 words within maxChars', () => {
+  it('WORD_CLOUD takes one word, no spaces, within maxChars', () => {
     const cloud = question({ type: 'WORD_CLOUD', maxChars: 10 })
     expect(liAnswerValid(cloud, { words: ['trust'] })).toBe(true)
-    expect(liAnswerValid(cloud, { words: ['a', 'b', 'c', 'd'] })).toBe(false)
+    expect(liAnswerValid(cloud, { words: [] })).toBe(false)
+    expect(liAnswerValid(cloud, { words: ['a', 'b'] })).toBe(false)
+    expect(liAnswerValid(cloud, { words: ['a b'] })).toBe(false)
+    expect(liAnswerValid(cloud, { words: [' trust'] })).toBe(false)
+    expect(liAnswerValid(cloud, { words: ['trust\t'] })).toBe(false)
     expect(liAnswerValid(cloud, { words: ['  '] })).toBe(false)
     expect(liAnswerValid(cloud, { words: ['accountability'] })).toBe(false)
   })

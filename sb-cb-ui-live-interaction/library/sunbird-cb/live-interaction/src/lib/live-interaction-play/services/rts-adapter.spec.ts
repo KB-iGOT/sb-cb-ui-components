@@ -103,9 +103,9 @@ describe('RtsAdapter', () => {
         { questionId: 'Q5', type: 'TEXT', text: 'Why?', maxChars: 100 })
     })
 
-    it('word cloud: maxWords within 1 – 3 when the form sets it; none otherwise', () => {
-      expect(liPushQuestionBody({ type: 'WORD_CLOUD', text: 'W?', maxWords: 2 }, 0).question.maxWords).toBe(2)
-      expect(liPushQuestionBody({ type: 'WORD_CLOUD', text: 'W?', maxWords: 9 }, 0).question.maxWords).toBe(3)
+    it('word cloud: maxWords is 1 when the form sets it (one word per answer); none otherwise', () => {
+      expect(liPushQuestionBody({ type: 'WORD_CLOUD', text: 'W?', maxWords: 2 }, 0).question.maxWords).toBe(1)
+      expect(liPushQuestionBody({ type: 'WORD_CLOUD', text: 'W?', maxWords: 9 }, 0).question.maxWords).toBe(1)
       expect(liPushQuestionBody({ type: 'WORD_CLOUD', text: 'W?' }, 0).question.maxWords).toBeUndefined()
       expect(liPushQuestionBody({ type: 'TEXT', text: 'W?', maxWords: 2 }, 0).question.maxWords).toBeUndefined()
     })
@@ -116,12 +116,12 @@ describe('RtsAdapter', () => {
       expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?' }, 0).questionCount).toBeUndefined()
     })
 
-    it('a push\'s maxWords reaches the question; liMaxWords defaults to 3', () => {
+    it('a push\'s maxWords reaches the question; liMaxWords is one word', () => {
       const view = liPlayQuestionFromPush({ pushId: 'p1', type: 'WORD_CLOUD', text: 'W?', maxWords: 1, answersOpen: true } as any)
       expect(view && view.maxWords).toBe(1)
-      expect(liMaxWords(null)).toBe(3)
-      expect(liMaxWords({ maxWords: 0 })).toBe(3)
-      expect(liMaxWords({ maxWords: 2 })).toBe(2)
+      expect(liMaxWords(null)).toBe(1)
+      expect(liMaxWords({ maxWords: 0 })).toBe(1)
+      expect(liMaxWords({ maxWords: 3 })).toBe(1)
     })
   })
 

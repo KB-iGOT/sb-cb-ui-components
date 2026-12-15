@@ -249,7 +249,21 @@ export interface LiQuestionGroupDetail {
   createdOn?: string
   questionCount?: number
   questions?: LiQuestion[]
+  /**
+   * The run of this form in this batch session, from the read: NOT_STARTED (never launched), LIVE (launched, running)
+   * or ENDED (over; LAUNCH and JOIN are refused with RTS_RUN_ENDED)
+   */
+  liveStatus?: LiGroupLiveStatus | string
+  /** ISO date-time the run was launched */
+  launchedOn?: string
+  /** ISO date-time the run ended */
+  endedOn?: string
+  /** why it ended, e.g. ENDED_BY_COORDINATOR */
+  endReason?: string
 }
+
+/** the run status the question group read returns */
+export type LiGroupLiveStatus = 'NOT_STARTED' | 'LIVE' | 'ENDED'
 
 /**
  * One question as the play screens show it: from the question group (the coordinator) or from a push. Option ids

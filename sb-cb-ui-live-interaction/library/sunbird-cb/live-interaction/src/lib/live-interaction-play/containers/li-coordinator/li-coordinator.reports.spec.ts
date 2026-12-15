@@ -217,7 +217,7 @@ describe('LiCoordinatorComponent: Reports', () => {
     // the poll did not run
     expect((card(2).querySelector('.li-rq-empty') as HTMLElement).textContent!.trim()).toBe('No responses')
     expect(card(3).querySelector('sb-uic-li-word-cloud')).toBeTruthy()
-    expect(Array.from(card(4).querySelectorAll('.li-answer-name')).map(name => name.textContent)).toEqual(['Anonymous', 'Anonymous'])
+    expect(Array.from(card(4).querySelectorAll('.li-answer-name')).map(name => name.textContent)).toEqual(['Anita Sharma', 'Anonymous'])
     render()
     expect(getReport).toHaveBeenCalledTimes(1)
   })
@@ -353,16 +353,21 @@ describe('LiCoordinatorComponent: Reports', () => {
     ])
   })
 
-  it('Who responded on a word cloud or open-ended question lists everyone; empty says No responses', () => {
+  it('Who responded on a word cloud lists everyone; an open-ended question has none', () => {
     setup('ENDED')
+    expect(card(4).querySelector('.li-rq-toggle')).toBeNull()
     click('.li-rq-toggle', card(3))
     expect(getRespondents).toHaveBeenLastCalledWith(context, 3)
     expect(card(3).querySelector('.li-rq-options')).toBeNull()
     expect(Array.from(card(3).querySelectorAll('.li-person-name')).map(name => name.textContent)).toEqual(['Anita Sharma'])
+  })
+
+  it('Who responded with nobody says No responses', () => {
     getRespondents.mockImplementation(() => of([]))
-    click('.li-rq-toggle', card(4))
-    expect(getRespondents).toHaveBeenLastCalledWith(context, 4)
-    expect((card(4).querySelector('.li-rq-people-empty') as HTMLElement).textContent!.trim()).toBe('No responses')
+    setup('ENDED')
+    click('.li-rq-toggle', card(3))
+    expect(getRespondents).toHaveBeenLastCalledWith(context, 3)
+    expect((card(3).querySelector('.li-rq-people-empty') as HTMLElement).textContent!.trim()).toBe('No responses')
   })
 
   it('a respondents load error shows an inline Retry, which raises li-report-retry for the question and option', () => {

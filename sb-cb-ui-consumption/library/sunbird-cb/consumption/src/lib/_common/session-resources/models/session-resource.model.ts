@@ -21,6 +21,11 @@ export interface SessionResource {
    * The form is read and updated with it. Not set for a form made in this session.
    */
   sourceSessionId?: string
+  /**
+   * Live Interaction attached as it is: the program that owns the form (with sourceSessionId). Not set for a form
+   * made in this session.
+   */
+  sourceProgramId?: string
   /** 1..3, the table's Sr. No. */
   order: number
   /** shown and opened, but not edited or deleted, e.g. the legacy single `sessionContent` file */

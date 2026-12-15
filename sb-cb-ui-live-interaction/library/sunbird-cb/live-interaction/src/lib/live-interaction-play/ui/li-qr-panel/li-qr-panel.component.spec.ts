@@ -83,6 +83,12 @@ describe('LiQrPanelComponent', () => {
     expect(emitted).toHaveBeenCalledTimes(1)
   })
 
+  it('shows the stage note instead of the stage button', () => {
+    render({ blurred: true, stageLabel: 'Display QR in Stage View', stageNote: 'Session already completed' })
+    expect(element.querySelector('.li-qr-stage-btn')).toBeNull()
+    expect(element.querySelector('.li-qr-stage-note')!.textContent!.trim()).toContain('Session already completed')
+  })
+
   it('has no stage button without a label', () => {
     render({ blurred: true })
     expect(element.querySelector('.li-qr-stage-btn')).toBeNull()

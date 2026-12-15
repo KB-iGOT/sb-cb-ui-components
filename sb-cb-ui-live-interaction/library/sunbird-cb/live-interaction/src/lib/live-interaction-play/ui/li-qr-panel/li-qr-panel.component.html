@@ -1,9 +1,14 @@
 <section class="li-qr-panel">
   <div class="li-qr-panel-top">
+    <span *ngIf="stageNote; else stageButton" class="li-qr-stage-note" role="status">
+      <mat-icon aria-hidden="true">event_available</mat-icon>{{ stageNote }}
+    </span>
+    <ng-template #stageButton>
     <button *ngIf="stageLabel" type="button" class="li-btn li-qr-stage-btn" [disabled]="stageDisabled"
       (click)="stage.emit()">
       <mat-icon aria-hidden="true">present_to_all</mat-icon>{{ stageLabel }}
     </button>
+    </ng-template>
   </div>
 
   <div class="li-qr-body">

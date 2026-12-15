@@ -32,7 +32,7 @@
         [codeLabel]="labels.joinCode" [blurred]="qrBlurred()" [ctaLabel]="ended() ? null : labels.launch"
         [ctaBusy]="launching()" [ctaBusyLabel]="labels.launching" [ctaDisabled]="!canLaunch()"
         [message]="ended() ? labels.sessionEnded : null" [messageActionLabel]="labels.viewReport"
-        [stageLabel]="labels.displayQr" [stageDisabled]="!rtsCode()" (cta)="launch()" (stage)="displayQrInStage()"
+        [stageLabel]="labels.displayQr" [stageNote]="ended() ? labels.sessionCompleted : null" [stageDisabled]="!rtsCode()" (cta)="launch()" (stage)="displayQrInStage()"
         (messageAction)="viewReport()">
       </sb-uic-li-qr-panel>
 

@@ -60,3 +60,22 @@
   text-align: center;
   color: li('text-muted');
 }
+
+.li-answers-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: li('font-body');
+  font-size: 13px;
+  font-weight: 700;
+  color: li('report');
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}

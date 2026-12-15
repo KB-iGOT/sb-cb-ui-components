@@ -167,7 +167,9 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   @Input() context: LiContext | null = null
   /** the open tab, e.g. from ?tab=; anything else opens the lobby */
   @Input() set tab(value: LiCoordinatorTab | string | null) {
-    this.activeTab.set(LI_COORDINATOR_TABS.indexOf(value as LiCoordinatorTab) >= 0 ? value as LiCoordinatorTab : 'lobby')
+    const given = LI_COORDINATOR_TABS.indexOf(value as LiCoordinatorTab) >= 0
+    this.tabGiven = given
+    this.activeTab.set(given ? value as LiCoordinatorTab : 'lobby')
     this.syncReport()
   }
 
@@ -184,6 +186,11 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
 
   readonly activeTab = signal<LiCoordinatorTab>('lobby')
   readonly group = signal<LiQuestionGroupDetail | null>(null)
+  /** the read says this form's run in this batch session has ended */
+  readonly groupEnded = computed(() => {
+    const group = this.group()
+    return !!group && String(group.liveStatus || '').toUpperCase() === 'ENDED'
+  })
   /** the connect key (getRtsCode): the socket's and the stage channel's; not shown */
   readonly rtsCode = signal<string | null>(null)
   /** the batch session's 6-digit join code from validate, shown under the QR */
@@ -240,9 +247,13 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     return (group && Array.isArray(group.questions) ? group.questions : []).map((question, index) => liPlayQuestionFrom(question, index))
   })
 
-  readonly launched = computed(() => this.store.status() === 'LIVE' || this.store.status() === 'PAUSED' || this.ended())
-  /** "Live interaction is yet to be launched": before Launch (no socket yet) and while the room is WAITING */
-  readonly deckNotLaunched = computed(() => !this.launched())
+  /** the run is (or was) on this socket: the deck's controls, results and respondents show */
+  readonly launched = computed(() => this.store.status() === 'LIVE' || this.store.status() === 'PAUSED' || this.store.status() === 'ENDED')
+  /**
+   * "Live interaction is yet to be launched": before Launch (no socket yet) and while the room is WAITING; not for a
+   * run the read says has ended
+   */
+  readonly deckNotLaunched = computed(() => !this.launched() && !this.ended())
 
   /** the not-launched hint around its View Lobby link */
   readonly lobbyHint = computed(() => {
@@ -417,7 +428,14 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
 
   /** the QR is sharp only while the run is LIVE or PAUSED */
   readonly qrBlurred = computed(() => !this.store.isRunning())
-  readonly ended = computed(() => this.store.status() === 'ENDED')
+  /**
+   * The run has ended: SESSION_ENDED on the socket, or the question group read says ENDED (a run that ended before
+   * this page opened, which LAUNCH would only be refused for), unless this socket has it running
+   */
+  readonly ended = computed(() => {
+    const status = this.store.status()
+    return status === 'ENDED' || (this.groupEnded() && status !== 'LIVE' && status !== 'PAUSED')
+  })
   /**
    * Launch is offered before any socket (it validates, then connects) and on an open room still WAITING (a START_SESSION
    * that failed); not while connecting, once running, or after the socket gave up (the banner's Retry reconnects)
@@ -434,6 +452,9 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   })
 
   readonly statusPill = computed<{ kind: LiStatusPillKind, label: string } | null>(() => {
+    if (this.ended()) {
+      return { kind: 'ended', label: this.labels.ended }
+    }
     switch (this.store.status()) {
       case 'WAITING': return { kind: 'waiting', label: this.labels.waiting }
       case 'LIVE': return { kind: 'live', label: this.labels.live }
@@ -472,6 +493,8 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   })
 
   private started = false
+  /** a tab was asked for (?tab=) or picked: a run that has ended then does not switch to Reports by itself */
+  private tabGiven = false
   private destroyed = false
   private readonly subs = new Subscription()
   /** the work for the current context; dropped when the context changes */
@@ -598,6 +621,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   selectTab(tab: LiCoordinatorTab, from: LiTelemetryScreen = 'header'): void {
     if (tab !== this.activeTab()) {
       this.telemetry.interact(from, liTabAction(tab))
+      this.tabGiven = true
       this.activeTab.set(tab)
       this.tabChange.emit(tab)
       this.syncReport()
@@ -905,7 +929,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.telemetry.setContext(context)
     if (!this.group()) {
       this.runSubs.add(this.host.getQuestionGroup(context.programId, context.groupId).pipe(take(1)).subscribe({
-        next: group => this.group.set(group || null),
+        next: group => this.onGroup(group || null),
         error: () => this.group.set(null),
       }))
     }
@@ -913,6 +937,16 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       next: code => code ? this.onRtsCode(code) : this.setupFailed.set(true),
       error: () => this.setupFailed.set(true),
     }))
+  }
+
+  /** the form from the read; a run it says has ended opens on Reports, unless a tab was asked for */
+  private onGroup(group: LiQuestionGroupDetail | null): void {
+    this.group.set(group)
+    if (this.groupEnded() && this.ended() && !this.tabGiven && this.activeTab() === 'lobby') {
+      this.activeTab.set('reports')
+      this.tabChange.emit('reports')
+      this.syncReport()
+    }
   }
 
   private onRtsCode(code: string): void {

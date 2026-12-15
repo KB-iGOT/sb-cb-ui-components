@@ -56,6 +56,33 @@ describe('LiTextAnswersComponent', () => {
     expect(now[1]).toBe(first)
   })
 
+  it('shows the first {limit} cards, then all on View more and back on View less', () => {
+    const items = Array.from({ length: 8 }, (_item, at) => ({ text: `a${at}` }))
+    const element = render({ items, limit: 6, viewMoreLabel: 'View more', viewLessLabel: 'View less' })
+    const button = () => element.querySelector('.li-answers-more') as HTMLButtonElement | null
+    expect(cards()).toEqual(['a0', 'a1', 'a2', 'a3', 'a4', 'a5'])
+    expect(button()!.textContent).toContain('View more')
+    expect(button()!.getAttribute('aria-expanded')).toBe('false')
+    button()!.click()
+    fixture.detectChanges()
+    expect(cards().length).toBe(8)
+    expect(button()!.textContent).toContain('View less')
+    expect(button()!.getAttribute('aria-expanded')).toBe('true')
+    button()!.click()
+    fixture.detectChanges()
+    expect(cards().length).toBe(6)
+  })
+
+  it('has no View more at or under the limit, or without a limit', () => {
+    const items = Array.from({ length: 6 }, (_item, at) => ({ text: `a${at}` }))
+    const element = render({ items, limit: 6, viewMoreLabel: 'View more', viewLessLabel: 'View less' })
+    expect(cards().length).toBe(6)
+    expect(element.querySelector('.li-answers-more')).toBeNull()
+    render({ items: [...items, { text: 'a6' }], limit: null })
+    expect(cards().length).toBe(7)
+    expect(element.querySelector('.li-answers-more')).toBeNull()
+  })
+
   it('shows the empty text with no answers', () => {
     render({ items: [], emptyLabel: 'No responses yet' })
     expect(fixture.nativeElement.querySelector('.li-answers-empty').textContent.trim()).toBe('No responses yet')
