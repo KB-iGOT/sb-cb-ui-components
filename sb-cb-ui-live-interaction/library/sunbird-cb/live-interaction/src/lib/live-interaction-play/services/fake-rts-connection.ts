@@ -448,6 +448,15 @@ export class FakeRtsConnection implements RtsConnection {
     this.deliver(() => this.open())
   }
 
+  /** the run is over (SESSION_ENDED seen, or validate refused with RTS_RUN_ENDED): closed for good, no reconnect */
+  simulateRunEnded(code = RTS_CLOSE_NORMAL): void {
+    this.rejectHeld(RTS_ERROR_CLOSED)
+    this.stopAutoJoin()
+    this.stopTimers()
+    this.stateSubject.next('closed')
+    this.closedSubject.next({ code, willRetry: false, gaveUp: false, ended: true })
+  }
+
   /** the socket closes and every reconnect attempt fails, so the screen offers Retry */
   simulateUnreachable(code = 1006): void {
     this.rejectHeld(RTS_ERROR_CLOSED)
@@ -768,9 +777,11 @@ export class FakeRtsConnection implements RtsConnection {
         const push = this.current as FakePush
         this.setTimer(push, this.timerFrom(data, null))
         push.answersOpen = true
-        result = { pushId: push.pushId, endsAt: push.endsAt }
+        // like the server (Frames.map drops nulls): no timer means no endsAt field at all
+        result = push.endsAt === null ? { pushId: push.pushId } : { pushId: push.pushId, endsAt: push.endsAt }
+        const resumed = { ...result }
         after.push(() => {
-          this.emit({ event: 'ANSWERS_RESUMED', data: { pushId: push.pushId, endsAt: push.endsAt } })
+          this.emit({ event: 'ANSWERS_RESUMED', data: resumed })
           this.startAnswering()
         })
         break
@@ -825,7 +836,7 @@ export class FakeRtsConnection implements RtsConnection {
         result = { pushed: this.pushSeq, participants: this.participants.length }
         after.push(() => {
           this.emit({ event: 'SESSION_ENDED', data: { reason: 'COORDINATOR_ENDED' } })
-          this.simulateClose(RTS_CLOSE_NORMAL)
+          this.simulateRunEnded(RTS_CLOSE_NORMAL)
         })
         break
     }

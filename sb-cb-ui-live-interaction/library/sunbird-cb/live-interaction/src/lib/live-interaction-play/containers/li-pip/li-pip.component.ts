@@ -91,9 +91,11 @@ export class LiPipComponent implements OnDestroy {
     if (push.timerSec) {
       return push.timerSec
     }
-    if (!this.firstSeen || this.firstSeen.pushId !== push.pushId) {
+    // a new deadline on the same push (the coordinator added time) starts the bar again from the time now left
+    const key = `${push.pushId}|${push.endsAt}`
+    if (!this.firstSeen || this.firstSeen.key !== key) {
       const left = this.session ? this.session.clock.remaining(push.endsAt) : null
-      this.firstSeen = { pushId: push.pushId, sec: left === null ? null : Math.max(1, Math.ceil(left / 1000)) }
+      this.firstSeen = { key, sec: left === null ? null : Math.max(1, Math.ceil(left / 1000)) }
     }
     return this.firstSeen.sec
   })
@@ -106,8 +108,8 @@ export class LiPipComponent implements OnDestroy {
     return this.session.clock.offsetMs
   })
 
-  /** the time left on each push when it was first seen */
-  private firstSeen: { pushId: string, sec: number | null } | null = null
+  /** the time left on each push and deadline when it was first seen */
+  private firstSeen: { key: string, sec: number | null } | null = null
   private endedTimer: any = null
   private readonly subs = new Subscription()
 

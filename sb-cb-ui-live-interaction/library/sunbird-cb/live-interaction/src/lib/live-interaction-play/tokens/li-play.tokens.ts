@@ -137,6 +137,8 @@ export interface LiPlayLabels {
   stageJoined: string
   /** the end screen's heading */
   stageThankYou: string
+  /** under the end screen's heading: the run is over, nothing reconnects */
+  stageSessionEnded: string
   /** "{n} questions run" on the end screen */
   stageQuestionsRun: string
   /** "1 question run" */
@@ -252,6 +254,9 @@ export interface LiPlayLabels {
   learnerPaused: string
   learnerEndedTitle: string
   learnerEndedBody: string
+  learnerSessionOverTitle: string
+  learnerSessionOverBody: string
+  learnerUpcomingBody: string
   learnerReconnecting: string
   learnerLostTitle: string
   learnerLostBody: string
@@ -526,6 +531,7 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   stageWaitingToStart: 'Waiting to start',
   stageJoined: '{n} joined',
   stageThankYou: 'Thank you for taking part',
+  stageSessionEnded: 'This offline session has ended.',
   stageQuestionsRun: '{n} questions run',
   stageQuestionRun: '{n} question run',
   stageLearnersJoined: '{n} learners joined',
@@ -601,6 +607,9 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   learnerPaused: 'Connection to the coordinator was lost. They\'ll be back shortly.',
   learnerEndedTitle: 'Session complete!',
   learnerEndedBody: 'Thank you for taking part. Your responses have been shared with the facilitator.',
+  learnerSessionOverTitle: 'Session over',
+  learnerSessionOverBody: 'This offline session has ended, so its live interaction is closed.',
+  learnerUpcomingBody: 'You can join on the day of the session.',
   learnerReconnecting: 'Trying to reconnect…',
   learnerLostTitle: 'Connection lost',
   learnerLostBody: 'We couldn\'t reconnect you to the session. Check your internet, then rejoin to continue.',

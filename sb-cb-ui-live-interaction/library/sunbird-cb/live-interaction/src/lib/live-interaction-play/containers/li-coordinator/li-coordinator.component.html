@@ -1,6 +1,6 @@
 <div class="li-coordinator">
   <sb-uic-li-play-header class="li-coordinator-header" [title]="group()?.title || ''" [questionCount]="questionCount()"
-    [createdOn]="group()?.createdOn || null" view="coordinator" [labels]="labels" (back)="onBack()"
+    [createdOn]="group()?.createdOn || null" view="coordinator" [showViewSwitch]="!ended()" [labels]="labels" (back)="onBack()"
     (viewChange)="onViewChange($event)">
   </sb-uic-li-play-header>
 
@@ -89,7 +89,6 @@
               (secondsChange)="onTimerSeconds($event)">
             </sb-uic-li-timer-control>
           </div>
-          <p *ngIf="timerHintVisible()" class="li-deck-hint" role="status">{{ labels.timerNextHint }}</p>
 
           <div class="li-deck-show">
             <div class="li-deck-show-text">

@@ -176,6 +176,9 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
     return (count === 1 ? this.labels.stageQuestionRun : this.labels.stageQuestionsRun).replace('{n}', String(count))
   })
 
+  /** a tab opened after the run ended saw nothing: no "0 questions run" */
+  readonly hasStats = computed(() => this.questionsRun() > 0 || this.store.participants().length > 0)
+
   /** the roster's size: everyone who joined, left or not */
   readonly learnersJoinedText = computed(() => {
     const count = this.store.participants().length

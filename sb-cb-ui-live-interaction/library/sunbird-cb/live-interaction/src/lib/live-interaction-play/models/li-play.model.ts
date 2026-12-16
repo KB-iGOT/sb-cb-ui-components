@@ -236,6 +236,8 @@ export interface RtsCloseInfo {
   willRetry: boolean
   /** the last reconnect attempt failed; only a manual retry reconnects */
   gaveUp: boolean
+  /** the run is over (SESSION_ENDED, or validate refused with RTS_RUN_ENDED / RTS_BATCH_CLOSED): nothing reconnects */
+  ended?: boolean
 }
 
 /** The question group (form) the coordinator page shows before launch: creator spec Q2 read API */

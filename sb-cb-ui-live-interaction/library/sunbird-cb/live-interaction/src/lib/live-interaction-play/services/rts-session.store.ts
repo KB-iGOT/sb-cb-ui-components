@@ -284,12 +284,13 @@ function answersStopped(state: LiPlayState, data: any): LiPlayState {
   return withPush(state, data, { answersOpen: false, closedReason: data && data.reason ? String(data.reason) : undefined })
 }
 
+/**
+ * Answers open again. The server drops null fields, so a resume without endsAt has no deadline (protocol §5.3: a
+ * positive timerSec sets endsAt, otherwise it is absent/null) and the old countdown must stop.
+ */
 function answersResumed(state: LiPlayState, data: any): LiPlayState {
-  const change: Partial<LiPush> = { answersOpen: true, closedReason: undefined }
   const endsAt = endsAtFrom(data)
-  if (endsAt !== undefined) {
-    change.endsAt = endsAt
-  }
+  const change: Partial<LiPush> = { answersOpen: true, closedReason: undefined, endsAt: endsAt === undefined ? null : endsAt }
   if (data && 'timerSec' in data) {
     change.timerSec = data.timerSec
   }
@@ -559,6 +560,11 @@ export class RtsSessionStore implements OnDestroy {
   }
 
   onClosed(info: RtsCloseInfo): void {
+    if (info.ended) {
+      // the run is over: the end screen, not a connection problem
+      this.stateSignal.update(state => ({ ...sessionEnded(state), connectionProblem: null }))
+      return
+    }
     let problem = this.state().connectionProblem
     if (info.gaveUp) {
       problem = 'UNREACHABLE'
@@ -606,11 +612,12 @@ export class RtsSessionStore implements OnDestroy {
 
   /**
    * The live push's timer is now what this socket asked for (RESUME_ANSWERS / UPDATE_TIMER succeeded); null is no
-   * limit. Unlike annotatePush, it overwrites.
+   * limit, which also drops the deadline at once (the countdown and the timer's STOP_ANSWERS stop). Unlike
+   * annotatePush, it overwrites.
    */
   setPushTimer(pushId: string, timerSec: number | null): void {
     this.stateSignal.update(state => state.push && state.push.pushId === pushId
-      ? { ...state, push: { ...state.push, timerSec } }
+      ? { ...state, push: timerSec === null ? { ...state.push, timerSec, endsAt: null } : { ...state.push, timerSec } }
       : state)
   }
 

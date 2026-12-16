@@ -56,6 +56,14 @@ describe('LiPlayHeaderComponent', () => {
     expect(emitted).toEqual(['stage'])
   })
 
+  it('leaves out the view switch when showViewSwitch is false', () => {
+    render({ title: 'T' })
+    expect(element.querySelector('.li-view-switch')).toBeTruthy()
+    render({ title: 'T', showViewSwitch: false })
+    expect(element.querySelector('.li-view-switch')).toBeNull()
+    expect(element.querySelector('.li-header-title')!.textContent!.trim()).toBe('T')
+  })
+
   it('emits back', () => {
     render({ title: 'T' })
     const emitted = jest.fn()

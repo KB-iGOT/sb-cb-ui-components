@@ -1,7 +1,155 @@
-.attandance-card{
-    border: 1px solid rgba(239, 149, 30, 1);
-    opacity: 1;
-    background-color: rgba(239, 149, 30, 0.32) !important;
-    padding: 16px;
-    border-radius: 12px;
+// Session attendance card: blue while unmarked, green once marked
+$blue: #1b4ca1;
+$green: #1d7a3a;
+
+.att-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid #d3e0f5;
+  background: linear-gradient(120deg, #eef3fc 0%, #ffffff 75%);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.06);
+
+  &--marked {
+    border-color: #c6e6d1;
+    background: linear-gradient(120deg, #ebf7ef 0%, #ffffff 75%);
+  }
+}
+
+.att-icon {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: $blue;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(27, 76, 161, 0.25);
+
+  img {
+    width: 24px;
+    height: 24px;
+    filter: brightness(0) invert(1); // the svg is dark: show it white on the tile
+  }
+
+  mat-icon {
+    width: 24px;
+    height: 24px;
+    font-size: 24px;
+    line-height: 24px;
+  }
+
+  .att-card--marked & {
+    background: $green;
+    box-shadow: 0 2px 6px rgba(29, 122, 58, 0.25);
+  }
+}
+
+.att-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.att-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.att-title {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  color: rgba(0, 0, 0, 0.87);
+}
+
+.att-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px 2px 8px;
+  border-radius: 999px;
+  background: #fff3e0;
+  color: #9a5800;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #ef8c00;
+  }
+
+  &--marked {
+    background: #e1f3e7;
+    color: $green;
+
+    &::before {
+      background: $green;
+    }
+  }
+}
+
+.att-hint {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgba(0, 0, 0, 0.65);
+
+  mat-icon {
+    flex: 0 0 16px;
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+    line-height: 18px;
+    color: $blue;
+  }
+}
+
+.att-help {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(27, 76, 161, 0.08);
+  color: $blue;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background: rgba(27, 76, 161, 0.16);
+  }
+
+  &:focus-visible {
+    outline: 2px solid $blue;
+    outline-offset: 2px;
+  }
+
+  mat-icon {
+    width: 22px;
+    height: 22px;
+    font-size: 22px;
+    line-height: 22px;
+  }
 }

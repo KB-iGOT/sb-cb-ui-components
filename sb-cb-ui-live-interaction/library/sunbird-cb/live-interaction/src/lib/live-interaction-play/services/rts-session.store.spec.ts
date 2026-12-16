@@ -319,3 +319,13 @@ describe('RtsSessionStore: reconnect attempts', () => {
     expect(store.reconnectAttempt()).toBe(0)
   })
 })
+
+describe('RtsSessionStore: the run ended', () => {
+  it('a close that says the run ended shows the end screen, with no connection problem', () => {
+    const store = new RtsSessionStore(null)
+    store.onClosed({ code: 1006, willRetry: true, gaveUp: false })
+    store.onClosed({ code: 1000, willRetry: false, gaveUp: false, ended: true })
+    expect(store.state().status).toBe('ENDED')
+    expect(store.state().connectionProblem).toBeNull()
+  })
+})
