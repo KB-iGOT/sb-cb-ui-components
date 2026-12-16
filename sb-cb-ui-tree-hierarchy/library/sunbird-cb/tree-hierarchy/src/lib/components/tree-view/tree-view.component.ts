@@ -855,7 +855,7 @@ export class TreeViewComponent implements OnInit, OnDestroy {
 
   private removeConnectionWithContext(data: any) {
     // The selected org plus all of its descendants are removed
-    const removedCount = (Number(data && data.children && data.children.childCount) || 0) + 1
+    const removedCount = (Number(data && data.children && data.children.totalChildCount) || 0) + 1
     const dialogData = {
       dialogType: 'warning',
       descriptions: [
