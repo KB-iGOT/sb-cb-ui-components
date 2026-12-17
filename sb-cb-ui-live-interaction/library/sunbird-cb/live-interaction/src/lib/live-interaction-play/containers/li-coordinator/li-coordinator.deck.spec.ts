@@ -244,7 +244,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       expect(component.store.push()).toEqual(expect.objectContaining({ pushId: 'push-1', questionId: 'Q1', questionIndex: 0 }))
       expect(chips()).toEqual(['Currently Showing', '', '', '', ''])
       expect(text('.li-deck-primary')).toBe('Stop')
-      expect(button('.li-deck-reveal').disabled).toBe(false)
+      // answers are open: no reveal yet
+      expect(button('.li-deck-reveal').disabled).toBe(true)
     })
 
     it('sends each question\'s stored id (a UUID) as the socket\'s questionId, and places the push by it', async () => {
@@ -434,11 +435,15 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     await settle()
     jest.advanceTimersByTime(29000)
     expect(sent('STOP_ANSWERS')).toEqual([])
+    render()
+    expect(button('.li-deck-reveal').disabled).toBe(true)
     jest.advanceTimersByTime(2000)
     await settle()
     expect(sent('STOP_ANSWERS')).toEqual([{ pushId: 'push-1', reason: 'TIMER' }])
     render()
     expect(text('.li-live-closed')).toBe('Results closed')
+    // times up: Reveal Answer turns on
+    expect(button('.li-deck-reveal').disabled).toBe(false)
     expect(component.store.push()!.closedReason).toBe('TIMER')
     // once per push and deadline
     jest.advanceTimersByTime(5000)
@@ -508,6 +513,10 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       await click('.li-deck-primary')
       fake.submitAnswer('u1', { choice: [0] })
       render()
+      // still taking answers: the key stays hidden
+      expect(button('.li-deck-reveal').disabled).toBe(true)
+      await click('.li-deck-primary')
+      expect(sent('STOP_ANSWERS').length).toBe(1)
       expect(button('.li-deck-reveal').disabled).toBe(false)
       await click('.li-deck-reveal')
       expect(sent('REVEAL_ANSWER')).toEqual([{ pushId: 'push-1' }])
@@ -519,6 +528,7 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     it('reveals every correct option of a graded multiple choice', async () => {
       setup()
       await click('.li-deck-next')
+      await click('.li-deck-primary')
       await click('.li-deck-primary')
       await click('.li-deck-reveal')
       expect(all('.li-deck-card .li-bar--correct').map(bar => bar.getAttribute('data-option-id'))).toEqual(['o1', 'o3'])
@@ -872,6 +882,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       render()
       expect(text('.li-live-responded')).toBe('3 responded')
       if (QUESTIONS[index].mode === 'GRADED') {
+        primary().click()
+        await settle()
         button('.li-deck-reveal').click()
         await settle()
         expect(element.querySelector('.li-deck-card .li-bar--correct')).toBeTruthy()

@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing'
-import { LiWordCloudComponent, liWordCloudLayout, liWordColour } from './li-word-cloud.component'
+import { LI_WORD_COLOURS, LiWordCloudComponent, liAssignWordColours, liWordCloudLayout, liWordColour } from './li-word-cloud.component'
 
 describe('liWordCloudLayout', () => {
   it('sizes words by log(count) / log(maxCount) between min and max', () => {
@@ -23,11 +23,36 @@ describe('liWordCloudLayout', () => {
     expect(liWordCloudLayout(null)).toEqual([])
   })
 
-  it('gives every word one of three colours from the word itself', () => {
+  it('starts every word at one of the ten colours, from the word itself', () => {
+    expect(LI_WORD_COLOURS).toBe(10)
     expect(liWordColour('design')).toBe(liWordColour('design'))
     const colours = ['design', 'flow', 'सरल', 'users', 'empathy', 'research'].map(liWordColour)
-    expect(colours.every(colour => colour >= 0 && colour <= 2)).toBe(true)
+    expect(colours.every(colour => colour >= 0 && colour < LI_WORD_COLOURS)).toBe(true)
     expect(new Set(colours).size).toBeGreaterThan(1)
+  })
+
+  it('gives up to ten words ten different colours, then repeats', () => {
+    const ten = Array.from({ length: 10 }, (_v, index) => [`w${index}`, index + 1] as [string, number])
+    expect(new Set(liWordCloudLayout(ten).map(item => item.colour)).size).toBe(10)
+    const twelve = Array.from({ length: 12 }, (_v, index) => [`w${index}`, index + 1] as [string, number])
+    const colours = liWordCloudLayout(twelve).map(item => item.colour)
+    expect(new Set(colours).size).toBe(10)
+    expect(colours.every(colour => colour >= 0 && colour < LI_WORD_COLOURS)).toBe(true)
+  })
+
+  it('moves a word off a colour a shown word already has, and keeps given colours', () => {
+    const colours = new Map<string, number>([['first', liWordColour('second')]])
+    liAssignWordColours(['first', 'second'], colours)
+    expect(colours.get('first')).toBe(liWordColour('second'))
+    expect(colours.get('second')).toBe((liWordColour('second') + 1) % LI_WORD_COLOURS)
+  })
+
+  it('keeps a word\'s colour as other answers arrive', () => {
+    const colours = new Map<string, number>()
+    const before = liWordCloudLayout([['design', 1]], 30, 14, 44, colours)[0].colour
+    const after = liWordCloudLayout([['flow', 9], ['design', 1], ['users', 5]], 30, 14, 44, colours)
+    expect(after.find(item => item.word === 'design')!.colour).toBe(before)
+    expect(new Set(after.map(item => item.colour)).size).toBe(3)
   })
 
   it('makes all words the largest size when every count is 1', () => {

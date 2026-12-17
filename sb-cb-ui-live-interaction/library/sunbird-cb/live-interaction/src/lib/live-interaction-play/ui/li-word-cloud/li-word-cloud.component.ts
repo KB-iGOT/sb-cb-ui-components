@@ -5,17 +5,45 @@ export interface LiCloudWord {
   count: number
   /** px */
   size: number
-  /** 0, 1 or 2: a colour of the palette, from a hash of the word */
+  /** 0 … LI_WORD_COLOURS − 1: a colour of the palette (li-cloud-word--c0 … c9) */
   colour: number
 }
 
-/** 0, 1 or 2 from the word itself, so a word keeps its colour between updates */
+/** How many word colours the palette has (word-1 … word-10 in the play tokens) */
+export const LI_WORD_COLOURS = 10
+
+/** A random-looking colour from the word itself: where a word starts looking for its colour */
 export function liWordColour(word: string): number {
   let hash = 0
   for (let i = 0; i < word.length; i += 1) {
     hash = (Math.imul(hash, 31) + word.charCodeAt(i)) >>> 0
   }
-  return hash % 3
+  return hash % LI_WORD_COLOURS
+}
+
+/**
+ * Gives each shown word that has none yet a colour: its own (liWordColour), or, when a shown word already has
+ * that one, the next colour no shown word has. Colours repeat only past LI_WORD_COLOURS words. A word keeps its
+ * colour for as long as `colours` lives, so it does not change as answers arrive.
+ */
+export function liAssignWordColours(shown: string[], colours: Map<string, number>): void {
+  const used = new Set<number>()
+  shown.forEach(word => colours.has(word) && used.add(colours.get(word) as number))
+  shown.forEach(word => {
+    if (colours.has(word)) {
+      return
+    }
+    const start = liWordColour(word)
+    let colour = start
+    for (let step = 0; step < LI_WORD_COLOURS && used.size < LI_WORD_COLOURS; step += 1) {
+      colour = (start + step) % LI_WORD_COLOURS
+      if (!used.has(colour)) {
+        break
+      }
+    }
+    colours.set(word, colour)
+    used.add(colour)
+  })
 }
 
 /**
@@ -24,7 +52,7 @@ export function liWordColour(word: string): number {
  * layout follows the counts alone and does not jump.
  */
 export function liWordCloudLayout(words: [string, number][] | null | undefined, max = 30, minSize = 14,
-                                  maxSize = 44): LiCloudWord[] {
+                                  maxSize = 44, colours = new Map<string, number>()): LiCloudWord[] {
   const merged = new Map<string, number>()
   ;(words || []).forEach(([word, count]) => {
     const text = String(word || '').trim()
@@ -40,11 +68,13 @@ export function liWordCloudLayout(words: [string, number][] | null | undefined, 
     return []
   }
   const maxCount = sorted[0][1]
+  // heaviest first, so the most-given answers get their own colour
+  liAssignWordColours(sorted.map(([word]) => word), colours)
   const sized = sorted.map(([word, count]) => ({
     word,
     count,
     size: Math.round(maxCount > 1 ? minSize + (maxSize - minSize) * Math.log(count) / Math.log(maxCount) : maxSize),
-    colour: liWordColour(word),
+    colour: colours.get(word) as number,
   }))
   // centre-out: the heaviest in the middle, then one after it, one before it, …
   const laid: LiCloudWord[] = []
@@ -73,9 +103,11 @@ export class LiWordCloudComponent implements OnChanges {
   @Input() emptyLabel: string | null = null
 
   cloud: LiCloudWord[] = []
+  /** word → colour, kept while this cloud is shown so a word does not change colour as answers arrive */
+  private readonly colours = new Map<string, number>()
 
   ngOnChanges(): void {
-    this.cloud = liWordCloudLayout(this.words, this.max, this.minSize, this.maxSize)
+    this.cloud = liWordCloudLayout(this.words, this.max, this.minSize, this.maxSize, this.colours)
   }
 
   trackByWord(_index: number, item: LiCloudWord): string {
