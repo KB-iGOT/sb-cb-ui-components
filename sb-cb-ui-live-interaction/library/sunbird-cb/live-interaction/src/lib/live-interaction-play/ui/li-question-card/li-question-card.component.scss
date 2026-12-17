@@ -1,0 +1,62 @@
+@use '../../styles/li-play-tokens' as *;
+
+:host {
+  display: block;
+}
+
+.li-qcard {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 20px;
+  border: 1px solid li('border');
+  border-radius: li('radius');
+  background: li('surface');
+  font-family: li('font-body');
+  color: li('text');
+}
+
+.li-qcard-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.li-qbadge {
+  @include li-qbadge;
+}
+
+.li-qcard-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  color: li('text-muted');
+}
+
+.li-qcard-aside {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.li-qcard-text {
+  font-family: li('font-heading');
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 30px;
+  @include li-rich-text(240px);
+  @include li-fade-in;
+}
+
+.li-qcard--large {
+  padding: 28px 32px;
+
+  .li-qcard-text {
+    font-size: 40px;
+    line-height: 50px;
+    @include li-rich-text(400px);
+  }
+}

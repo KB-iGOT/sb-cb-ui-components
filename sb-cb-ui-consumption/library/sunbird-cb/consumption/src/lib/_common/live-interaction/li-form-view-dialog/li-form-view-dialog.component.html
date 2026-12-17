@@ -1,0 +1,33 @@
+<div class="li-view">
+  <div class="li-view-header">
+    <h2 class="li-view-title" mat-dialog-title>{{ title }}</h2>
+    <button type="button" class="li-view-x" aria-label="Close" (click)="close()">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <mat-dialog-content class="li-view-body">
+    <div class="li-view-state" *ngIf="loading">
+      <mat-spinner diameter="18"></mat-spinner>
+      <span>Loading questions…</span>
+    </div>
+    <div class="li-view-state" *ngIf="!loading && error" role="alert">
+      <span>{{ error }}</span>
+      <button type="button" class="li-btn" (click)="read()">Retry</button>
+    </div>
+    <ng-container *ngIf="!loading && !error && form">
+      <div class="li-view-strip">
+        <span class="li-view-total">Total: {{ form.questionCount }} {{ form.questionCount === 1 ? 'question' : 'questions' }}</span>
+      </div>
+      <sb-uic-li-questions-list *ngIf="form.questions && form.questions.length; else noQuestions" class="li-view-questions"
+        [questions]="form.questions"></sb-uic-li-questions-list>
+      <ng-template #noQuestions>
+        <div class="li-view-state">This form has no questions.</div>
+      </ng-template>
+    </ng-container>
+  </mat-dialog-content>
+
+  <div class="li-view-footer">
+    <button type="button" class="li-btn" (click)="close()">Close</button>
+  </div>
+</div>

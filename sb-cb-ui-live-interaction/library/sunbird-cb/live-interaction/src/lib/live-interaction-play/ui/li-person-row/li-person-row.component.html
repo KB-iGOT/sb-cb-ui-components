@@ -1,0 +1,15 @@
+<div class="li-person" [class.li-person--muted]="muted">
+  <span class="li-person-avatar" aria-hidden="true">
+    <img *ngIf="showImage; else initialsTpl" [src]="avatarUrl" alt="" (error)="onImageError()">
+    <ng-template #initialsTpl>{{ initials }}</ng-template>
+  </span>
+  <span class="li-person-text">
+    <span class="li-person-name">{{ name }}</span>
+    <span *ngIf="subtitle" class="li-person-subtitle">{{ subtitle }}</span>
+  </span>
+  <span class="li-person-trailing">
+    <span *ngIf="idText" class="li-person-id">{{ idText }}</span>
+    <span *ngIf="time" class="li-person-time">{{ time }}</span>
+    <sb-uic-li-status-pill *ngIf="chip" [kind]="chip" [label]="chipLabel"></sb-uic-li-status-pill>
+  </span>
+</div>

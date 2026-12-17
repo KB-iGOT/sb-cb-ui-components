@@ -1,0 +1,33 @@
+@use './session-resources-shared' as *;
+
+:host {
+  display: block;
+}
+
+.sr-editor-box {
+  padding: 12px 14px 14px;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.sr-below {
+  margin-top: 4px;
+}
+
+.sr-type-editor {
+  margin-top: 12px;
+}
+
+.sr-saving {
+  margin-top: 10px;
+}
+
+.sr-table-block {
+  display: block;
+  margin-top: 12px;
+}
+
+::ng-deep .mat-mdc-menu-panel.sr-type-menu {
+  min-width: 240px;
+}

@@ -24,6 +24,11 @@ export class AttendanceCardComponent implements OnInit {
     private dialog: MatDialog,
   ) { }
 
+  /** completionStatus 2 = the learner's attendance is marked */
+  get marked(): boolean {
+    return _.get(this.session, 'completionStatus') === 2
+  }
+
   ngOnInit() {
     // this.route.data.subscribe(data => {
     //   this.pageConfig = data.pageData.data

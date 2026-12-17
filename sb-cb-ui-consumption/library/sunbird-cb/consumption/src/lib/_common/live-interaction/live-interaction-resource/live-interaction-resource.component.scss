@@ -1,0 +1,23 @@
+@use '../li-controls' as *;
+
+.li-resource-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  button.li-btn.active {
+    background: #e8eef8;
+  }
+}
+
+.li-resource-builder {
+  display: block;
+  margin-top: 12px;
+}
+
+.li-resource-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}

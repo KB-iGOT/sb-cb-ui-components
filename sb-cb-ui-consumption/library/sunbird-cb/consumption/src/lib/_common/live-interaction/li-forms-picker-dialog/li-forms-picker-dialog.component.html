@@ -1,0 +1,119 @@
+<div class="li-picker">
+  <div class="li-picker-header">
+    <h2 class="li-picker-title" mat-dialog-title>Live Interaction</h2>
+    <div class="li-picker-tools">
+      <button type="button" class="li-btn" (click)="createNew()">Create New</button>
+    </div>
+  </div>
+
+  <div class="li-picker-tabs" *ngIf="hasTabs" role="tablist" aria-label="Whose interactions">
+    <button type="button" class="li-picker-tab" role="tab" id="li-picker-tab-creator" aria-controls="li-picker-panel"
+      [class.active]="isCreatorTab" [attr.aria-selected]="isCreatorTab" (click)="selectTab('creator')">
+      Content creator content
+    </button>
+    <button type="button" class="li-picker-tab" role="tab" id="li-picker-tab-mine" aria-controls="li-picker-panel"
+      [class.active]="!isCreatorTab" [attr.aria-selected]="!isCreatorTab" (click)="selectTab('mine')">
+      Your contents
+    </button>
+  </div>
+
+  <mat-dialog-content class="li-picker-body" id="li-picker-panel" [attr.role]="hasTabs ? 'tabpanel' : null"
+    [attr.aria-labelledby]="hasTabs ? (isCreatorTab ? 'li-picker-tab-creator' : 'li-picker-tab-mine') : null">
+    <table class="li-picker-table">
+      <thead>
+        <tr>
+          <th scope="col" class="li-col-no">Sr. No.</th>
+          <th scope="col">Full name</th>
+          <th scope="col" class="li-col-date">Created Date</th>
+          <th scope="col" class="li-col-expand">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <ng-container *ngFor="let form of rows; let i = index; trackBy: trackByGroup">
+          <tr [class.expanded]="expandedGroupId === form.groupId">
+            <td class="li-col-no">{{ rowOffset + i + 1 }}</td>
+            <td>
+              {{ form.title }}
+              <span *ngIf="!isCreatorTab && isAttached(form)" class="li-tag">Added</span>
+            </td>
+            <td class="li-col-date">{{ form.createdOn ? (form.createdOn | date: 'MMM dd, yyyy') : '—' }}</td>
+            <td class="li-col-expand">
+              <button type="button" class="li-btn li-expand-btn" [attr.aria-expanded]="expandedGroupId === form.groupId"
+                [attr.aria-controls]="'li-picker-details-' + form.groupId"
+                [matTooltip]="expandedGroupId === form.groupId ? '' : (isCreatorTab ? 'See the questions, then edit a copy of this interaction' : (isAttached(form) ? 'See the questions of this interaction' : 'See the questions, then edit or use this interaction'))"
+                (click)="toggleExpanded(form)">
+                {{ expandedGroupId === form.groupId ? 'Hide' : (canUse(form) ? 'View & Use' : 'View') }}
+                <mat-icon>{{ expandedGroupId === form.groupId ? 'expand_less' : 'expand_more' }}</mat-icon>
+              </button>
+            </td>
+          </tr>
+          <tr *ngIf="expandedGroupId === form.groupId" class="li-picker-details" [id]="'li-picker-details-' + form.groupId">
+            <td colspan="4">
+              <ng-container *ngIf="details.get(form.groupId) as info">
+                <div class="li-details-state" *ngIf="info.loading" role="status">
+                  <mat-spinner diameter="18"></mat-spinner>
+                  <span>Loading questions…</span>
+                </div>
+                <div class="li-details-state" *ngIf="info.error" role="alert">
+                  <span>{{ info.error }}</span>
+                  <button type="button" class="li-btn" (click)="readDetails(form)">Retry</button>
+                </div>
+                <ng-container *ngIf="info.form as read">
+                  <div class="li-details-strip">
+                    <span class="li-total">Total: {{ read.questionCount }} {{ read.questionCount === 1 ? 'question' : 'questions' }}</span>
+                    <span *ngIf="!canEdit(form) && !canUse(form)" class="li-details-note">Already added to this session</span>
+                    <div class="li-details-actions" *ngIf="canEdit(form) || canUse(form)">
+                      <button type="button" class="li-btn" *ngIf="canEdit(form)"
+                        matTooltip="Change a copy of it, then create it for this session" (click)="edit(form, read)">
+                        <mat-icon>edit</mat-icon>
+                        Edit Interaction
+                      </button>
+                      <button type="button" class="li-btn" *ngIf="canUse(form)"
+                        matTooltip="Add it to this session as it is" (click)="useTemplate(form, read)">
+                        <mat-icon>content_copy</mat-icon>
+                        Use Interaction
+                      </button>
+                    </div>
+                  </div>
+                  <sb-uic-li-questions-list class="li-details-questions" [questions]="read.questions"></sb-uic-li-questions-list>
+                </ng-container>
+              </ng-container>
+            </td>
+          </tr>
+        </ng-container>
+      </tbody>
+    </table>
+
+    <ng-container *ngIf="isCreatorTab; else searchState">
+      <div class="li-picker-state" *ngIf="!rows.length">The content creator has not added any live interactions.</div>
+    </ng-container>
+    <ng-template #searchState>
+      <div class="li-picker-state" *ngIf="loading">
+        <mat-spinner diameter="28"></mat-spinner>
+      </div>
+      <div class="li-picker-state" *ngIf="!loading && loadError" role="alert">
+        <span>{{ loadError }}</span>
+        <button type="button" class="li-btn" (click)="search()">Retry</button>
+      </div>
+      <div class="li-picker-state" *ngIf="!loading && !loadError && !items.length">No forms found</div>
+    </ng-template>
+  </mat-dialog-content>
+
+  <div class="li-picker-footer">
+    <nav class="li-pager" *ngIf="!isCreatorTab && pageCount > 1" aria-label="Pages">
+      <button type="button" class="li-icon-btn" aria-label="Previous page" [disabled]="page === 0" (click)="goTo(page - 1)">
+        <mat-icon>chevron_left</mat-icon>
+      </button>
+      <ng-container *ngFor="let p of pages">
+        <span *ngIf="p === null" class="li-pager-gap">…</span>
+        <button *ngIf="p !== null" type="button" class="li-pager-page" [class.current]="p === page"
+          [attr.aria-current]="p === page ? 'page' : null" (click)="goTo(p)">{{ p + 1 }}</button>
+      </ng-container>
+      <button type="button" class="li-icon-btn" aria-label="Next page" [disabled]="page >= pageCount - 1"
+        (click)="goTo(page + 1)">
+        <mat-icon>chevron_right</mat-icon>
+      </button>
+    </nav>
+    <button type="button" class="li-btn li-picker-close" (click)="close()">Close</button>
+  </div>
+</div>
