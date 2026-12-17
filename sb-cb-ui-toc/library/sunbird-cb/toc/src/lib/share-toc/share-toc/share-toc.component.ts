@@ -57,12 +57,13 @@ export class ShareTocComponent implements OnInit {
       review: new UntypedFormControl(null, [Validators.minLength(1), Validators.maxLength(2000)]),
     })
     this.userCtrl.valueChanges.pipe(
-      debounceTime(200),
+      debounceTime(500),
       distinctUntilChanged()
     ).subscribe((res: any) => {
       this.filteredUsers = []
-      if (res) {
-        this.getUsersToShare(res)
+      const queryStr = typeof res === 'string' ? res.trim() : ''
+      if (queryStr.length >= 3) {
+        this.getUsersToShare(queryStr)
       }
     })
   }
