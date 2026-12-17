@@ -265,6 +265,49 @@ describe('ContentTocComponent', () => {
     })
   })
 
+  describe('discussWidgetData', () => {
+
+    function discussConfig(): any {
+      return {
+        discussWidgetData: {
+          newCommentSection: { commentTreeData: { entityId: '' }, commentBox: { placeholder: '' } },
+          commentsList: { repliesSection: { newCommentReply: { commentTreeData: { entityId: '' } } } },
+        },
+      }
+    }
+
+    function forCourse(sharedPageData: any, identifier: string): any {
+      return createComponent({
+        configService: {},
+        viewerDataSvc: {},
+        route: { snapshot: { data: { pageData: { data: sharedPageData } } } },
+        baseContentReadData: { identifier },
+      })
+    }
+
+    it('loads comments for the course being viewed, not the one opened first', async () => {
+      const sharedPageData = discussConfig()
+
+      const first = forCourse(sharedPageData, 'do_courseA')
+      await first.ngOnChanges({})
+      const second = forCourse(sharedPageData, 'do_courseB')
+      await second.ngOnChanges({})
+
+      expect(first.discussWidgetData.newCommentSection.commentTreeData.entityId).toBe('do_courseA')
+      expect(second.discussWidgetData.newCommentSection.commentTreeData.entityId).toBe('do_courseB')
+      expect(second.discussWidgetData.commentsList.repliesSection.newCommentReply.commentTreeData.entityId)
+        .toBe('do_courseB')
+    })
+
+    it('leaves the cached route config untouched', async () => {
+      const sharedPageData = discussConfig()
+
+      await forCourse(sharedPageData, 'do_courseA').ngOnChanges({})
+
+      expect(sharedPageData.discussWidgetData.newCommentSection.commentTreeData.entityId).toBe('')
+    })
+  })
+
   describe('TestBed', () => {
     let component: ContentTocComponent
     let fixture: ComponentFixture<ContentTocComponent>
