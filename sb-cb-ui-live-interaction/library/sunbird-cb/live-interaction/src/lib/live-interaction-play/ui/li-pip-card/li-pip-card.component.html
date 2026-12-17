@@ -1,0 +1,46 @@
+<section #pip class="li-pip" [class.li-pip--placed]="positioned" [attr.data-view]="view"
+  [style.left.px]="livePosition?.x" [style.top.px]="livePosition?.y"
+  role="status" aria-live="polite" [attr.aria-label]="labels.pipRegion">
+
+  <header class="li-pip-head">
+    <button type="button" class="li-pip-handle" [attr.aria-label]="labels.pipMove"
+      (pointerdown)="onPointerDown($event)" (pointermove)="onPointerMove($event)" (pointerup)="onPointerUp($event)"
+      (pointercancel)="onPointerUp($event)" (keydown)="onHandleKey($event)">
+      <mat-icon aria-hidden="true">drag_handle</mat-icon>
+    </button>
+    <span class="li-pip-pill" [ngClass]="'li-pip-pill--' + pill">
+      <span class="li-pip-pill-dot" aria-hidden="true"></span>{{ pillText }}
+    </span>
+    <span class="li-pip-divider" aria-hidden="true"></span>
+    <span class="li-pip-title" [attr.title]="heading">{{ heading }}</span>
+    <button type="button" class="li-pip-icon-btn" [attr.aria-label]="labels.pipExpand" (click)="expand.emit()">
+      <mat-icon aria-hidden="true">fullscreen</mat-icon>
+    </button>
+    <button type="button" class="li-pip-icon-btn" [attr.aria-label]="labels.pipClose" (click)="closed.emit()">
+      <mat-icon aria-hidden="true">close</mat-icon>
+    </button>
+  </header>
+
+  <div *ngIf="progress !== null" class="li-pip-bar" aria-hidden="true">
+    <span class="li-pip-bar-fill" [style.transform]="'scaleX(' + progress + ')'"></span>
+  </div>
+
+  <div class="li-pip-body">
+    <span class="li-pip-icon" [ngClass]="'li-pip-icon--' + icon" aria-hidden="true" [ngSwitch]="icon">
+      <mat-icon *ngSwitchCase="'hourglass'">hourglass_empty</mat-icon>
+      <mat-icon *ngSwitchCase="'timer'">timer</mat-icon>
+      <mat-icon *ngSwitchCase="'done'">check_circle</mat-icon>
+      <mat-icon *ngSwitchCase="'sync'" class="li-pip-spin">sync</mat-icon>
+      <mat-icon *ngSwitchCase="'offline'">signal_wifi_off</mat-icon>
+      <mat-icon *ngSwitchCase="'ended'">stars</mat-icon>
+      <mat-icon *ngSwitchDefault>people</mat-icon>
+    </span>
+    <span class="li-pip-text">
+      <span class="li-pip-body-title">{{ bodyTitle }}</span>
+      <span *ngIf="bodyLine" class="li-pip-body-line">{{ bodyLine }}</span>
+    </span>
+    <button *ngIf="view === 'lost'" type="button" class="li-pip-rejoin" (click)="rejoin.emit()">
+      <mat-icon aria-hidden="true">refresh</mat-icon>{{ labels.learnerRejoin }}
+    </button>
+  </div>
+</section>

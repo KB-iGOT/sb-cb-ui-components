@@ -1,0 +1,24 @@
+<ul class="li-bars" [ngClass]="'li-bars--' + variant" [class.li-bars--scroll]="rows.length > 6">
+  <li *ngFor="let row of rows; let i = index; trackBy: trackById" class="li-bar" [ngClass]="'li-bar--' + row.tone"
+    [class.li-bar--mine]="row.mine" [attr.data-option-id]="row.id">
+    <div class="li-bar-head">
+      <span class="li-bar-label" [id]="uid + '-' + row.id">
+        <span *ngIf="row.correct" class="li-bar-check" aria-hidden="true">✓</span>
+        <span class="li-bar-text" [innerHTML]="row.text"></span>
+        <img *ngIf="row.imageUrl" class="li-option-img" [src]="row.imageUrl" [alt]="imageAlt(row.text, i)" loading="lazy" />
+        <span *ngIf="row.correct" class="li-sr-only">({{ correctLabel }})</span>
+      </span>
+      <span *ngIf="variant === 'live'" class="li-bar-value"><span [liCountUp]="row.percent"></span>% (<span
+          [liCountUp]="row.count"></span>)</span>
+      <span *ngIf="variant === 'report'" class="li-bar-value li-bar-count"><span [liCountUp]="row.count"></span></span>
+    </div>
+    <div class="li-bar-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="row.percent"
+      [attr.aria-labelledby]="uid + '-' + row.id">
+      <div class="li-bar-fill" [style.width.%]="row.percent">
+        <span *ngIf="variant === 'report' && row.percent >= 12" class="li-bar-fill-percent">{{ row.percent }}%</span>
+      </div>
+      <span *ngIf="variant === 'report' && row.percent < 12" class="li-bar-fill-percent li-bar-fill-percent--out"
+        [style.left]="'calc(' + row.percent + '% + 6px)'">{{ row.percent }}%</span>
+    </div>
+  </li>
+</ul>

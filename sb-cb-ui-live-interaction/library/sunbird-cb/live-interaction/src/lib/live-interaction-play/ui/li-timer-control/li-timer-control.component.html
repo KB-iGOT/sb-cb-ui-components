@@ -1,0 +1,23 @@
+<div class="li-timer" [class.li-timer--disabled]="disabled">
+  <span class="li-timer-label">{{ labels.timer }}</span>
+  <button type="button" class="li-switch" role="switch" [attr.aria-checked]="enabled" [attr.aria-label]="labels.timer"
+    [class.li-switch--on]="enabled" [disabled]="disabled" (click)="toggle()">
+    <span class="li-switch-knob" aria-hidden="true"></span>
+  </button>
+  <mat-icon *ngIf="labels.timerInfo" class="li-timer-info" [attr.title]="labels.timerInfo"
+    [attr.aria-label]="labels.timerInfo" role="img">info_outline</mat-icon>
+  <span *ngIf="enabled" class="li-stepper">
+    <button type="button" class="li-icon-btn li-stepper-btn li-stepper-minus" [attr.aria-label]="labels.timerDecrease"
+      [disabled]="!canDecrease" (click)="change(-1)">
+      <mat-icon aria-hidden="true">remove</mat-icon>
+    </button>
+    <span class="li-stepper-value" aria-live="polite">
+      <mat-icon aria-hidden="true">timer</mat-icon>
+      <span class="li-stepper-seconds">{{ seconds }}</span> {{ labels.timerUnit }}
+    </span>
+    <button type="button" class="li-icon-btn li-stepper-btn li-stepper-plus" [attr.aria-label]="labels.timerIncrease"
+      [disabled]="!canIncrease" (click)="change(1)">
+      <mat-icon aria-hidden="true">add</mat-icon>
+    </button>
+  </span>
+</div>

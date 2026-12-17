@@ -1,0 +1,5 @@
+<span class="li-countdown" [ngClass]="'li-countdown--' + state" role="timer" [attr.data-state]="state">
+  <mat-icon class="li-countdown-icon" aria-hidden="true">timer</mat-icon>
+  <span class="li-countdown-text">{{ text }}</span>
+  <span *ngIf="state === 'ending-soon' && endingSoonLabel" class="li-countdown-soon">{{ endingSoonLabel }}</span>
+</span>

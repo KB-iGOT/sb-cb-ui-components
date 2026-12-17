@@ -1,0 +1,15 @@
+<div class="li-reports-download">
+  <button type="button" class="li-btn li-reports-download-btn" aria-haspopup="menu" [attr.aria-expanded]="menuOpen"
+    [attr.aria-busy]="!!downloading" [disabled]="disabled || !!downloading" (click)="toggleMenu()">
+    <span *ngIf="downloading" class="li-reports-download-spinner" aria-hidden="true"></span>
+    <mat-icon *ngIf="!downloading" svgIcon="li:file_download" aria-hidden="true"></mat-icon>
+    <span>{{ downloading ? labels.downloadPreparing : labels.downloadReport }}</span>
+    <mat-icon svgIcon="li:expand_more" class="li-reports-download-caret" [class.li-open]="menuOpen"
+      aria-hidden="true"></mat-icon>
+  </button>
+  <div *ngIf="menuOpen" class="li-reports-download-menu" role="menu" [attr.aria-label]="labels.downloadReport"
+    (keydown)="onMenuKey($event)">
+    <button *ngFor="let type of downloadTypes" type="button" role="menuitem" class="li-reports-download-item"
+      [attr.data-type]="type" (click)="pick(type)">{{ downloadLabel(type) }}</button>
+  </div>
+</div>

@@ -1,0 +1,21 @@
+<ol class="li-questions" aria-label="Questions">
+  <li *ngFor="let question of questions; let q = index; trackBy: trackByIndex" class="li-question">
+    <div class="li-question-head">
+      <span class="li-question-no">Q{{ q + 1 }}.</span>
+      <div class="li-question-text" [innerHTML]="question.text"></div>
+    </div>
+    <span class="li-question-type">{{ questionLabel(question) }}</span>
+    <img *ngIf="question.questionImageUrl" class="li-question-image" [src]="question.questionImageUrl" alt="">
+    <ul *ngIf="question.options && question.options.length" class="li-options"
+      [class.li-options-images]="question.options[0].imageUrl">
+      <li *ngFor="let option of question.options; trackBy: trackByIndex" class="li-option"
+        [class.correct]="isCorrect(question, option)">
+        <input [type]="question.type === 'MULTI' ? 'checkbox' : 'radio'" disabled
+          [checked]="isCorrect(question, option)" [attr.aria-label]="isCorrect(question, option) ? 'Correct' : null">
+        <img *ngIf="option.imageUrl" class="li-option-image" [src]="option.imageUrl" alt="">
+        <span class="li-option-text" [innerHTML]="option.text"></span>
+      </li>
+    </ul>
+    <span *ngIf="question.maxChars" class="li-question-type">Up to {{ question.maxChars }} characters</span>
+  </li>
+</ol>

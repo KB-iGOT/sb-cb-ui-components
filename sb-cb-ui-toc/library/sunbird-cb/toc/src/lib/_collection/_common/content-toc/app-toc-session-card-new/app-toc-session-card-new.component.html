@@ -9,80 +9,50 @@
          </ng-container>
       </ng-container>
    </ng-container>
-   <div *ngIf="isResource" class="resource-container mt-4">
-      <div class="resource flex flex-wrap sm:flex-col flex-start width-expand w-100  sm:w-auto">
-         <a class="w-full" [class.disabled]="(forPreview || !isEnabled || !isBatchInProgess) ? true : null"
+   <div *ngIf="isResource" class="resource-container session-block mt-4">
+      <div class="resource flex flex-col flex-start width-expand w-100 sm:w-auto">
+         <a class="w-full session-head" [class.disabled]="(forPreview || !isEnabled || !isBatchInProgess) ? true : null"
             (click)="redirectToPage()">
             <div class="text-truncate1 " [ngClass]="{'cursor-pointer': !isEnabled}"
                (click)="viewChildren = !viewChildren; raiseTelemetry();">
                <div class="flex flex-col sm:flex-row flex-wrap">
-                  <p class="margin-remove text-truncate1 mat-body-2 flex-auto font-bold"
+                  <p class="margin-remove text-truncate1 mat-body-2 flex-auto font-bold session-title"
                      [ngClass]="{'text-active': pathSet?.has(content?.identifier)}" (click)="redirectToSessionPageWithHtml('')">
-                     {{ content?.name }} <span class="margin-left-s"
-                        [ngClass]="{'offline': session[content?.identifier]?.sessionType.toLowerCase() === 'offline','online':session[content?.identifier]?.sessionType.toLowerCase() !== 'offline'}">
-                        {{session[content?.identifier]?.sessionType || ''}}</span>
+                     {{ content?.name }}
                   </p>
                   <span class="content-type optional-span" *ngIf="content?.optionalReading">optional </span>
-
                </div>
-               <div class="mat-body-2 ws-mat-black60-text mt-2">
-                  <div class="flex flex-1 flex-row">
-                     <!-- <div class="flex margin-right-s capitalize">{{session[content?.identifier]?.sessionType || ''}}</div> -->
-                     <div class="flex margin-right-s">{{session[content?.identifier]?.startDate | date: 'MMM d, y' }}
-                     </div>
-                     <div class="flex bullet-span">{{session[content?.identifier]?.sessionDuration || '_'}}
-                        <span class="margin-left-s bullet-span">{{session[content?.identifier]?.startTime || '_' }} -
-                           {{session[content?.identifier]?.endTime || '_'}}</span>
-                     </div>
-                  </div>
+               <div class="session-meta" *ngIf="batchSession">
+                  <span *ngIf="batchSession?.sessionType"
+                     [ngClass]="{'offline': batchSession?.sessionType?.toLowerCase() === 'offline', 'online': batchSession?.sessionType?.toLowerCase() !== 'offline'}">{{ batchSession?.sessionType }}</span>
+                  <span class="session-meta__part" *ngIf="batchSession?.startDate">{{ batchSession?.startDate | date: 'MMM d, y' }}</span>
+                  <span class="session-meta__part" *ngIf="sessionTimeRange">{{ sessionTimeRange }}</span>
                </div>
-               <!-- {{ content?.sYS_INTERNAL_LAST_UPDATED_ON | date: 'MMM d, y' }} -->
             </div>
          </a>
-         <ng-container *ngIf="batchData?.enrolled">
-            <div *ngIf="session[content?.identifier]?.sessionHandouts?.length > 0">
-               <div class="flex flex-row font-normal py-2">
-                  {{'apptocsessionscards.sessionHandouts' | translate }}
-               </div>
-               <div class="flex gap-4 card justify-between flex-middle py-2 "
-                  *ngFor="let handout of session[content?.identifier]?.sessionHandouts">
-                  <div class="mr-2">{{handout.title}}</div>
-                  <a class="download-link" target=”_blank” download href="{{handout.url}}">
-                     {{'apptocsessionscards.download' | translate }}
-                  </a>
-               </div>
-            </div>
-         </ng-container>
-         <ng-container *ngIf="batchData?.enrolled && session[content?.identifier]?.resources?.length > 0">
-            <div class="flex flex-row font-normal py-2">{{'apptocsessionscards.resources' | translate }}</div>
-            <div class="flex gap-4 card justify-between flex-middle py-2 "
-               *ngFor="let resource of session[content?.identifier]?.resources">
-               <div class="mr-2 cursor-pointer" (click)="redirectToSessionPageWithHtml(resource.resourceLink) ">{{resource.resourceTitle}}</div>
-               <a class="download-resource-link" target=”_blank” download href="{{resource.resourceLink}}"
-                  *ngIf="resource?.resourceType === 'URL'">
-                  {{'apptocsessionscards.view' | translate }}
-               </a>
-               <a class="download-link" target=”_blank” download href="{{resource.resourceLink}}"
-                  *ngIf="resource?.resourceType !== 'URL'">
-                  {{'apptocsessionscards.download' | translate }} 
-               </a>
-            </div>
-         </ng-container>
-          <ng-container *ngIf="batchData?.enrolled && session[content?.identifier]?.sessionContent">
-            <div class="flex flex-row font-normal py-2">{{'apptocsessionscards.resources' | translate }}</div>
-            <div class="flex gap-4 card justify-between flex-middle py-2 "
-               >
-               <!-- <div class="mr-2">Session Content</div> -->
-               <a class="download-resource-link cursor-pointer" (click)="redirectToSessionPageWithHtml(session[content?.identifier]?.sessionContent)">Session Content
-               </a>
-               <a class="download-link" target=”_blank” download [href]="session[content?.identifier]?.sessionContent"
-                  >
-                  {{'apptocsessionscards.download' | translate }}
 
-                  
-               </a>
-            </div>
-         </ng-container>
+         <div class="session-resources">
+            <ng-container *ngIf="sessionResources.length; else noSessionResources">
+               <ng-container *ngFor="let resource of visibleResources; trackBy: trackByKey">
+                  <button *ngIf="canOpenResources" type="button" class="res-row res-row--open"
+                     [class.res-row--selected]="isSelected(resource)" [attr.aria-current]="isSelected(resource) ? 'true' : null"
+                     (click)="openResource(resource, $event)">
+                     <ng-container *ngTemplateOutlet="resourceRowBody; context: { $implicit: resource }"></ng-container>
+                  </button>
+                  <div *ngIf="!canOpenResources" class="res-row res-row--static">
+                     <ng-container *ngTemplateOutlet="resourceRowBody; context: { $implicit: resource }"></ng-container>
+                  </div>
+               </ng-container>
+               <button *ngIf="sessionResources.length > collapsedRows" type="button" class="res-more"
+                  [attr.aria-expanded]="showAllResources" (click)="toggleResources($event)">
+                  {{ showAllResources ? label('viewLess') : label('viewMore') }}
+               </button>
+            </ng-container>
+            <ng-template #noSessionResources>
+               <p class="res-empty">{{ label('noResources') }}</p>
+            </ng-template>
+         </div>
+
          <ng-container>
             <ws-widget-attendance-card [session]="session[content?.identifier]"
                [config]="config"></ws-widget-attendance-card>
@@ -91,6 +61,16 @@
       </div>
    </div>
 </ng-container>
+
+<ng-template #resourceRowBody let-resource>
+   <span class="res-icon" [ngClass]="'res-icon--' + resource.kind" aria-hidden="true">
+      <mat-icon>{{ resourceIcon(resource) }}</mat-icon>
+   </span>
+   <span class="res-text">
+      <span class="res-title" [attr.title]="resource.title">{{ resource.title }}</span>
+      <span class="res-meta">{{ resourceMeta(resource) }}</span>
+   </span>
+</ng-template>
 
 <ng-template #collectionTemplate>
    <ng-container *ngIf="isCollection">

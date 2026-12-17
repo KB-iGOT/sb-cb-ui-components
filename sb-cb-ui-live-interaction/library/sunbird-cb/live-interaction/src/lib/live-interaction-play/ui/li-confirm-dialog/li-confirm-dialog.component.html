@@ -1,0 +1,12 @@
+<div class="li-confirm" role="alertdialog" [attr.aria-labelledby]="data.description ? 'li-confirm-text' : null">
+  <mat-icon *ngIf="data.iconName" class="li-confirm-icon" [class.li-confirm-icon--warning]="type === 'warning'"
+    [class.li-confirm-icon--primary]="type === 'primary'" aria-hidden="true">{{ data.iconName }}</mat-icon>
+  <p *ngIf="data.description" id="li-confirm-text" class="li-confirm-text">{{ data.description }}</p>
+  <div class="li-confirm-actions">
+    <button type="button" class="li-confirm-btn li-confirm-cancel" cdkFocusInitial (click)="close(false)">{{ data.cancelLabel }}</button>
+    <button *ngIf="data.extraLabel" type="button" class="li-confirm-btn li-confirm-extra" (click)="close('extra')">
+      {{ data.extraLabel }}
+    </button>
+    <button type="button" class="li-confirm-btn li-confirm-yes" (click)="close(true)">{{ data.confirmLabel }}</button>
+  </div>
+</div>

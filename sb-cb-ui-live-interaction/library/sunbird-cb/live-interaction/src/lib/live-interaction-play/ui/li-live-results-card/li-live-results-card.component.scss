@@ -1,0 +1,81 @@
+@use '../../styles/li-play-tokens' as *;
+
+:host {
+  display: block;
+}
+
+.li-live-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 20px;
+  border: 1px solid li('border');
+  border-radius: li('radius');
+  background: li('surface');
+  font-family: li('font-body');
+  color: li('text');
+}
+
+.li-live-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.li-live-title {
+  margin: 0;
+  font-family: li('font-heading');
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.li-live-spacer {
+  flex: 1 1 auto;
+}
+
+.li-live-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: li('text-muted');
+}
+
+.li-live-empty {
+  margin: 32px 0;
+  font-size: 13px;
+  text-align: center;
+  color: li('text-muted');
+}
+
+.li-live-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid li('border');
+  font-size: 13px;
+  color: li('text-muted');
+}
+
+.li-live-closed {
+  font-weight: 700;
+  color: li('live');
+  @include li-fade-in;
+}
+
+.li-live-card--large {
+  padding: 24px 32px;
+
+  .li-live-title {
+    font-size: 22px;
+  }
+
+  .li-live-foot {
+    font-size: 16px;
+  }
+}

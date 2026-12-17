@@ -1,0 +1,85 @@
+@use '../../styles/li-play-tokens' as *;
+
+:host {
+  display: block;
+}
+
+.li-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 0;
+  font-family: li('font-body');
+  color: li('text');
+}
+
+.li-person-avatar {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: li('avatar-size');
+  height: li('avatar-size');
+  overflow: hidden;
+  border-radius: 50%;
+  background: li('avatar-bg');
+  font-size: 13px;
+  font-weight: 700;
+  color: li('primary');
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.li-person-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.li-person-name,
+.li-person-subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.li-person-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.li-person-subtitle {
+  font-size: 12px;
+  line-height: 16px;
+  color: li('text-muted');
+}
+
+.li-person-trailing {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.li-person-time,
+.li-person-id {
+  font-size: 12px;
+  line-height: 16px;
+  color: li('text-muted');
+  white-space: nowrap;
+}
+
+.li-person--muted {
+  .li-person-avatar,
+  .li-person-name {
+    opacity: 0.55;
+  }
+}
