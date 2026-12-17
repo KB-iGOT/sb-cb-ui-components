@@ -311,11 +311,14 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     }
   })
 
-  /** graded single / multiple choice, live, not yet revealed (R9) */
+  /**
+   * graded single / multiple choice, live, not yet revealed (R9), and no longer taking answers: the coordinator
+   * stopped them or the time ran out (closeOnTimer stops them at 0), so the key never shows while learners can answer
+   */
   readonly canReveal = computed(() => {
     const question = this.cursorQuestion()
     return this.store.isRunning() && this.cursorIsLive() && !!question && question.graded && !this.store.revealed()
-      && !this.pending()
+      && !this.store.answersOpen() && !this.pending()
   })
 
   /** Close Session shows on the last question (R14, frame 9) */

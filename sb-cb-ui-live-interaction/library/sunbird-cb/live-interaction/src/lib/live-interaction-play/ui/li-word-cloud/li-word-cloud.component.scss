@@ -26,16 +26,11 @@
   animation: li-word-in 250ms ease-out both;
   @include li-reduced-motion;
 
-  &.li-cloud-word--c0 {
-    color: li('word-1');
-  }
-
-  &.li-cloud-word--c1 {
-    color: li('word-2');
-  }
-
-  &.li-cloud-word--c2 {
-    color: li('word-3');
+  // li-cloud-word--c0 … c9: the 10 word colours (LI_WORD_COLOURS)
+  @for $i from 1 through 10 {
+    &.li-cloud-word--c#{$i - 1} {
+      color: li('word-#{$i}');
+    }
   }
 }
 

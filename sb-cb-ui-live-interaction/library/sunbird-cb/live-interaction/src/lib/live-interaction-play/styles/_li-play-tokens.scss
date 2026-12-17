@@ -19,10 +19,17 @@ $li-play-tokens: (
   'muted-bar': #b8b8b8,
   'report': #7b61ff,
   'report-end': #5b45d6,
-  // word cloud: a word keeps its colour (hash of the word)
-  'word-1': #1b4ca1,
-  'word-2': #7b61ff,
-  'word-3': #d9730d,
+  // word cloud: 10 colours from the iGOT design system, all readable on white; a word keeps its colour
+  'word-1': #1b4ca1, // primary blue-500
+  'word-2': #dd892b, // secondary orange-600
+  'word-3': #1d8923, // success green
+  'word-4': #cb30e0, // accent purple
+  'word-5': #d13924, // error red
+  'word-6': #0088ff, // accent blue
+  'word-7': #ad6b21, // secondary orange-700
+  'word-8': #6155f5, // accent indigo
+  'word-9': #ff2d55, // accent pink
+  'word-10': #1b2133, // tertiary navy-500
   // countdown: running (the learner stage sets an orange one), closed
   'countdown-running': #d93025,
   'countdown-running-bg': #fdecea,

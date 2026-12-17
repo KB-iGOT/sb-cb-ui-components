@@ -256,6 +256,7 @@ describe('LiCoordinatorComponent: interact telemetry', () => {
     it('raises li-reveal-answer', async () => {
       setup({ tab: 'deck' })
       await click('.li-deck-primary')
+      await click('.li-deck-primary')
       raised()
       await click('.li-deck-reveal')
       expect(raised()).toEqual([{ subType: 'question-deck', id: 'li-reveal-answer' }])

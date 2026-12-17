@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { NoopAnimationsModule } from '@angular/platform-browser/animations'
-import { of } from 'rxjs'
+import { of, throwError } from 'rxjs'
 import { ConfigurationsService, EventService } from '@sunbird-cb/utils-v2'
 import { LiveInteractionPlayModule } from '../../live-interaction-play.module'
 import { LiQuestion } from '../../models/li-question.model'
@@ -78,6 +78,8 @@ describe('LiStageComponent', () => {
     connection?: FakeRtsConnection
     showQr?: boolean
     qrUrl?: string
+    /** what the host's validate returns; default a pass with the 6-digit code */
+    join?: jest.Mock
     questions?: LiQuestion[]
     getRtsCode?: jest.Mock
     userProfile?: any
@@ -93,7 +95,7 @@ describe('LiStageComponent', () => {
         questions: options.questions || QUESTIONS,
       })),
       getRtsCode: options.getRtsCode || jest.fn(() => of('ABC123')),
-      join: jest.fn(() => of({ pass: 'p', role: 'COORDINATOR' as const })),
+      join: options.join || jest.fn(() => of({ pass: 'p', role: 'COORDINATOR' as const, rtsCode: '482761' })),
       getQrImageUrl: jest.fn(() => of(options.qrUrl !== undefined ? options.qrUrl : 'qr.png')),
     }
     TestBed.configureTestingModule({
@@ -214,7 +216,7 @@ describe('LiStageComponent', () => {
       expect(screen()).toBe('qr')
       expect(element.querySelector('.li-qr-card--blurred')).toBeNull()
       expect((element.querySelector('.li-qr-image') as HTMLImageElement).getAttribute('src')).toBe('qr.png')
-      expect(text('.li-qr-code-value')).toBe('ABC123')
+      expect(text('.li-qr-code-value')).toBe('482761')
       expect(text('.li-qr-code-label')).toBe('Join code')
       expect(text('.li-stage-joined-text')).toBe('3 joined')
       expect(text('.li-stage-waiting-start')).toBe('Waiting to start')
@@ -228,8 +230,52 @@ describe('LiStageComponent', () => {
       setup({ qrUrl: '' })
       expect(screen()).toBe('qr')
       expect(element.querySelector('sb-uic-li-qr-panel')).toBeNull()
-      expect(text('.li-stage-code-value')).toBe('ABC123')
+      expect(text('.li-stage-code-value')).toBe('482761')
       expect(text('.li-stage-code-label')).toBe('Join code')
+    })
+
+    it('validates as the stage (JOIN, STAGE) and opens the socket with that pass', () => {
+      setup()
+      expect(host.join).toHaveBeenCalledTimes(1)
+      expect(host.join).toHaveBeenCalledWith('ABC123', { role: 'COORDINATOR', view: 'STAGE' })
+      expect(fake.rtsCode).toBe('ABC123')
+      expect(fake.connectJoin).toEqual({ pass: 'p', role: 'COORDINATOR', rtsCode: '482761' })
+    })
+
+    it('shows the QR image validate returns, without asking the host for one', () => {
+      setup({ join: jest.fn(() => of({ pass: 'p', role: 'COORDINATOR', rtsCode: '482761', qrImage: 'data:image/png;base64,QR' })) })
+      expect((element.querySelector('.li-qr-image') as HTMLImageElement).getAttribute('src')).toBe('data:image/png;base64,QR')
+      expect(text('.li-qr-code-value')).toBe('482761')
+      expect(host.getQrImageUrl).not.toHaveBeenCalled()
+    })
+
+    it('never shows the room key as the join code', () => {
+      const roomKey = 'program/do_program/batch/batch-1/session/session-1/groups/group-1'
+      setup({ getRtsCode: jest.fn(() => of(roomKey)), qrUrl: '', join: jest.fn(() => of({ pass: 'p', role: 'COORDINATOR' })) })
+      expect(screen()).toBe('qr')
+      expect(text('.li-stage')).not.toContain(roomKey)
+      expect(element.querySelector('.li-stage-code')).toBeNull()
+    })
+
+    it('opened before Launch, reads the code once the room goes live', () => {
+      const join = jest.fn()
+        .mockReturnValueOnce(of({ pass: 'p', role: 'COORDINATOR' }))
+        .mockReturnValue(of({ pass: 'q', role: 'COORDINATOR', rtsCode: '482761', qrImage: 'data:qr' }))
+      setup({ fake: { status: 'WAITING' }, join })
+      expect(screen()).toBe('waiting')
+      expect(join).toHaveBeenCalledTimes(1)
+      emit({ event: 'SESSION_STARTED', data: { status: 'LIVE' } })
+      expect(join).toHaveBeenCalledTimes(2)
+      expect(text('.li-qr-code-value')).toBe('482761')
+      expect((element.querySelector('.li-qr-image') as HTMLImageElement).getAttribute('src')).toBe('data:qr')
+      emit({ event: 'PARTICIPANT_JOINED', data: { userId: 'u4', name: 'Arjun Mehta', connected: 4 } })
+      expect(join).toHaveBeenCalledTimes(2)
+    })
+
+    it('connects without a pass when the stage\'s validate fails, so the socket validates and retries itself', () => {
+      setup({ join: jest.fn(() => throwError(() => new Error('down'))) })
+      expect(fake.rtsCode).toBe('ABC123')
+      expect(fake.connectJoin).toBeNull()
     })
   })
 
@@ -340,7 +386,7 @@ describe('LiStageComponent', () => {
       expect(screen()).toBe('live')
       coordinatorTab('SHOW_QR')
       expect(screen()).toBe('qr')
-      expect(text('.li-qr-code-value')).toBe('ABC123')
+      expect(text('.li-qr-code-value')).toBe('482761')
       // the same question carries on: still the QR
       emit({ event: 'LIVE_RESULTS', data: { pushId: 'p1', total: 1, counts: [1, 0, 0] } })
       emit({ event: 'ANSWERS_STOPPED', data: { pushId: 'p1' } })
@@ -439,6 +485,70 @@ describe('LiStageComponent', () => {
       expect(screen()).toBe('end')
       expect(text('.li-stage-end-note')).toBe('This offline session has ended.')
       expect(element.querySelector('.li-stage-banner')).toBeNull()
+    })
+  })
+
+  describe('following the coordinator (the server sends QUESTION_PUSHED to learners only)', () => {
+    it('shows the next question at once: reconnects when the room moved on, without a banner', () => {
+      setup()
+      const retry = jest.spyOn(fake, 'retry')
+      // the coordinator pushes: the stage socket gets no QUESTION_PUSHED
+      fake.drive('PUSH_QUESTION', liPushQuestionBody(QUESTIONS[0], 0, 30))
+      render()
+      expect(screen()).toBe('qr')
+      // a learner answers: LIVE_STATS for a push the stage does not have
+      fake.submitAnswer('u1', { choice: [1] })
+      render()
+      expect(retry).toHaveBeenCalledTimes(1)
+      expect(screen()).toBe('live')
+      expect(text('.li-qcard-text')).toBe('Which is first?')
+      expect(element.querySelector('.li-stage-banner')).toBeNull()
+      // the next question: the server closes the last one (NEXT_QUESTION), still no QUESTION_PUSHED
+      fake.drive('PUSH_QUESTION', liPushQuestionBody(QUESTIONS[1], 1, 30))
+      emit({ event: 'ANSWERS_STOPPED', data: { pushId: 'push-1', reason: 'NEXT_QUESTION' } })
+      expect(retry).toHaveBeenCalledTimes(2)
+      expect(text('.li-qcard-text')).toBe('Pick all that apply')
+      expect(component.resyncing()).toBe(false)
+      expect(element.querySelector('.li-stage-banner')).toBeNull()
+    })
+
+    it('does not reconnect for the live question\'s own frames or a stop by the coordinator', () => {
+      setup()
+      const retry = jest.spyOn(fake, 'retry')
+      emit(pushedFrame(0, 'p1'))
+      emit({ event: 'LIVE_STATS', data: { pushId: 'p1', connected: 3, answered: 1 } })
+      emit({ event: 'LIVE_RESULTS', data: { pushId: 'p1', total: 1, counts: [0, 1, 0] } })
+      emit({ event: 'ANSWERS_STOPPED', data: { pushId: 'p1', reason: 'COORDINATOR' } })
+      emit({ event: 'ANSWER_REVEALED', data: { pushId: 'p1', correctOptionIds: ['o2'] } })
+      expect(retry).not.toHaveBeenCalled()
+      expect(text('.li-qcard-text')).toBe('Which is first?')
+    })
+
+    it('reconnects once for the same push, and not at all after the run ended', () => {
+      setup()
+      const retry = jest.spyOn(fake, 'retry')
+      emit({ event: 'LIVE_STATS', data: { pushId: 'ghost', connected: 3, answered: 1 } })
+      emit({ event: 'LIVE_STATS', data: { pushId: 'ghost', connected: 3, answered: 2 } })
+      expect(retry).toHaveBeenCalledTimes(1)
+      emit({ event: 'SESSION_ENDED', data: {} })
+      expect(screen()).toBe('end')
+      emit({ event: 'LIVE_STATS', data: { pushId: 'other', connected: 3, answered: 1 } })
+      emit({ event: 'ANSWERS_STOPPED', data: { pushId: 'other', reason: 'NEXT_QUESTION' } })
+      expect(retry).toHaveBeenCalledTimes(1)
+    })
+
+    it('a resync that fails shows the usual banner', () => {
+      setup()
+      const states = (fake as any).stateSubject
+      // as the real connection does: connecting first, reconnecting when that attempt fails
+      jest.spyOn(fake, 'retry').mockImplementation(() => states.next('connecting'))
+      emit({ event: 'LIVE_STATS', data: { pushId: 'ghost', connected: 3, answered: 1 } })
+      expect(component.resyncing()).toBe(true)
+      expect(element.querySelector('.li-stage-banner')).toBeNull()
+      states.next('reconnecting')
+      render()
+      expect(component.resyncing()).toBe(false)
+      expect(text('.li-stage-banner')).toContain('Reconnecting')
     })
   })
 

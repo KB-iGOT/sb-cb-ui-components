@@ -24,6 +24,8 @@ import {
   LiQuestionGroupDetail,
   LiStageMessage,
   LiStageScreen,
+  RtsFrame,
+  RtsJoinResult,
 } from '../../models/li-play.model'
 import { LiClock } from '../../services/li-clock'
 import { LiCurrentUser, LiPlayUser } from '../../services/li-current-user'
@@ -48,6 +50,9 @@ import { LiCoordinatorBanner, liSameContext } from '../li-coordinator/li-coordin
 
 /** how often "00:12 ago" on the open-ended cards is refreshed while a question runs */
 const LI_STAGE_TICK_MS = 1000
+
+/** who the stage validates as: a read-only coordinator view */
+const LI_STAGE_WHO = { role: 'COORDINATOR' as const, view: 'STAGE' as const }
 
 /** the stage shows only the newest open-ended answers, so the projector page does not grow past the screen */
 export const LI_STAGE_MAX_TEXT_ANSWERS = 12
@@ -94,10 +99,17 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
   readonly group = signal<LiQuestionGroupDetail | null>(null)
   readonly rtsCode = signal<string | null>(null)
   readonly qrUrl = signal<string | null>(null)
+  /**
+   * The 6-digit code learners type, from validate (given to coordinators once the session is launched). Never the
+   * room key or validate path that rtsCode holds in pass mode: those are not for people to read.
+   */
+  readonly joinCode = signal<string | null>(null)
   /** the join code could not be read */
   readonly setupFailed = signal(false)
   /** Display QR in Stage View: the QR shows until a new question is pushed */
   readonly qrMode = signal(false)
+  /** reconnecting to read a question the server did not send the stage; no "Connecting" banner meanwhile */
+  readonly resyncing = signal(false)
   private readonly tick = signal(0)
 
   readonly questions = computed<LiPlayQuestion[]>(() => {
@@ -192,10 +204,10 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
     if (this.store.connectionProblem() === 'FULL') {
       return { tone: 'error', text: this.labels.sessionFull, action: null }
     }
-    if (this.store.connection() === 'reconnecting') {
+    if (this.store.connection() === 'reconnecting' && !this.resyncing()) {
       return { tone: 'warn', text: this.labels.reconnecting, action: null }
     }
-    if (this.store.connection() === 'connecting') {
+    if (this.store.connection() === 'connecting' && !this.resyncing()) {
       return { tone: 'info', text: this.labels.connecting, action: null }
     }
     return null
@@ -212,6 +224,12 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
    * has not arrived yet, so the first state sets it.
    */
   private qrBaseline: string | null | undefined = undefined
+  /** the code was read again once the room went live (a stage opened before Launch gets none); once per run */
+  private codeReread = false
+  /** what the stage already reconnected for (a pushId, or the push a next question closed): each once */
+  private resyncedFor = new Set<string>()
+  /** connection states seen since the resync began: the first is the resync itself, a second means it failed */
+  private resyncStates = 0
 
   constructor(
     readonly store: RtsSessionStore,
@@ -234,7 +252,20 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
     })
     this.store.attach(this.connection)
     // after the store's own subscription, so the state already has the frame
-    this.subs.add(this.connection.events$.subscribe(() => this.followPush()))
+    this.subs.add(this.connection.events$.subscribe(frame => {
+      this.followQuestion(frame)
+      this.followPush()
+      this.followCode()
+    }))
+    // a resync that fails shows the usual banners again
+    this.subs.add(this.connection.state$.subscribe(state => {
+      if (!this.resyncing()) {
+        return
+      }
+      if (state === 'closed' || ((state === 'connecting' || state === 'reconnecting') && ++this.resyncStates > 1)) {
+        this.resyncing.set(false)
+      }
+    }))
     this.subs.add(this.stageChannel.messages$.subscribe(message => this.onStageMessage(message)))
   }
 
@@ -295,6 +326,7 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
       this.start()
       return
     }
+    this.resyncing.set(false)
     this.connection.retry()
   }
 
@@ -323,11 +355,64 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
     }
     this.rtsCode.set(code)
     this.stageChannel.open(code)
+    if (this.config.socketMode === 'query') {
+      this.loadQr(code)
+      this.connection.connect(code)
+      return
+    }
+    // the stage's own validate (JOIN, STAGE): its pass opens the socket, and it carries the join code and QR
+    this.runSubs.add(this.host.join(code, LI_STAGE_WHO).pipe(take(1)).subscribe({
+      next: (join: RtsJoinResult) => {
+        if (this.destroyed || this.rtsCode() !== code) {
+          return
+        }
+        this.readCode(join)
+        this.connection.connect(code, join && join.pass ? join : null)
+      },
+      // the socket's own validate retries, or ends the run when it is over
+      error: () => {
+        if (!this.destroyed && this.rtsCode() === code) {
+          this.connection.connect(code)
+        }
+      },
+    }))
+  }
+
+  /** the join code and QR from a validate; a result without a code (not launched yet) changes nothing */
+  private readCode(join: RtsJoinResult | null): void {
+    if (!join || !join.rtsCode) {
+      return
+    }
+    this.joinCode.set(join.rtsCode)
+    if (join.qrImage) {
+      this.qrUrl.set(join.qrImage)
+    } else {
+      this.loadQr(join.rtsCode)
+    }
+  }
+
+  private loadQr(code: string): void {
     this.runSubs.add(this.host.getQrImageUrl(code).pipe(take(1)).subscribe({
       next: url => this.qrUrl.set(url || null),
       error: () => this.qrUrl.set(null),
     }))
-    this.connection.connect(code)
+  }
+
+  /** opened before Launch, the stage has no code: read it once the room is live (its pass is left unused) */
+  private followCode(): void {
+    const code = this.rtsCode()
+    if (this.codeReread || this.joinCode() || !code || this.config.socketMode === 'query' || !this.store.isRunning()) {
+      return
+    }
+    this.codeReread = true
+    this.runSubs.add(this.host.join(code, LI_STAGE_WHO).pipe(take(1)).subscribe({
+      next: (join: RtsJoinResult) => {
+        if (!this.destroyed && this.rtsCode() === code) {
+          this.readCode(join)
+        }
+      },
+      error: () => undefined,
+    }))
   }
 
   /** another room: close this one, clear what belongs to it, and start again */
@@ -339,6 +424,10 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
     this.group.set(null)
     this.rtsCode.set(null)
     this.qrUrl.set(null)
+    this.joinCode.set(null)
+    this.codeReread = false
+    this.resyncing.set(false)
+    this.resyncedFor = new Set<string>()
     this.setupFailed.set(false)
     this.store.reset()
     this.telemetry.setContext(null)
@@ -365,6 +454,38 @@ export class LiStageComponent implements OnInit, OnChanges, OnDestroy {
     this.qrMode.set(true)
     const push = this.store.push()
     this.qrBaseline = this.store.status() === null ? undefined : push ? push.pushId : null
+  }
+
+  /**
+   * The server sends QUESTION_PUSHED to learners only, and the stage is a coordinator socket: it hears of a new
+   * question from SESSION_STATE alone, sent on each connect. So when a frame shows the room moved on (the last
+   * question closed for the next one, or numbers for a push it does not have), the stage reconnects once for it.
+   */
+  private followQuestion(frame: RtsFrame): void {
+    if (frame.event === 'SESSION_STATE') {
+      this.resyncing.set(false)
+      return
+    }
+    const status = this.store.status()
+    if (this.destroyed || this.resyncing() || frame.status === 'ERROR' || status === null || status === 'ENDED') {
+      return
+    }
+    const data = frame.data || {}
+    const pushId = typeof data.pushId === 'string' && data.pushId ? data.pushId : null
+    const push = this.store.push()
+    let reason: string | null = null
+    if (frame.event === 'ANSWERS_STOPPED' && data.reason === 'NEXT_QUESTION') {
+      reason = `next:${pushId || (push ? push.pushId : '')}`
+    } else if (pushId && (!push || push.pushId !== pushId) && !this.store.pushes().some(done => done.pushId === pushId)) {
+      reason = pushId
+    }
+    if (!reason || this.resyncedFor.has(reason)) {
+      return
+    }
+    this.resyncedFor.add(reason)
+    this.resyncStates = 0
+    this.resyncing.set(true)
+    this.connection.retry()
   }
 
   /** after every frame: a new push ends Display QR */
