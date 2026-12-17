@@ -384,11 +384,10 @@ export class ContentTocComponent implements OnInit, AfterViewInit, OnChanges {
       this.config = this.route.snapshot.data.pageData.data
     }
     if (this.config && this.config.discussWidgetData) {
-      this.discussWidgetData = this.config.discussWidgetData
+      // deep clone so the cached route config is not mutated with this course's entityId
+      this.discussWidgetData = _.cloneDeep(this.config.discussWidgetData)
       if (this.baseContentReadData && this.baseContentReadData.identifier) {
-        if (!this.discussWidgetData.newCommentSection.commentTreeData.entityId) {
-          this.discussWidgetData.newCommentSection.commentTreeData.entityId = this.baseContentReadData.identifier
-        }
+        this.discussWidgetData.newCommentSection.commentTreeData.entityId = this.baseContentReadData.identifier
         if (this.discussWidgetData.commentsList.repliesSection && this.discussWidgetData.commentsList.repliesSection.newCommentReply) {
           this.discussWidgetData.commentsList.repliesSection.newCommentReply.commentTreeData.entityId = this.baseContentReadData.identifier
         }
