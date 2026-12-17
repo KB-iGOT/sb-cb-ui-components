@@ -47,6 +47,8 @@ interface IHierarchyPageRequest {
   query: string
   /** Parent's total child count, kept for header counts */
   total: number
+  /** Parent's total descendant count (totalChildCount) */
+  totalChildCount: number
   mode: THierarchyRequestMode
   /** Requests whose generation is no longer current for the column are ignored */
   generation: number
@@ -592,6 +594,16 @@ export class FrameworkService {
   }
 
   /**
+   * totalChildCount (all descendants) of one org. The read response sends it only for the org that was read,
+   * not for its associations, so it is read with the smallest page.
+   */
+  readOrgTotalChildCount(orgId: string): Observable<number> {
+    return this.readOrgHierarchy(orgId, { offset: 0, limit: 1 }).pipe(
+      map((result: NSOrgHierarchy.IReadResult) => Number(result.totalChildCount) || 0)
+    )
+  }
+
+  /**
    * Initial load of the org hierarchy tree. Builds the columns from `levels` and fills the first column.
    * For a child org admin the tree starts at the child org (same as the old getOrgFromChildOnwards behaviour).
    * `preloaded` is a first page (offset 0, no query, levelRequired) the host app already read for the same
@@ -701,11 +713,13 @@ export class FrameworkService {
     }
     const query = current ? current.query : ''
     const total = Number(term.childCount) || 0
+    const totalChildCount = Number(term.totalChildCount) || 0
     const state: NSOrgHierarchy.IColumnState = {
       ...this.createEmptyHierarchyState(next.code),
       parentId,
       query,
       total,
+      totalChildCount,
     }
     if (typeof term.childCount === 'number' && term.childCount === 0) {
       // Nothing under this org - no request needed; the column shows the existing empty state
@@ -714,7 +728,7 @@ export class FrameworkService {
       return
     }
     this.setHierarchyState(next.code, { ...state, isLoading: true }, 'loading')
-    this.requestHierarchyPage({ columnCode: next.code, parentId, offset: 0, query, total, mode: 'load' })
+    this.requestHierarchyPage({ columnCode: next.code, parentId, offset: 0, query, total, totalChildCount, mode: 'load' })
   }
 
   /** Server-side search within a column: offset resets to 0 and results replace the column's records */
@@ -726,7 +740,7 @@ export class FrameworkService {
     const trimmed = (query || '').trim()
     // previous records stay visible until the new results arrive
     this.hierarchyStates.set(columnCode, { ...state, query: trimmed, isLoading: true, error: undefined })
-    this.requestHierarchyPage({ columnCode, parentId: state.parentId, offset: 0, query: trimmed, total: state.total, mode: 'search' })
+    this.requestHierarchyPage({ columnCode, parentId: state.parentId, offset: 0, query: trimmed, total: state.total, totalChildCount: state.totalChildCount, mode: 'search' })
     return true
   }
 
@@ -738,7 +752,7 @@ export class FrameworkService {
     }
     this.hierarchyStates.set(columnCode, { ...state, isLoading: true, error: undefined })
     this.requestHierarchyPage({
-      columnCode, parentId: state.parentId, offset: state.nextOffset, query: state.query, total: state.total, mode: 'append'
+      columnCode, parentId: state.parentId, offset: state.nextOffset, query: state.query, total: state.total, totalChildCount: state.totalChildCount, mode: 'append'
     })
     return true
   }
@@ -865,7 +879,8 @@ export class FrameworkService {
     } as NSFramework.ICategory)))
 
     const columns = Array.from(this.list.values())
-    const page = { parentId: rootId, offset: 0, limit: HIERARCHY_PAGE_LIMIT, query: '', total: Number(result.childCount) || 0 }
+    const page = { parentId: rootId, offset: 0, limit: HIERARCHY_PAGE_LIMIT, query: '', total: Number(result.childCount) || 0,
+      totalChildCount: Number(result.totalChildCount) || 0 }
     if (isChildRoot) {
       // The child org itself is the only card of the first column; its children come with the same response
       const rootTerm = this.toHierarchyTerm(result, columns[0].code)
@@ -914,6 +929,7 @@ export class FrameworkService {
       hasMore: false,
       isLoading: false,
       total: 0,
+      totalChildCount: 0,
       records: [],
     }
   }
@@ -974,6 +990,8 @@ export class FrameworkService {
     const records = req.mode === 'append' ? [...state.records, ...incoming] : incoming
     const pageSize = Number(result.limit) > 0 ? Number(result.limit) : req.limit
     const total = req.query ? req.total : (Number(result.childCount) || req.total || 0)
+    // parent-level totalChildCount (sibling of associations); kept unfiltered like total
+    const totalChildCount = req.query ? req.totalChildCount : (Number(result.totalChildCount) || req.totalChildCount || 0)
     // `offset` is a 0 based page index: pages 0..offset are loaded, so more exist while total > (offset + 1) * limit.
     // The API's hasMore wins when it is sent (it also covers search results, whose total is unknown).
     const hasMore = typeof result.hasMore === 'boolean' ? result.hasMore : total > (req.offset + 1) * pageSize
@@ -989,9 +1007,33 @@ export class FrameworkService {
       error: undefined,
       localOnly: false,
       total,
+      totalChildCount,
       records,
     }, req.mode)
+    if (!req.query && typeof result.totalChildCount === 'number') {
+      this.setParentTotalChildCount(req.columnCode, req.parentId, result.totalChildCount)
+    }
     this.loadUserCounts(incoming)
+  }
+
+  /**
+   * The read response carries totalChildCount only at parent level (sibling of associations), never on the
+   * associations themselves. Keep it on the parent card (previous column) so the card knows its descendants.
+   */
+  private setParentTotalChildCount(columnCode: string, parentId: string, totalChildCount: number): void {
+    const prev = this.getPreviousCategory(columnCode)
+    if (!prev || !parentId) {
+      return
+    }
+    const column = this.list.get(prev.code)
+    const record = column && (column.children || []).find((r: any) => r && String(r.identifier) === parentId)
+    if (record) {
+      record.totalChildCount = totalChildCount
+    }
+    const selected = this.selectionList.get(prev.code)
+    if (selected && selected !== record && String(selected.identifier || selected.code) === parentId) {
+      selected.totalChildCount = totalChildCount
+    }
   }
 
   private setHierarchyState(columnCode: string, state: NSOrgHierarchy.IColumnState, reason: NSOrgHierarchy.TColumnUpdateReason): void {
