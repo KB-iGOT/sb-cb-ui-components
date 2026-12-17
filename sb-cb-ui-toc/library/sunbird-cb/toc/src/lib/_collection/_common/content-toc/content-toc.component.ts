@@ -384,12 +384,12 @@ export class ContentTocComponent implements OnInit, AfterViewInit, OnChanges {
       this.config = this.route.snapshot.data.pageData.data
     }
     if (this.config && this.config.discussWidgetData) {
-      // deep clone so the cached route config is not mutated with this course's entityId
-      this.discussWidgetData = _.cloneDeep(this.config.discussWidgetData)
+      // work on a deep copy so the cached route config is not mutated with this course's entityId
+      const widgetData: NsDiscussionV2.ICommentWidgetData = _.cloneDeep(this.config.discussWidgetData)
       if (this.baseContentReadData && this.baseContentReadData.identifier) {
-        this.discussWidgetData.newCommentSection.commentTreeData.entityId = this.baseContentReadData.identifier
-        if (this.discussWidgetData.commentsList.repliesSection && this.discussWidgetData.commentsList.repliesSection.newCommentReply) {
-          this.discussWidgetData.commentsList.repliesSection.newCommentReply.commentTreeData.entityId = this.baseContentReadData.identifier
+        widgetData.newCommentSection.commentTreeData.entityId = this.baseContentReadData.identifier
+        if (widgetData.commentsList.repliesSection && widgetData.commentsList.repliesSection.newCommentReply) {
+          widgetData.commentsList.repliesSection.newCommentReply.commentTreeData.entityId = this.baseContentReadData.identifier
         }
       }
 
@@ -397,16 +397,16 @@ export class ContentTocComponent implements OnInit, AfterViewInit, OnChanges {
         if (this.content && this.content.primaryCategory === NsContent.ECourseCategory.BLENDED_PROGRAM) {
           this.showAssignmentsTab = true
         }
-        this.discussWidgetData.enrolledContent = true
-        this.discussWidgetData.newCommentSection.commentBox.placeholder = 'Start a discussion'
+        widgetData.enrolledContent = true
+        widgetData.newCommentSection.commentBox.placeholder = 'Start a discussion'
       } else {
-        this.discussWidgetData.enrolledContent = false
-        this.discussWidgetData.newCommentSection.commentBox.placeholder = 'Enrol to add your comments'
+        widgetData.enrolledContent = false
+        widgetData.newCommentSection.commentBox.placeholder = 'Enrol to add your comments'
       }
       if (this.commentId) {
-        this.discussWidgetData.newCommentSection.show = false
+        widgetData.newCommentSection.show = false
       }
-      this.discussWidgetData = { ...this.discussWidgetData }
+      this.discussWidgetData = widgetData
 
       if (this.isCreatorPreview) {
         this.creatorDiscussWidgetData = this.getCreatorDiscussWidgetData(this.discussWidgetData)
