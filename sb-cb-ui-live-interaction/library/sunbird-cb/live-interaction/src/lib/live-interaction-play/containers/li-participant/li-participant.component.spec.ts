@@ -4,7 +4,7 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations'
 import { OverlayContainer } from '@angular/cdk/overlay'
 import { of, throwError, NEVER } from 'rxjs'
 import { LiveInteractionPlayModule } from '../../live-interaction-play.module'
-import { LiLearnerHost, LiProgramInfo } from '../../models/li-learner.model'
+import { LiLearnerHost, LiProgramInfo, LiSessionDay } from '../../models/li-learner.model'
 import { LiContext, LiRunStatus } from '../../models/li-play.model'
 import { FakeRtsConnection } from '../../services/fake-rts-connection'
 import { LiLearnerSession } from '../../services/li-learner-session'
@@ -24,6 +24,7 @@ const SINGLE = {
 
 @Component({
   template: `<sb-uic-li-participant *ngIf="shown" [context]="context" title="Quick poll" [program]="program"
+    [sessionDay]="day"
     (backToProgram)="went.push('program')" (backToHome)="went.push('home')"></sb-uic-li-participant>`,
   standalone: false,
 })
@@ -31,6 +32,7 @@ class HostComponent {
   shown = true
   context: LiContext = CTX
   program: LiProgramInfo | null = null
+  day: LiSessionDay | null = null
   went: string[] = []
 }
 
@@ -44,7 +46,8 @@ describe('LiParticipantComponent', () => {
   let status: LiRunStatus
   let overlay: HTMLElement
 
-  function setUp(options: { fakeStatus?: LiRunStatus, host?: LiLearnerHost, real?: boolean, config?: object } = {}): void {
+  function setUp(options: { fakeStatus?: LiRunStatus, host?: LiLearnerHost, real?: boolean, config?: object,
+    day?: LiSessionDay } = {}): void {
     fake = new FakeRtsConnection({ role: 'PARTICIPANT', selfUserId: 'me', status: options.fakeStatus || 'WAITING' })
     status = fake.status
     const host: LiLearnerHost = options.host || {
@@ -60,6 +63,9 @@ describe('LiParticipantComponent', () => {
       providers: [{ provide: LiLearnerSession, useValue: session }],
     })
     fixture = TestBed.createComponent(HostComponent)
+    if (options.day) {
+      fixture.componentInstance.day = options.day
+    }
     element = fixture.nativeElement
     overlay = TestBed.inject(OverlayContainer).getContainerElement()
     fixture.detectChanges()
@@ -475,6 +481,54 @@ describe('LiParticipantComponent', () => {
       expect(session.context()).toEqual({ ...CTX, groupId: 'g3' })
       expect(fake.sent.map(item => item.event)).toContain('LEAVE')
       expect(session.onStage()).toBe(true)
+    })
+  })
+
+  describe('offline session day (server date)', () => {
+    it('today: opens and offers Join as usual', () => {
+      setUp({ day: 'today' })
+      expect(session.context()).toEqual(CTX)
+      expect(['over', 'upcoming']).not.toContain(screen())
+    })
+
+    it('upcoming: Join is greyed out and the Live Interaction is not opened', () => {
+      setUp({ day: 'upcoming' })
+      expect(screen()).toBe('upcoming')
+      const join = button('Join live interaction')
+      expect(join.disabled).toBe(true)
+      expect(element.querySelector('.li-part-code')).toBeNull()
+      join.click()
+      expect(session.context()).toBeNull()
+      expect(fake.sent.length).toBe(0)
+    })
+
+    it('past: Session over, no Join, Back to Program', () => {
+      setUp({ day: 'past' })
+      expect(screen()).toBe('over')
+      expect(text('.li-part-title')).toBe('Session over')
+      expect(button('Join live interaction')).toBeUndefined()
+      expect(session.context()).toBeNull()
+      button('Back to Program').click()
+      expect(fixture.componentInstance.went).toEqual(['program'])
+    })
+
+    it('the day turning to today opens the Live Interaction', () => {
+      setUp({ day: 'upcoming' })
+      expect(session.context()).toBeNull()
+      fixture.componentInstance.day = 'today'
+      render()
+      expect(session.context()).toEqual(CTX)
+      expect(['over', 'upcoming']).not.toContain(screen())
+    })
+
+    it('a run already joined here carries on past midnight', () => {
+      setUp({ fakeStatus: 'LIVE', day: 'today' })
+      startAndJoin()
+      expect(session.joined()).toBe(true)
+      fixture.componentInstance.day = 'past'
+      render()
+      expect(screen()).not.toBe('over')
+      expect(session.joined()).toBe(true)
     })
   })
 

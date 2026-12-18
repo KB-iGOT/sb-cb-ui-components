@@ -85,7 +85,9 @@ describe('FakeRtsConnection: the Question Deck', () => {
     expect(last('ANSWERS_RESUMED').data).toEqual({ pushId: 'push-1', endsAt: 1070000 })
     await fake.request('STOP_ANSWERS', { pushId: 'push-1' })
     const open = await fake.request('RESUME_ANSWERS', { pushId: 'push-1' })
-    expect(open.data.endsAt).toBeNull()
+    // like the server, which drops null fields
+    expect(open.data).toEqual({ pushId: 'push-1' })
+    expect(last('ANSWERS_RESUMED').data).toEqual({ pushId: 'push-1' })
   })
 
   it('refuses a request for a question that is not the live one', async () => {

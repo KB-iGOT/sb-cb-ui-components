@@ -1,6 +1,6 @@
 <div class="li-stage">
   <sb-uic-li-play-header class="li-stage-header" [title]="group()?.title || ''" [questionCount]="questionCount()"
-    [createdOn]="group()?.createdOn || null" view="stage" [showBack]="false" [labels]="labels"
+    [createdOn]="group()?.createdOn || null" view="stage" [showBack]="false" [showViewSwitch]="screen() !== 'end'" [labels]="labels"
     (viewChange)="onViewChange($event)">
   </sb-uic-li-play-header>
 
@@ -42,8 +42,9 @@
     <section *ngSwitchCase="'end'" class="li-stage-screen li-stage-end" data-screen="end">
       <mat-icon class="li-stage-end-icon" aria-hidden="true">celebration</mat-icon>
       <h2 class="li-stage-end-title">{{ labels.stageThankYou }}</h2>
+      <p class="li-stage-end-note">{{ labels.stageSessionEnded }}</p>
       <p *ngIf="group()?.title" class="li-stage-end-form">{{ group()?.title }}</p>
-      <ul class="li-stage-end-stats">
+      <ul *ngIf="hasStats()" class="li-stage-end-stats">
         <li class="li-stage-end-questions">{{ questionsRunText() }}</li>
         <li class="li-stage-end-learners">{{ learnersJoinedText() }}</li>
       </ul>

@@ -35,7 +35,7 @@ import {
   RtsFrame,
   RtsJoinResult,
 } from '../../models/li-play.model'
-import { LiClock } from '../../services/li-clock'
+import { LiClock, liToMillis } from '../../services/li-clock'
 import { LiCurrentUser, LiPlayUser } from '../../services/li-current-user'
 import {
   LiLiveCardOptions,
@@ -216,8 +216,6 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   readonly timerSec = signal(30)
   /** the deck request in flight (its button stays disabled until the reply) */
   readonly pending = signal<string | null>(null)
-  /** the timer changed while answers were open and the backend cannot change it (no B7): it applies next time */
-  readonly timerHint = signal(false)
 
   // Reports
   /** getReport is in flight */
@@ -333,8 +331,6 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
 
   /** once shown, results cannot be hidden again without B12 */
   readonly resultsOneWay = computed(() => this.store.resultsShown() && !this.config.features.hideResults)
-
-  readonly timerHintVisible = computed(() => this.timerHint() && this.store.answersOpen())
 
   /** the respondents of the cursor question, with "00:12 ago" (B8) */
   readonly respondentRows = computed<LiRespondentRow[]>(() => {
@@ -511,6 +507,11 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   private deckTimer: any = null
   /** the push and deadline this page last closed with reason TIMER */
   private timerStoppedKey: string | null = null
+  /**
+   * The deadline this page last asked for on the open push (a timer change while answers are open), so quick +10s add
+   * up before the server's new endsAt comes back. Dropped on a new push, a resume, a stop or a failed change.
+   */
+  private extendedEnd: { pushId: string, endMs: number, totalSec: number } | null = null
   /** Reports is open outside a live run: the report loads when this turns true */
   private reportWanted = false
   /** the run status syncReport last saw, to load again when the run ends with Reports open */
@@ -837,14 +838,15 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.telemetry.interact('question-deck', primary.action === 'stop' ? LI_TELEMETRY_ACTIONS.stopAnswers
       : LI_TELEMETRY_ACTIONS.resumeAnswers, { target: liQuestionTarget(this.cursor()) })
     if (primary.action === 'stop') {
+      this.extendedEnd = null
       this.deckRequest('STOP_ANSWERS', { pushId: push.pushId, reason: 'BY_COORDINATOR' })
     } else {
       const data: any = { pushId: push.pushId }
       if (this.timerOn()) {
         data.timerSec = this.timerSec()
       }
+      this.extendedEnd = null
       this.deckRequest('RESUME_ANSWERS', data, () => {
-        this.timerHint.set(false)
         this.store.setPushTimer(push.pushId, data.timerSec !== undefined ? data.timerSec : null)
       })
     }
@@ -878,8 +880,11 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     if (enabled !== this.timerOn()) {
       this.telemetry.interact('question-deck', enabled ? LI_TELEMETRY_ACTIONS.timerOn : LI_TELEMETRY_ACTIONS.timerOff)
     }
+    const wasOn = this.timerOn()
     this.timerOn.set(enabled)
-    this.timerChanged()
+    if (enabled !== wasOn) {
+      this.timerChanged(enabled ? null : 0)
+    }
   }
 
   onTimerSeconds(seconds: number): void {
@@ -888,8 +893,11 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     if (value !== this.timerSec()) {
       this.telemetry.interact('question-deck', LI_TELEMETRY_ACTIONS.timerChange, { pageid: String(value) })
     }
+    const previous = this.timerSec()
     this.timerSec.set(value)
-    this.timerChanged()
+    if (value !== previous && this.timerOn()) {
+      this.timerChanged(value - previous)
+    }
   }
 
   /** Close Session: confirm, then END_SESSION for everyone */
@@ -1095,7 +1103,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.started = false
     this.cursor.set(0)
     this.pending.set(null)
-    this.timerHint.set(false)
+    this.extendedEnd = null
     this.lastPushId = null
     this.leaveApproved = false
     this.dropReportLoad()
@@ -1218,7 +1226,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     const body = liPushQuestionBody(question, index, timerSec, this.questions().length)
     this.deckRequest('PUSH_QUESTION', body, reply => {
       const pushId = reply && reply.data && reply.data.pushId
-      this.timerHint.set(false)
+      this.extendedEnd = null
       if (pushId !== undefined && pushId !== null) {
         // the reply may carry only pushId and endsAt: this page knows what it pushed
         this.store.annotatePush(String(pushId), {
@@ -1249,26 +1257,50 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
-  /** a timer change while answers are open: UPDATE_TIMER (B7), or a hint that it applies to the next push */
-  private timerChanged(): void {
+  /**
+   * A timer change while answers are open applies to the live question at once, on every screen: +10 with 5 s left
+   * leaves 15 s. deltaSec is the change in seconds; null when the timer was turned on (the full time from now), 0 when
+   * it was turned off (no limit). The server has no UPDATE_TIMER (protocol §8), so it is RESUME_ANSWERS on the open
+   * push, which sets endsAt and keeps the answers (ANSWERS_RESUMED to all); UPDATE_TIMER only with B7.
+   */
+  private timerChanged(deltaSec: number | null): void {
     const push = this.store.push()
-    if (!push || !this.store.answersOpen()) {
+    if (!push || !this.store.answersOpen() || this.store.status() !== 'LIVE') {
       return
     }
-    if (!this.config.features.updateTimer) {
-      this.timerHint.set(true)
-      return
+    const now = this.clock.now()
+    let timerSec: number | null = null
+    let total: number | null = null
+    if (this.timerOn()) {
+      const pending = this.extendedEnd && this.extendedEnd.pushId === push.pushId ? this.extendedEnd : null
+      const end = pending ? pending.endMs : liToMillis(push.endsAt)
+      if (deltaSec === null || end === null) {
+        timerSec = this.timerSec()
+        total = timerSec
+      } else {
+        timerSec = Math.max(1, Math.ceil((end + deltaSec * 1000 - now) / 1000))
+        const before = pending ? pending.totalSec : push.timerSec || this.timerSec() - deltaSec
+        total = Math.max(timerSec, before + deltaSec)
+      }
+      this.extendedEnd = { pushId: push.pushId, endMs: now + timerSec * 1000, totalSec: total }
+    } else {
+      this.extendedEnd = null
+    }
+    const event = this.config.features.updateTimer ? 'UPDATE_TIMER' : 'RESUME_ANSWERS'
+    const data: any = { pushId: push.pushId }
+    if (timerSec !== null || event === 'UPDATE_TIMER') {
+      data.timerSec = timerSec
     }
     const run = this.run
-    const timerSec = this.timerOn() ? this.timerSec() : null
-    this.connection.request('UPDATE_TIMER', { pushId: push.pushId, timerSec })
+    this.connection.request(event, data)
       .then(() => {
         if (run === this.run) {
-          this.store.setPushTimer(push.pushId, timerSec)
+          this.store.setPushTimer(push.pushId, total)
         }
       })
       .catch((error: RtsRequestError) => {
         if (run === this.run && !this.destroyed) {
+          this.extendedEnd = null
           this.toast(error && error.code === RTS_ERROR_TIMEOUT ? this.labels.requestTimeout : this.labels.actionFailed)
         }
       })

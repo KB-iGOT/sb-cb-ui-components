@@ -14,7 +14,7 @@
     </div>
   </div>
 
-  <div class="li-view-switch" role="group">
+  <div *ngIf="showViewSwitch" class="li-view-switch" role="group">
     <button type="button" class="li-view-option" [class.active]="view === 'coordinator'"
       [attr.aria-pressed]="view === 'coordinator'" (click)="select('coordinator')">
       {{ labels.coordinatorView }}

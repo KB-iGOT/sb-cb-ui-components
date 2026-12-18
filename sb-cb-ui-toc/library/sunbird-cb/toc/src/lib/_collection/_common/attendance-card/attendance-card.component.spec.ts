@@ -40,4 +40,32 @@ describe('AttendanceCardComponent', () => {
       data: { content: 'content', helperConfig: { title: 'help' } },
     })
   })
+
+  const el = () => fixture.nativeElement as HTMLElement
+
+  it('shows the unmarked status, the hint and a QR tile while attendance is not marked', () => {
+    component.session = { completionStatus: 1 } as any
+    fixture.detectChanges()
+    expect(component.marked).toBe(false)
+    expect(el().querySelector('.att-card--marked')).toBeNull()
+    expect(el().querySelector('.att-status')!.textContent).toContain('attendancecard.unmarked')
+    expect(el().querySelector('.att-status--marked')).toBeNull()
+    expect(el().querySelector('.att-hint')!.textContent).toContain('attendancecard.afterBatchStarts')
+    expect(el().querySelector('.att-icon img')!.getAttribute('src')).toBe('/assets/icons/attendance_qr.svg')
+  })
+
+  it('shows the marked status with a tick and no hint once attendance is marked', () => {
+    component.session = { completionStatus: 2, lastCompletedTime: '2026-12-16T10:05:00' } as any
+    fixture.detectChanges()
+    expect(component.marked).toBe(true)
+    expect(el().querySelector('.att-card--marked')).toBeTruthy()
+    expect(el().querySelector('.att-status--marked')!.textContent).toContain('attendancecard.marked')
+    expect(el().querySelector('.att-hint')).toBeNull()
+    expect(el().querySelector('.att-icon')!.textContent).toContain('check_circle')
+  })
+
+  it('opens the help popup from the ? button', () => {
+    el().querySelector<HTMLButtonElement>('.att-help')!.click()
+    expect(dialog.open).toHaveBeenCalledWith(AttendanceHelperComponent, expect.objectContaining({ maxWidth: '1250px' }))
+  })
 })

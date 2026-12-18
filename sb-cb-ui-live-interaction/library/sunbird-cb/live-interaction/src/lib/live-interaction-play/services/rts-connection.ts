@@ -11,6 +11,7 @@ import {
   RtsJoinResult,
 } from '../models/li-play.model'
 import { LiPlayConfig, LiPlayHost, LiRtsConnectionDeps } from '../tokens/li-play.tokens'
+import { liJoinRefusal } from './li-learner-screen'
 import { liQuerySocketUrl } from './li-room-key'
 
 /**
@@ -175,6 +176,8 @@ export class RtsSocketConnection implements RtsConnection {
   private failures = 0
   /** closed by the client or by a stop code: nothing reconnects until connect / retry */
   private stopped = false
+  /** the run is over (SESSION_ENDED / END_SESSION_RESULT seen): the next close does not reconnect */
+  private runEnded = false
   private seq = 0
   private readonly pending = new Map<string, PendingRequest>()
   private heartbeatTimer: any = null
@@ -270,6 +273,7 @@ export class RtsSocketConnection implements RtsConnection {
 
   private restart(): void {
     this.stopped = false
+    this.runEnded = false
     this.failures = 0
     this.clearRetry()
     this.open()
@@ -304,11 +308,17 @@ export class RtsSocketConnection implements RtsConnection {
           this.openSocket(result)
         }
       },
-      error: () => {
+      error: error => {
         this.joinSub = null
-        if (!this.stopped) {
-          this.onAttemptFailed(RTS_CLOSE_ABNORMAL)
+        if (this.stopped) {
+          return
         }
+        // the run is over: another validate would be refused the same way
+        if (liJoinRefusal(error) === 'ENDED') {
+          this.endRun(RTS_CLOSE_NORMAL)
+          return
+        }
+        this.onAttemptFailed(RTS_CLOSE_ABNORMAL)
       },
       complete: () => {
         if (!joined && !this.stopped) {
@@ -397,6 +407,9 @@ export class RtsSocketConnection implements RtsConnection {
       // a full connect: the next drop starts the backoff from the beginning
       this.failures = 0
     }
+    if (frame.event === 'SESSION_ENDED' || (frame.event === 'END_SESSION_RESULT' && !isRtsErrorFrame(frame))) {
+      this.runEnded = true
+    }
     this.eventsSubject.next(frame)
     this.settle(frame)
   }
@@ -426,6 +439,10 @@ export class RtsSocketConnection implements RtsConnection {
       this.stateSubject.next('closed')
       return
     }
+    if (this.runEnded) {
+      this.endRun(code)
+      return
+    }
     if (RTS_STOP_CLOSE_CODES.indexOf(code) >= 0) {
       this.stopped = true
       this.stateSubject.next('closed')
@@ -433,6 +450,13 @@ export class RtsSocketConnection implements RtsConnection {
       return
     }
     this.onAttemptFailed(code)
+  }
+
+  /** the run is over: stop for good (no backoff, no new validate) and say so */
+  private endRun(code: number): void {
+    this.runEnded = true
+    this.close()
+    this.closedSubject.next({ code, willRetry: false, gaveUp: false, ended: true })
   }
 
   private onAttemptFailed(code: number): void {

@@ -23,6 +23,8 @@ export class LiPlayHeaderComponent {
   @Input() createdOn: string | null = null
   @Input() view: LiPlayView = 'coordinator'
   @Input() showBack = true
+  /** the Coordinator | Stage View switch; the hosts turn it off once the session has ended */
+  @Input() showViewSwitch = true
   @Input() labels: LiPlayHeaderLabels = LI_PLAY_DEFAULT_LABELS
 
   @Output() back = new EventEmitter<void>()

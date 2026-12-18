@@ -85,7 +85,7 @@ describe('FakeRtsConnection', () => {
     fake.connect('ABC123')
     await fake.request('END_SESSION')
     expect(frames.map(frame => frame.event)).toEqual(['SESSION_STATE', 'END_SESSION_RESULT', 'SESSION_ENDED'])
-    expect(closes).toEqual([{ code: 1000, willRetry: false, gaveUp: false }])
+    expect(closes).toEqual([{ code: 1000, willRetry: false, gaveUp: false, ended: true }])
     expect(fake.state).toBe('closed')
   })
 

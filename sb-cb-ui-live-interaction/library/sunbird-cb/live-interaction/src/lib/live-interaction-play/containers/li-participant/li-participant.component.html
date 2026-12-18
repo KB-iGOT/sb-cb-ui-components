@@ -1,11 +1,32 @@
 <div class="li-part" aria-live="polite">
 
-  <!-- another Live Interaction is joined -->
-  <section *ngIf="busy(); else ownRun" class="li-part-screen li-part-status" data-screen="busy">
-    <span class="li-part-icon" aria-hidden="true"><mat-icon>swap_horiz</mat-icon></span>
-    <p class="li-part-body">{{ labels.learnerSwitchPrompt }}</p>
-    <button type="button" class="li-btn li-btn-primary li-part-action" (click)="switchHere()">{{ labels.learnerSwitchYes }}</button>
-  </section>
+  <!-- not the offline session's day (server date): upcoming greys Join out, past is over -->
+  <ng-container *ngIf="dayGate() as gate; else onTheDay">
+    <section *ngIf="gate === 'past'" class="li-part-screen li-part-status" data-screen="over">
+      <span class="li-part-icon li-part-icon--warn" aria-hidden="true"><mat-icon svgIcon="li:info"></mat-icon></span>
+      <h2 class="li-part-title">{{ labels.learnerSessionOverTitle }}</h2>
+      <p class="li-part-body">{{ labels.learnerSessionOverBody }}</p>
+      <button *ngIf="listening(backToProgram)" type="button" class="li-btn li-btn-primary li-part-action li-part-wide"
+              (click)="goBackToProgram()">{{ labels.learnerBackToProgram }}</button>
+    </section>
+    <section *ngIf="gate === 'upcoming'" class="li-part-screen li-part-status" data-screen="upcoming">
+      <span class="li-part-icon" aria-hidden="true"><mat-icon svgIcon="li:co_present"></mat-icon></span>
+      <h2 class="li-part-title">{{ labels.learnerJoinTitle }}</h2>
+      <p class="li-part-body">{{ labels.learnerUpcomingBody }}</p>
+      <button type="button" class="li-btn li-btn-primary li-part-action li-part-join" disabled>
+        <mat-icon svgIcon="li:play_arrow" aria-hidden="true"></mat-icon>{{ labels.learnerJoin }}
+      </button>
+    </section>
+  </ng-container>
+
+  <ng-template #onTheDay>
+    <!-- another Live Interaction is joined -->
+    <section *ngIf="busy(); else ownRun" class="li-part-screen li-part-status" data-screen="busy">
+      <span class="li-part-icon" aria-hidden="true"><mat-icon>swap_horiz</mat-icon></span>
+      <p class="li-part-body">{{ labels.learnerSwitchPrompt }}</p>
+      <button type="button" class="li-btn li-btn-primary li-part-action" (click)="switchHere()">{{ labels.learnerSwitchYes }}</button>
+    </section>
+  </ng-template>
 
   <ng-template #ownRun>
     <!-- minimized to the PiP: a strip with Restore -->

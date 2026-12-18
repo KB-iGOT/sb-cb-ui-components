@@ -165,6 +165,46 @@ describe('RtsSocketConnection', () => {
     expect(sockets.length).toBe(0)
   })
 
+  it.each(['RTS_RUN_ENDED', 'RTS_BATCH_CLOSED'])('stops for good when validate says %s: no retry, the run is ended', code => {
+    joinResult = () => throwError({ status: 409, error: { params: { err: code } } })
+    connection.connect('ABC123')
+    expect(connection.state).toBe('closed')
+    expect(closes).toEqual([{ code: 1000, willRetry: false, gaveUp: false, ended: true }])
+    jest.advanceTimersByTime(120000)
+    expect(host.join).toHaveBeenCalledTimes(1)
+    expect(sockets.length).toBe(0)
+  })
+
+  it.each(['SESSION_ENDED', 'END_SESSION_RESULT'])('does not reconnect once %s arrived, whatever the close code', event => {
+    connection.connect('ABC123')
+    const socket = openLast()
+    socket.receive({ event, roomId: 'r1', ts: 2, data: {} })
+    socket.drop(1006)
+    expect(connection.state).toBe('closed')
+    expect(closes).toEqual([{ code: 1006, willRetry: false, gaveUp: false, ended: true }])
+    jest.advanceTimersByTime(120000)
+    expect(host.join).toHaveBeenCalledTimes(1)
+  })
+
+  it('still reconnects after a refused END_SESSION', () => {
+    connection.connect('ABC123')
+    const socket = openLast()
+    socket.receive({ event: 'END_SESSION_RESULT', roomId: 'r1', ts: 2, data: { status: 'ERROR', error: { code: 'FORBIDDEN' } } })
+    socket.drop(1006)
+    expect(closes).toEqual([{ code: 1006, willRetry: true, gaveUp: false }])
+  })
+
+  it('connects again after a manual retry once the run ended', () => {
+    connection.connect('ABC123')
+    const socket = openLast()
+    socket.receive({ event: 'SESSION_ENDED', roomId: 'r1', ts: 2, data: {} })
+    socket.drop(1006)
+    connection.retry()
+    expect(host.join).toHaveBeenCalledTimes(2)
+    openLast().drop(1006)
+    expect(closes[closes.length - 1]).toEqual({ code: 1006, willRetry: true, gaveUp: false })
+  })
+
   it('starts the backoff again after a full connect', () => {
     connection.connect('ABC123')
     openLast().drop(1006)

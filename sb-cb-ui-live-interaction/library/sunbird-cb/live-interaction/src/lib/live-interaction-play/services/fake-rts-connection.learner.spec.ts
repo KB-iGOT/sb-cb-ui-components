@@ -160,6 +160,6 @@ describe('FakeRtsConnection as a learner (role PARTICIPANT)', () => {
     fake.drive('END_SESSION')
     expect(events()).toContain('SESSION_ENDED')
     expect(fake.state).toBe('closed')
-    expect(closes.pop()).toEqual({ code: 1000, willRetry: false, gaveUp: false })
+    expect(closes.pop()).toEqual({ code: 1000, willRetry: false, gaveUp: false, ended: true })
   })
 })

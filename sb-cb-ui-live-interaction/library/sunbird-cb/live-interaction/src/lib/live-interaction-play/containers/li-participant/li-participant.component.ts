@@ -17,7 +17,7 @@ import {
 } from '@angular/core'
 import { MatDialog } from '@angular/material/dialog'
 import { Subscription } from 'rxjs'
-import { LiAnswerValue, LiLearnerScreen, LiProgramInfo } from '../../models/li-learner.model'
+import { LiAnswerValue, LiLearnerScreen, LiProgramInfo, LiSessionDay } from '../../models/li-learner.model'
 import { LiContext, LiPlayQuestion, LiTextAnswerItem } from '../../models/li-play.model'
 import { LiIcons } from '../../services/li-icons'
 import { liHasAnswered } from '../../services/li-learner-screen'
@@ -74,6 +74,11 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
   @Input() returnTo: any = null
   /** the program card while the learner waits for the coordinator; none without a title */
   @Input() program: LiProgramInfo | null = null
+  /**
+   * The offline session's day by the server's clock (the host works it out): upcoming shows Join greyed out, past shows
+   * Session over; today or null offers Join as before
+   */
+  @Input() sessionDay: LiSessionDay | null = null
 
   /** Session complete's "Back to Program"; the button shows only when the host listens */
   @Output() readonly backToProgram = new EventEmitter<void>()
@@ -105,6 +110,8 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
 
   /** the context this stage was given, as a signal for the computeds */
   private readonly contextSignal = signal<LiContext | null>(null)
+  /** the sessionDay input, as a signal for the computeds */
+  private readonly daySignal = signal<LiSessionDay | null>(null)
 
   /** the session holds this stage's Live Interaction (not another one the learner is joined to) */
   readonly mine = computed(() => {
@@ -113,6 +120,17 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
   })
   /** another Live Interaction is joined: the stage asks before switching */
   readonly busy = computed(() => !!this.contextSignal() && !this.mine() && this.session.joined())
+  /**
+   * Not the session's day: 'upcoming' (Join greyed out) or 'past' (Session over), and the stage does not open the Live
+   * Interaction. A run the learner already joined here carries on.
+   */
+  readonly dayGate = computed<'upcoming' | 'past' | null>(() => {
+    const day = this.daySignal()
+    if (day !== 'upcoming' && day !== 'past') {
+      return null
+    }
+    return this.mine() && this.session.joined() ? null : day
+  })
 
   readonly screen = computed<LiLearnerScreen>(() => this.mine() ? this.session.screen() : 'idle')
   /**
@@ -319,7 +337,7 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
    */
   private readonly reopen = effect(() => {
     const own = this.contextSignal()
-    if (own && !this.session.context()) {
+    if (own && !this.session.context() && !this.dayGate()) {
       untracked(() => this.session.open(own, this.title, this.returnTo))
     }
   })
@@ -340,7 +358,7 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
   ) { }
 
   ngOnInit(): void {
-    if (this.context && !this.session.context()) {
+    if (this.context && !this.session.context() && !this.dayGate()) {
       this.session.open(this.context, this.title, this.returnTo)
     }
     // opening the stage again (side panel, Expand) shows it in full
@@ -350,10 +368,13 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['context'] || changes['title'] || changes['returnTo']) {
+    if (changes['sessionDay']) {
+      this.daySignal.set(this.sessionDay)
+    }
+    if (changes['context'] || changes['title'] || changes['returnTo'] || changes['sessionDay']) {
       this.contextSignal.set(this.context)
       this.telemetry.setContext(this.context)
-      if (this.context) {
+      if (this.context && !this.dayGate()) {
         this.session.open(this.context, this.title, this.returnTo)
       }
     }
@@ -379,7 +400,7 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   join(): void {
-    if (!this.canJoin()) {
+    if (!this.canJoin() || this.dayGate()) {
       return
     }
     this.telemetry.interact('learner', LI_TELEMETRY_ACTIONS.learnerJoin)
@@ -475,7 +496,7 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
 
   /** leave the other joined Live Interaction and open this one */
   switchHere(): void {
-    if (!this.context) {
+    if (!this.context || this.dayGate()) {
       return
     }
     this.telemetry.interact('learner', LI_TELEMETRY_ACTIONS.learnerSwitch)

@@ -81,6 +81,12 @@ export interface LiProgramInfo {
   facilitator?: string
 }
 
+/**
+ * The offline session's day against the server's date: today offers Join, upcoming shows Join greyed out, past shows
+ * Session over. Null (no date) leaves Join as it was.
+ */
+export type LiSessionDay = 'today' | 'upcoming' | 'past'
+
 /** What open() did: a new context, the one already open, or refused because another one is joined */
 export type LiOpenResult = 'opened' | 'same' | 'busy'
 

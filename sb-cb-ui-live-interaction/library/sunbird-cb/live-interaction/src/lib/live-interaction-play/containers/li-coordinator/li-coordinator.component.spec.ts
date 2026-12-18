@@ -582,6 +582,7 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     await launch()
     const tabs: string[] = []
     component.tabChange.subscribe((tab: string) => tabs.push(tab))
+    expect(element.querySelector('.li-view-switch')).toBeTruthy()
     fake.emit({ event: 'SESSION_ENDED', data: { reason: 'COORDINATOR_ENDED' } })
     fake.simulateClose(1000)
     render()
@@ -593,6 +594,7 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(element.querySelector('sb-uic-li-banner')).toBeNull()
     expect(fake.passCount).toBe(1)
     expect(text('.li-run-status')).toBe('Ended')
+    expect(element.querySelector('.li-view-switch')).toBeNull()
 
     ;(element.querySelector('.li-qr-overlay--message button') as HTMLButtonElement).click()
     render()
@@ -696,6 +698,7 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
       expect(text('.li-qr-message')).toBe('Session has ended')
       expect(launchButton()).toBeNull()
       expect(element.querySelector('.li-qr-card--blurred')).toBeTruthy()
+      expect(element.querySelector('.li-view-switch')).toBeNull()
 
       all('.li-tab')[1].click()
       render()

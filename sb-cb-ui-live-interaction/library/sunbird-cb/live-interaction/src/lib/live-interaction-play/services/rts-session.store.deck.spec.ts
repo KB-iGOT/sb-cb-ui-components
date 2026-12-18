@@ -73,6 +73,13 @@ describe('liPlayReducer: the Question Deck', () => {
     expect(noLimit.push!.endsAt).toBeNull()
   })
 
+  it('drops the deadline when a resume has no endsAt (the server leaves null fields out): no time limit', () => {
+    const open = reduce([live, pushed('p1', 'Q1')])
+    expect(open.push!.endsAt).toBe(32000)
+    const off = liPlayReducer(open, { event: 'ANSWERS_RESUMED', data: { pushId: 'p1' } })
+    expect(off.push).toEqual(expect.objectContaining({ answersOpen: true, endsAt: null }))
+  })
+
   it('ignores events for another push', () => {
     const state = reduce([
       live,
@@ -278,8 +285,10 @@ describe('RtsSessionStore: deck selectors', () => {
     store.annotatePush('p1', { timerSec: 30 })
     store.setPushTimer('p1', 50)
     expect(store.push()!.timerSec).toBe(50)
+    expect(store.push()!.endsAt).toBe(32000)
     store.setPushTimer('p1', null)
     expect(store.push()!.timerSec).toBeNull()
+    expect(store.push()!.endsAt).toBeNull()
     store.setPushTimer('other', 10)
     expect(store.push()!.timerSec).toBeNull()
   })

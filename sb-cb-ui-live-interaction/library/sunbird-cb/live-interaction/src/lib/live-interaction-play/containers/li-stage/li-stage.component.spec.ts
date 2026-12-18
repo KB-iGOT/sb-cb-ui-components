@@ -409,10 +409,36 @@ describe('LiStageComponent', () => {
       expect(text('.li-stage')).not.toContain('Arjun Mehta')
     })
 
-    it('counts no questions when none ran', () => {
+    it('hides the Coordinator | Stage View switch once ended', () => {
       setup()
+      emit(pushedFrame(0, 'p1'))
+      expect(element.querySelector('.li-view-switch')).toBeTruthy()
       emit({ event: 'SESSION_ENDED', data: {} })
-      expect(text('.li-stage-end-questions')).toBe('0 questions run')
+      expect(element.querySelector('.li-view-switch')).toBeNull()
+    })
+
+    it('says the offline session has ended', () => {
+      setup()
+      emit(pushedFrame(0, 'p1'))
+      emit({ event: 'SESSION_ENDED', data: {} })
+      expect(text('.li-stage-end-note')).toBe('This offline session has ended.')
+      expect(text('.li-stage-end-questions')).toBe('1 question run')
+    })
+
+    it('shows no counts when this tab saw nothing run', () => {
+      setup({ fake: { participants: [] } })
+      emit({ event: 'SESSION_ENDED', data: {} })
+      expect(text('.li-stage-end-note')).toBe('This offline session has ended.')
+      expect(element.querySelector('.li-stage-end-stats')).toBeNull()
+    })
+
+    it('opened after the run ended (validate said RTS_RUN_ENDED): the end screen, no Reconnecting banner, no Retry', () => {
+      setup({ fake: { participants: [] } })
+      fake.simulateRunEnded()
+      render()
+      expect(screen()).toBe('end')
+      expect(text('.li-stage-end-note')).toBe('This offline session has ended.')
+      expect(element.querySelector('.li-stage-banner')).toBeNull()
     })
   })
 
@@ -530,7 +556,6 @@ describe('LiStageComponent', () => {
       setup()
       emit(pushedFrame(0, 'p1', 30))
       emit({ event: 'ANSWERS_STOPPED', data: { pushId: 'p1' } })
-      emit({ event: 'SESSION_ENDED', data: {} })
       const options = all('.li-view-option')
       options[1].click()
       expect(raiseMock()).not.toHaveBeenCalled()
