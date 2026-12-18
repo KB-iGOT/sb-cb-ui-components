@@ -853,9 +853,36 @@ export class TreeViewComponent implements OnInit, OnDestroy {
     this.removeConnectionWithContext(data)
   }
 
+  /**
+   * The cards are built from `associations`, which carry no totalChildCount (the read API sends it only at parent
+   * level), so the org's own hierarchy is read first to get its descendant count for the confirmation.
+   */
   private removeConnectionWithContext(data: any) {
+    const term = data && data.children
+    const orgId = this.getOrgIdOfTerm(term)
+    if (!this.frameworkService.isOrgHierarchyMode || !orgId || (term && term.childCount === 0)) {
+      this.openRemoveConfirmation(data, Number(term && term.totalChildCount) || 0)
+      return
+    }
+    this.treeHierarchySvc.setLoaderState(true)
+    this.frameworkService.readOrgTotalChildCount(orgId).subscribe(
+      (totalChildCount: number) => {
+        this.treeHierarchySvc.setLoaderState(false)
+        term.totalChildCount = totalChildCount
+        this.openRemoveConfirmation(data, totalChildCount)
+      },
+      (err: any) => {
+        this.treeHierarchySvc.setLoaderState(false)
+        console.error('Error in reading organisation child count', err)
+        // fall back to what the card already knows (childCount is at least the direct children)
+        this.openRemoveConfirmation(data, Number(term.totalChildCount) || Number(term.childCount) || 0)
+      }
+    )
+  }
+
+  private openRemoveConfirmation(data: any, totalChildCount: number) {
     // The selected org plus all of its descendants are removed
-    const removedCount = (Number(data && data.children && data.children.totalChildCount) || 0) + 1
+    const removedCount = totalChildCount + 1
     const dialogData = {
       dialogType: 'warning',
       descriptions: [

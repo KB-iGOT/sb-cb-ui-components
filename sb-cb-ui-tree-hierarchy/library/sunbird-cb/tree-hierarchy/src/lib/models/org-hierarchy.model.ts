@@ -243,6 +243,8 @@ export namespace NSOrgHierarchy {
     isLoading: boolean
     /** Total children of the parent (unfiltered), used for column header counts */
     total: number
+    /** Parent's totalChildCount from the read response (all descendants, unfiltered) */
+    totalChildCount: number
     records: ITerm[]
     /** true when the column holds a fixed record list (search stays client-side) */
     localOnly?: boolean
