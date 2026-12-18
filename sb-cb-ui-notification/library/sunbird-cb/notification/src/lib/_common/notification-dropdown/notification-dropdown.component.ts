@@ -13,6 +13,7 @@ export class NotificationDropdownComponent implements OnInit, OnDestroy {
   @Input() childData: any;
   @Input() unRead: number = 0
   @Input() showIcon: boolean = false
+  @Input() config: any
   @Output() viewAllClick = new EventEmitter<any>()
   currentTab = 'all'
   response: any
