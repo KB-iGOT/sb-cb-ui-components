@@ -161,10 +161,10 @@
                     <div class="kpi-type">{{ 'apptochome.kpiDuration' | translate }}</div>
                 </div>
             }
-            @if (content?.children?.length &&  content?.children?.[0]?.totalQuestions && config?.uiVisibility?.rightPanel?.kpiValues?.languages !== false) {
+            @if (content?.children?.length &&  content?.children?.[0]?.maxQuestions && config?.uiVisibility?.rightPanel?.kpiValues?.languages !== false) {
                 <div class="flex flex-col kpi-values kpi-values-comprehensive items-center gap-2">
                     <img src="/assets/icons/toc/target.svg" width="20px" alt="free course image" />
-                    <div class="kpi-metadata">{{ content?.children?.[0]?.totalQuestions }} {{ (content?.children?.[0]?.totalQuestions > 1 ? 'apptochome.kpiQuestions' : 'apptochome.kpiQuestion') | translate }}</div>
+                    <div class="kpi-metadata">{{ content?.children?.[0]?.maxQuestions }} {{ (content?.children?.[0]?.maxQuestions > 1 ? 'apptochome.kpiQuestions' : 'apptochome.kpiQuestion') | translate }}</div>
                     <div class="kpi-type">{{ 'apptochome.assessments' | translate }}</div>
                 </div>
             }
