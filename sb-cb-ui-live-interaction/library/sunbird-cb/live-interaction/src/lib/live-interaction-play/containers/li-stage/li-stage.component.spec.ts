@@ -375,7 +375,7 @@ describe('LiStageComponent', () => {
 
       emit({ event: 'ANSWER_REVEALED', data: { pushId: 'p1', correct: [1] } })
       expect(element.querySelector('.li-bar--correct')!.getAttribute('data-option-id')).toBe('o2')
-      expect(all('.li-bar--muted').map(bar => bar.getAttribute('data-option-id'))).toEqual(['o1', 'o3'])
+      expect(all('.li-bar--leader, .li-bar--other, .li-bar--empty').map(bar => bar.getAttribute('data-option-id'))).toEqual(['o1', 'o3'])
     })
   })
 

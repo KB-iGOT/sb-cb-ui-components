@@ -40,6 +40,7 @@
             <td class="li-col-expand">
               <button type="button" class="li-btn li-expand-btn" [attr.aria-expanded]="expandedGroupId === form.groupId"
                 [attr.aria-controls]="'li-picker-details-' + form.groupId"
+                matTooltipPosition="right"
                 [matTooltip]="expandedGroupId === form.groupId ? '' : (isCreatorTab ? 'See the questions, then edit a copy of this interaction' : (isAttached(form) ? 'See the questions of this interaction' : 'See the questions, then edit or use this interaction'))"
                 (click)="toggleExpanded(form)">
                 {{ expandedGroupId === form.groupId ? 'Hide' : (canUse(form) ? 'View & Use' : 'View') }}

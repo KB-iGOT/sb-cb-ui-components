@@ -1,6 +1,8 @@
 <div class="li-stage">
   <sb-uic-li-play-header class="li-stage-header" [title]="group()?.title || ''" [questionCount]="questionCount()"
-    [createdOn]="group()?.createdOn || null" view="stage" [showBack]="false" [showViewSwitch]="screen() !== 'end'" [labels]="labels"
+    [createdOn]="group()?.createdOn || null"
+    [sessionDate]="group()?.sessionDate || null" [sessionStart]="group()?.sessionStartTime || null"
+    [sessionEnd]="group()?.sessionEndTime || null" view="stage" [showBack]="false" [showViewSwitch]="screen() !== 'end'" [labels]="labels"
     (viewChange)="onViewChange($event)">
   </sb-uic-li-play-header>
 

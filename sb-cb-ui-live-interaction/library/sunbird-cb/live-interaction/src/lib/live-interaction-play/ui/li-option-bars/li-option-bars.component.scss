@@ -86,11 +86,6 @@
   transition-duration: li('motion-slow'), li('motion-medium');
 }
 
-.li-bar--muted .li-bar-fill {
-  background: li('muted-bar');
-  transition-duration: li('motion-slow'), li('motion-medium');
-}
-
 .li-bar--mine .li-bar-label {
   font-weight: 700;
 }

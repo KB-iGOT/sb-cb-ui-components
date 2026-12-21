@@ -316,6 +316,36 @@ describe('SessionResourcesComponent', () => {
       .toEqual({ programId: 'do_other_program', groupId: 'g2', sessionId: 'do_other', title: 'Quiz' })
   })
 
+  it('reads a used Live Interaction where it came from in the batch flow while the batch is not created yet', () => {
+    create([{ identifier: 'g2', groupId: 'g2', name: 'Quiz', type: 'liveInteraction', order: 1, sourceSessionId: 'do_other',
+      sourceProgramId: 'do_other_program' }])
+    component.showCreatorLiveInteractions = true
+    component.batchId = null
+    component.view(component.list[0])
+    expect(dialog.open.mock.calls[0][1].data)
+      .toEqual({ programId: 'do_other_program', groupId: 'g2', sessionId: 'do_other', title: 'Quiz' })
+  })
+
+  it('reads a used Live Interaction for this program and session outside the batch flow', () => {
+    create([{ identifier: 'g2', groupId: 'g2', name: 'Quiz', type: 'liveInteraction', order: 1, sourceSessionId: 'do_other',
+      sourceProgramId: 'do_other_program' }])
+    component.showCreatorLiveInteractions = false
+    component.batchId = null
+    component.view(component.list[0])
+    expect(dialog.open.mock.calls[0][1].data)
+      .toEqual({ programId: 'do_program', groupId: 'g2', sessionId: 'do_session', title: 'Quiz' })
+  })
+
+  it('reads a used Live Interaction for this program and session once the batch exists', () => {
+    create([{ identifier: 'g2', groupId: 'g2', name: 'Quiz', type: 'liveInteraction', order: 1, sourceSessionId: 'do_other',
+      sourceProgramId: 'do_other_program' }])
+    component.showCreatorLiveInteractions = true
+    component.batchId = 'do_batch'
+    component.view(component.list[0])
+    expect(dialog.open.mock.calls[0][1].data)
+      .toEqual({ programId: 'do_program', groupId: 'g2', sessionId: 'do_session', title: 'Quiz' })
+  })
+
   it('edits a Live Interaction row by its group id, and renames the row on Update', async () => {
     create([html, { identifier: 'do_g1', name: 'Warm up', type: 'liveInteraction', order: 2 }])
     component.edit(component.list[1])

@@ -1,6 +1,7 @@
 import { LiLearnerScreen, LiSubmission } from '../models/li-learner.model'
 import { LiPlayQuestion, LiPush } from '../models/li-play.model'
 import {
+  liAwaitsReveal,
   LiLearnerScreenInput,
   liAnswerValid,
   liCanAnswer,
@@ -93,13 +94,64 @@ describe('liLearnerScreen', () => {
       expect(liLearnerScreen(input({ submission: recorded() }, { push: { ...PUSH, answersOpen: false } }))).toBe('recorded')
     })
 
-    it('results shown → Results shown, answered or not', () => {
-      expect(liLearnerScreen(input({ submission: recorded() }, { push: PUSH, resultsShown: true }))).toBe('results')
-      expect(liLearnerScreen(input({}, { push: { ...PUSH, answersOpen: false }, resultsShown: true }))).toBe('results')
+    it('results shown on a poll, word cloud or open-ended question → Results shown only with the coordinator\'s Reveal', () => {
+      const poll: LiPush = { ...PUSH, mode: 'POLL' }
+      const closed: LiPush = { ...poll, answersOpen: false }
+      const final = { resultsShown: true, resultsFinal: true }
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: closed, ...final }))).toBe('results')
+      expect(liLearnerScreen(input({}, { push: closed, ...final }))).toBe('results')
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: { ...closed, type: 'WORD_CLOUD' }, ...final })))
+        .toBe('results')
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: { ...closed, type: 'TEXT' }, ...final })))
+        .toBe('results')
+    })
+
+    it('results shown on a poll, word cloud or open-ended question, not revealed → Response recorded / Time\'s up', () => {
+      const poll: LiPush = { ...PUSH, mode: 'POLL' }
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: poll, resultsShown: true }))).toBe('recorded')
+      expect(liLearnerScreen(input({}, { push: { ...poll, answersOpen: false }, resultsShown: true }))).toBe('times-up')
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: { ...PUSH, type: 'WORD_CLOUD' }, resultsShown: true })))
+        .toBe('recorded')
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: { ...PUSH, type: 'TEXT' }, resultsShown: true })))
+        .toBe('recorded')
+    })
+
+    it('liAwaitsReveal: single / multiple choice that is not a poll', () => {
+      expect(liAwaitsReveal(null)).toBe(false)
+      expect(liAwaitsReveal({ ...PUSH, mode: 'GRADED' })).toBe(true)
+      expect(liAwaitsReveal({ ...PUSH, type: 'MULTI' })).toBe(true)
+      expect(liAwaitsReveal({ ...PUSH, mode: 'POLL' })).toBe(false)
+      expect(liAwaitsReveal({ ...PUSH, type: 'WORD_CLOUD' })).toBe(false)
+      expect(liAwaitsReveal({ ...PUSH, type: 'TEXT' })).toBe(false)
+    })
+
+    it('results shown on a question with a correct answer, not revealed → Response recorded / Time\'s up, no results', () => {
+      const graded: LiPush = { ...PUSH, mode: 'GRADED' }
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: graded, resultsShown: true }))).toBe('recorded')
+      expect(liLearnerScreen(input({}, { push: { ...graded, answersOpen: false }, resultsShown: true }))).toBe('times-up')
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: { ...graded, type: 'MULTI' }, resultsShown: true })))
+        .toBe('recorded')
+      // no mode on the push: treated as revealable
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: PUSH, resultsShown: true }))).toBe('recorded')
     })
 
     it('revealed → Revealed (over results)', () => {
-      expect(liLearnerScreen(input({}, { push: PUSH, resultsShown: true, revealed: true }))).toBe('revealed')
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: PUSH, resultsShown: true, revealed: true })))
+        .toBe('revealed')
+      expect(liLearnerScreen(input({}, { push: { ...PUSH, answersOpen: false }, resultsShown: true, revealed: true })))
+        .toBe('revealed')
+    })
+
+    it('results shown or revealed while answers are open, not answered → still the Question', () => {
+      expect(liLearnerScreen(input({}, { push: PUSH, resultsShown: true }))).toBe('question')
+      expect(liLearnerScreen(input({}, { push: PUSH, resultsShown: true, revealed: true }))).toBe('question')
+      expect(liLearnerScreen(input({ submission: recorded('p0') }, { push: PUSH, resultsShown: true }))).toBe('question')
+    })
+
+    it('revealed while results are not shown on learners\' devices → no reveal on the learner\'s screen', () => {
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: { ...PUSH, answersOpen: false }, revealed: true })))
+        .toBe('recorded')
+      expect(liLearnerScreen(input({}, { push: { ...PUSH, answersOpen: false }, revealed: true }))).toBe('times-up')
     })
 
     it('ENDED → Ended', () => {

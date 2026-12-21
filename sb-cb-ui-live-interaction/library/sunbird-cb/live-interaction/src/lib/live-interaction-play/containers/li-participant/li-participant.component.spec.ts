@@ -340,18 +340,68 @@ describe('LiParticipantComponent', () => {
       expect(button('Waiting for connection…').disabled).toBe(true)
     })
 
-    it('Results shown: my answer and the results without names', async () => {
+    it('Results shown on a graded question: response recorded and "waiting for the reveal"; results and answer come with the reveal', async () => {
       setUp()
       startAndJoin()
       fake.drive('PUSH_QUESTION', SINGLE)
       await session.submit({ choice: ['1'] })
+      render()
+      expect(screen()).toBe('recorded')
+      expect(one('[data-note="reveal-pending"]')).toBeNull()
+
       fake.drive('SHOW_RESULTS')
-      expect(screen()).toBe('results')
-      expect(one('sb-uic-li-results')).toBeTruthy()
-      expect(one('.li-answer-option--on').textContent).toContain('Green')
+      render()
+      expect(screen()).toBe('recorded')
+      expect(text('[data-note="reveal-pending"]')).toBe('Waiting for the coordinator to reveal the answer…')
+      expect(element.querySelectorAll('sb-uic-li-results').length).toBe(0)
+      expect(element.querySelectorAll('.li-bar').length).toBe(0)
+      expect(element.querySelectorAll('.li-answer-option--correct').length).toBe(0)
+
+      fake.drive('REVEAL_ANSWER')
+      render()
+      expect(screen()).toBe('revealed')
+      expect(one('[data-note="reveal-pending"]')).toBeNull()
+      expect(element.querySelectorAll('sb-uic-li-results').length).toBe(1)
+      expect(one('.li-part-answer').textContent).toContain('Green')
     })
 
-    it('Revealed: the correct option, and a wrong pick marked', async () => {
+    it('Results shown on a graded question nobody here answered: time\'s up and "waiting for the reveal"', () => {
+      setUp()
+      startAndJoin()
+      fake.drive('PUSH_QUESTION', SINGLE)
+      fake.drive('STOP_ANSWERS')
+      fake.drive('SHOW_RESULTS')
+      render()
+      expect(screen()).toBe('times-up')
+      expect(text('[data-note="reveal-pending"]')).toBe('Waiting for the coordinator to reveal the answer…')
+      expect(element.querySelectorAll('sb-uic-li-results').length).toBe(0)
+    })
+
+    it('Results shown on a poll: waiting for the coordinator; the Reveal → my answer and the results without names',
+      async () => {
+      setUp()
+      startAndJoin()
+      fake.drive('PUSH_QUESTION', { ...SINGLE, question: { ...SINGLE.question, correct: undefined } })
+      await session.submit({ choice: ['1'] })
+      fake.drive('SHOW_RESULTS')
+      expect(screen()).toBe('recorded')
+      expect(one('[data-note="reveal-pending"]').textContent).toContain('reveal the results')
+      expect(one('sb-uic-li-results')).toBeNull()
+      fake.drive('STOP_ANSWERS')
+      fake.drive('SHOW_RESULTS')
+      expect(screen()).toBe('results')
+      expect(one('[data-note="reveal-pending"]')).toBeNull()
+      // no answer key: no correct answer box
+      expect(one('[data-box="correct"]')).toBeNull()
+      expect(one('sb-uic-li-results')).toBeTruthy()
+      expect(one('.li-part-answer').textContent).toContain('Green')
+      // one results view only: no second copy of the options above the bars
+      expect(element.querySelectorAll('sb-uic-li-answer-input').length).toBe(0)
+      expect(element.querySelectorAll('.li-answer-option').length).toBe(0)
+      expect(element.querySelectorAll('sb-uic-li-results').length).toBe(1)
+      })
+
+    it('Revealed: my answer, and the correct option marked in the results', async () => {
       setUp()
       startAndJoin()
       fake.drive('PUSH_QUESTION', SINGLE)
@@ -359,9 +409,17 @@ describe('LiParticipantComponent', () => {
       fake.drive('SHOW_RESULTS')
       fake.drive('REVEAL_ANSWER')
       expect(screen()).toBe('revealed')
-      const rows = Array.from(element.querySelectorAll('.li-answer-option')) as HTMLElement[]
-      expect(rows[0].classList).toContain('li-answer-option--wrong')
-      expect(rows[1].classList).toContain('li-answer-option--correct')
+      expect(element.querySelectorAll('.li-answer-option').length).toBe(0)
+      expect(one('.li-part-answer').textContent).toContain('Red')
+      // the correct answer, in its own box under mine
+      expect(one('[data-box="correct"]').textContent).toContain('Correct answer')
+      expect(one('[data-box="correct"]').textContent).toContain('Green')
+      expect(one('[data-box="correct"]').textContent).not.toContain('Red')
+      const bars = Array.from(element.querySelectorAll('.li-bar')) as HTMLElement[]
+      expect(bars.length).toBe(3)
+      expect(bars[1].querySelector('.li-bar-check')).toBeTruthy()
+      expect(bars[0].querySelector('.li-bar-check')).toBeNull()
+      expect(bars[0].classList).toContain('li-bar--mine')
     })
 
     it('Coordinator away: the banner, and the form off', () => {

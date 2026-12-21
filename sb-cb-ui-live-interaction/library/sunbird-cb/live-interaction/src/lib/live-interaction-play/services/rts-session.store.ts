@@ -7,6 +7,7 @@ import {
   LiPlayState,
   LiPush,
   LiPushSummary,
+  LiResults,
   LiRunStatus,
   LiTextAnswer,
   RTS_CLOSE_FULL,
@@ -32,6 +33,7 @@ export const LI_PLAY_INITIAL_STATE: LiPlayState = {
   respondents: [],
   textAnswers: [],
   resultsShown: false,
+  resultsFinal: false,
   revealed: false,
   correct: null,
   myAnswer: null,
@@ -85,10 +87,21 @@ function connectedCount(people: LiPerson[]): number {
   return people.filter(person => person.connected).length
 }
 
+/** when a respondent answered: answeredOn (the server's ANSWER_RECEIVED and currentPush.responders), or older shapes */
+function answeredTime(raw: any): any {
+  if (!raw) {
+    return undefined
+  }
+  if (raw.answeredOn !== undefined && raw.answeredOn !== null) {
+    return raw.answeredOn
+  }
+  return raw.answeredAt !== undefined ? raw.answeredAt : raw.joinedAt
+}
+
 /** respondents (B8) from a list; joinedAt holds the answer time */
 function respondentsFrom(list: any): LiPerson[] {
   return (Array.isArray(list) ? list : [])
-    .map((raw: any) => liPersonFrom({ ...raw, joinedAt: raw && raw.answeredAt !== undefined ? raw.answeredAt : raw && raw.joinedAt }))
+    .map((raw: any) => liPersonFrom({ ...raw, joinedAt: answeredTime(raw) }))
     .filter((person: LiPerson | null): person is LiPerson => !!person)
 }
 
@@ -139,6 +152,36 @@ function revealedFrom(push: any): boolean {
   return typeof push.revealed === 'boolean' ? push.revealed : !!keyFrom(push)
 }
 
+/**
+ * SESSION_STATE.questions (§6.1, coordinators only): each question asked in the room with the results of its latest
+ * push, sent whether or not they were shown; null when the list has no results for this pushId
+ */
+function askedResults(questions: any, pushId: string): LiResults | null {
+  const asked = (Array.isArray(questions) ? questions : []).find((item: any) => item
+    && String(item.lastPushId !== undefined && item.lastPushId !== null ? item.lastPushId : item.pushId) === pushId)
+  return asked && asked.results ? liResultsFrom(asked.results) : null
+}
+
+/**
+ * The live push's results after SESSION_STATE: currentPush.results (sent only once shown), else the room's question
+ * list, else what this client already had for the same push (a reconnect after ANSWERS_STOPPED must not zero the bars)
+ */
+function sessionResults(state: LiPlayState, data: any, push: LiPush | null, roomId: string | null): LiResults | null {
+  if (!push) {
+    return null
+  }
+  const own = push.results ? liResultsFrom(push.results) : null
+  if (own) {
+    return own
+  }
+  const asked = askedResults(data.questions, push.pushId)
+  if (asked) {
+    return asked
+  }
+  const same = !!roomId && roomId === state.roomId && !!state.push && state.push.pushId === push.pushId
+  return same ? state.results : null
+}
+
 /** SESSION_STATE: the whole state is replaced; only the connection fields are kept */
 function fromSessionState(state: LiPlayState, frame: RtsFrame): LiPlayState {
   const data = frame.data || {}
@@ -177,6 +220,14 @@ function fromSessionState(state: LiPlayState, frame: RtsFrame): LiPlayState {
     && !pushes.some(item => item.pushId === previous.pushId)) {
     pushes = [...pushes, summaryOf(state)]
   }
+  // a completed question this client has no results for (a refresh): the room's question list has them
+  pushes = pushes.map(item => {
+    if (item.results) {
+      return item
+    }
+    const asked = askedResults(data.questions, item.pushId)
+    return asked ? { ...item, results: asked } : item
+  })
   if (push) {
     // the live one is not completed, nor is its entry in the server's question-id list
     pushes = pushes.filter(item => item.pushId !== push.pushId
@@ -193,12 +244,14 @@ function fromSessionState(state: LiPlayState, frame: RtsFrame): LiPlayState {
     participants,
     push,
     pushes,
-    results: push && push.results ? liResultsFrom(push.results) : null,
+    results: sessionResults(state, data, push, roomId),
     responded: push && isCount(push.answered) ? push.answered : 0,
-    // newest first, as ANSWER_RECEIVED adds them
-    respondents: push ? respondentsFrom(push.respondents).reverse() : [],
+    // newest first, as ANSWER_RECEIVED adds them; the server sends them oldest first as currentPush.responders
+    respondents: push ? respondentsFrom(Array.isArray(push.responders) ? push.responders : push.respondents).reverse() : [],
     textAnswers: push ? textAnswersFrom(push.textAnswers).reverse() : [],
     resultsShown: !!(push && push.resultsShown),
+    // a rejoin cannot tell the toggle from the Reveal: results shown with answers closed count as revealed
+    resultsFinal: !!(push && push.resultsShown && push.answersOpen === false),
     revealed: revealedFrom(push),
     correct: push ? keyFrom(push) : null,
     myAnswer: data.myAnswer || null,
@@ -255,6 +308,7 @@ function questionPushed(state: LiPlayState, frame: RtsFrame): LiPlayState {
     textAnswers: [],
     revealed: false,
     resultsShown: false,
+    resultsFinal: false,
     correct: null,
     myAnswer: null,
   }
@@ -294,7 +348,9 @@ function answersResumed(state: LiPlayState, data: any): LiPlayState {
   if (data && 'timerSec' in data) {
     change.timerSec = data.timerSec
   }
-  return withPush(state, data, change)
+  const next = withPush(state, data, change)
+  // answers open again: a Reveal of the results must come again
+  return next !== state ? { ...next, resultsFinal: false } : next
 }
 
 function timerUpdated(state: LiPlayState, data: any): LiPlayState {
@@ -313,6 +369,9 @@ function liveResults(state: LiPlayState, data: any, shown?: boolean): LiPlayStat
   const results = liResultsFrom(data)
   const next: LiPlayState = { ...state, results: results || state.results }
   if (shown !== undefined) {
+    // shown again once answers are closed: the coordinator's Reveal (see LiPlayState.resultsFinal)
+    next.resultsFinal = !!state.resultsFinal
+      || (shown && state.resultsShown && !!state.push && !state.push.answersOpen)
     next.resultsShown = shown
   }
   if (results && isCount(results.total) && results.total > next.responded) {
@@ -426,7 +485,7 @@ export function liPlayReducer(state: LiPlayState, frame: RtsFrame): LiPlayState 
     case 'RESULTS_SHOWN':
       return liveResults(state, data, true)
     case 'RESULTS_HIDDEN':
-      return forLivePush(state, data) ? { ...state, resultsShown: false } : state
+      return forLivePush(state, data) ? { ...state, resultsShown: false, resultsFinal: false } : state
     case 'ANSWER_REVEALED':
       return answerRevealed(state, data)
     case 'LIVE_TEXT_ANSWERS':
@@ -492,6 +551,7 @@ export class RtsSessionStore implements OnDestroy {
   readonly textAnswers = computed(() => this.state().textAnswers)
   readonly resultsShown = computed(() => this.state().resultsShown)
   readonly revealed = computed(() => this.state().revealed)
+  readonly resultsFinal = computed(() => !!this.state().resultsFinal)
   readonly correct = computed(() => this.state().correct)
   /** the positions of the completed questions (B14 pushes[], or what this client saw) */
   readonly completedIndexes = computed(() => {

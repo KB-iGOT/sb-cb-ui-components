@@ -1,7 +1,10 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core'
+import {
+  ChangeDetectionStrategy, Component, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, SimpleChanges,
+} from '@angular/core'
 import { LiAnswerValue } from '../../models/li-learner.model'
 import { LiPlayQuestion } from '../../models/li-play.model'
 import { LiOption } from '../../models/li-question.model'
+import { LiPlayImageZoomService } from '../../services/li-image-zoom.service'
 import { liAnswerValid } from '../../services/li-learner-screen'
 import { LI_MAX_CHARS_LIMIT, liOptionImageAlt } from '../../services/rts-adapter'
 import { LI_PLAY_DEFAULT_LABELS, LiPlayLabels } from '../../tokens/li-play.tokens'
@@ -34,6 +37,10 @@ let nextId = 0
  * answer key is revealed, marks the correct options and a wrong pick.
  *
  * The form resets when the push changes (pushId), so the same question pushed again starts empty.
+ *
+ * Option images (the option's image and any image in its text) show at a fixed small size: hovering one shows a
+ * bigger preview beside it, and clicking one opens it full view, as in the creation portal's question list. The
+ * click opens the image only; it does not pick the option.
  */
 @Component({
   selector: 'sb-uic-li-answer-input',
@@ -42,7 +49,7 @@ let nextId = 0
   changeDetection: ChangeDetectionStrategy.OnPush,
   standalone: false,
 })
-export class LiAnswerInputComponent implements OnChanges {
+export class LiAnswerInputComponent implements OnChanges, OnDestroy {
   @Input() question: LiPlayQuestion | null = null
   /** the push being answered; a new one empties the form */
   @Input() pushId: string | null = null
@@ -70,6 +77,8 @@ export class LiAnswerInputComponent implements OnChanges {
   draft = ''
 
   private formKey = ''
+
+  constructor(private readonly zoom: LiPlayImageZoomService) { }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['question'] || changes['pushId']) {
@@ -182,6 +191,41 @@ export class LiAnswerInputComponent implements OnChanges {
     }
   }
 
+  ngOnDestroy(): void {
+    this.zoom.hideHover()
+  }
+
+  @HostListener('mouseover', ['$event'])
+  onImageOver(event: Event): void {
+    const image = imageOf(event)
+    if (image) {
+      this.zoom.showHover(image)
+    }
+  }
+
+  @HostListener('mouseout', ['$event'])
+  onImageOut(event: Event): void {
+    if (imageOf(event)) {
+      this.zoom.hideHover()
+    }
+  }
+
+  /** an image opens full view; preventDefault keeps its option's label from picking the option */
+  @HostListener('click', ['$event'])
+  onImageClick(event: Event): void {
+    const image = imageOf(event)
+    if (image) {
+      event.preventDefault()
+      event.stopPropagation()
+      this.zoom.open(image)
+    }
+  }
+
+  /** the options scroll: the preview would stay where the image was */
+  onOptionsScroll(): void {
+    this.zoom.hideHover()
+  }
+
   /** Enter in the word field submits a valid word */
   onDraftKey(event: KeyboardEvent): void {
     if (event.key === 'Enter') {
@@ -215,4 +259,9 @@ export class LiAnswerInputComponent implements OnChanges {
     this.text = ''
     this.draft = ''
   }
+}
+
+function imageOf(event: Event): HTMLImageElement | null {
+  const target = event.target as HTMLElement | null
+  return target && target.tagName === 'IMG' ? target as HTMLImageElement : null
 }

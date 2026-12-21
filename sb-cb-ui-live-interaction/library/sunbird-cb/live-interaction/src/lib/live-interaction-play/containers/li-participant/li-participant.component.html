@@ -142,16 +142,9 @@
         <span class="li-part-icon li-part-icon--success" aria-hidden="true"><mat-icon svgIcon="li:check"></mat-icon></span>
         <h2 class="li-part-title">{{ labels.learnerRecordedTitle }}</h2>
         <p class="li-part-body">{{ labels.learnerRecordedNote }}</p>
-        <div *ngIf="answerItems().length" class="li-part-answer">
-          <span class="li-part-answer-label">{{ yourAnswerLabel() }}</span>
-          <ng-container *ngFor="let item of answerItems()">
-            <span *ngIf="item.html !== null" class="li-part-answer-text" [innerHTML]="item.html"></span>
-            <!-- the learner's own words: always text, never HTML -->
-            <span *ngIf="item.html === null" class="li-part-answer-text">{{ item.text }}</span>
-          </ng-container>
-        </div>
-        <span class="li-part-pill li-part-pill--grey">
-          <span class="li-part-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ afterQuestionPill() }}
+        <ng-container *ngTemplateOutlet="myAnswerBox"></ng-container>
+        <span class="li-part-pill li-part-pill--grey" [attr.data-note]="revealPending() ? 'reveal-pending' : null">
+          <span class="li-part-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ revealPending() ? revealPendingLabel() : afterQuestionPill() }}
         </span>
         <button type="button" class="li-btn li-part-leave" (click)="leave()">
           <mat-icon svgIcon="li:logout" aria-hidden="true"></mat-icon>{{ labels.learnerLeave }}
@@ -167,8 +160,8 @@
         <p class="li-part-info">
           <mat-icon svgIcon="li:info" aria-hidden="true"></mat-icon><span>{{ labels.learnerTimesUpMissed }}</span>
         </p>
-        <span class="li-part-pill li-part-pill--grey">
-          <span class="li-part-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ afterQuestionPill() }}
+        <span class="li-part-pill li-part-pill--grey" [attr.data-note]="revealPending() ? 'reveal-pending' : null">
+          <span class="li-part-dots" aria-hidden="true"><i></i><i></i><i></i></span>{{ revealPending() ? revealPendingLabel() : afterQuestionPill() }}
         </span>
         <button type="button" class="li-btn li-part-leave" (click)="leave()">
           <mat-icon svgIcon="li:logout" aria-hidden="true"></mat-icon>{{ labels.learnerLeave }}
@@ -260,13 +253,20 @@
     </div>
     <h2 *ngFor="let item of shownQuestion(); trackBy: trackByQuestion" class="li-part-q-text" [innerHTML]="item.text"></h2>
 
-    <sb-uic-li-answer-input class="li-part-q-form" [question]="q" [pushId]="push()?.pushId || null" [mode]="mode"
+    <!-- with results shown, the results (and the reveal) are the one view: no second copy of the options above them -->
+    <sb-uic-li-answer-input *ngIf="mode === 'answer' || !showResults" class="li-part-q-form" [question]="q" [pushId]="push()?.pushId || null" [mode]="mode"
       [disabled]="mode === 'answer' && !session.canAnswer() && !sending()" [sending]="sending()" [value]="myAnswer()"
       [correctIds]="revealed() ? correct() : null" [labels]="labels" [submitLabel]="mode === 'answer' ? submitLabel() : null"
       (submitted)="submit($event)">
     </sb-uic-li-answer-input>
     <p *ngIf="mode === 'answer' && submitProblem()" class="li-part-problem" role="alert">{{ submitProblem() }}</p>
 
+    <ng-container *ngIf="showResults">
+      <ng-container *ngTemplateOutlet="myAnswerBox"></ng-container>
+    </ng-container>
+    <ng-container *ngIf="mode === 'review'">
+      <ng-container *ngTemplateOutlet="correctAnswerBox"></ng-container>
+    </ng-container>
     <div *ngIf="showResults" class="li-part-results">
       <sb-uic-li-results [question]="q" [results]="results()" [textItems]="textItems()" [showNames]="false"
         [revealed]="revealed()" [correctIds]="revealed() ? correct() : null" [highlightId]="highlightId()"
@@ -274,6 +274,26 @@
         [columns]="1">
       </sb-uic-li-results>
     </div>
+  </div>
+</ng-template>
+
+<!-- Response recorded, results, reveal: what I answered -->
+<ng-template #myAnswerBox>
+  <div *ngIf="answerItems().length" class="li-part-answer">
+    <span class="li-part-answer-label">{{ yourAnswerLabel() }}</span>
+    <ng-container *ngFor="let item of answerItems()">
+      <span *ngIf="item.html !== null" class="li-part-answer-text" [innerHTML]="item.html"></span>
+      <!-- the learner's own words: always text, never HTML -->
+      <span *ngIf="item.html === null" class="li-part-answer-text">{{ item.text }}</span>
+    </ng-container>
+  </div>
+</ng-template>
+
+<!-- Answer revealed: the correct answer, under what I answered -->
+<ng-template #correctAnswerBox>
+  <div *ngIf="correctItems().length" class="li-part-answer li-part-answer--correct" data-box="correct">
+    <span class="li-part-answer-label">{{ labels.correctAnswer }}</span>
+    <span *ngFor="let item of correctItems()" class="li-part-answer-text" [innerHTML]="item.html"></span>
   </div>
 </ng-template>
 

@@ -81,7 +81,7 @@ describe('LiLiveResultsCardComponent and the pieces inside it', () => {
   it('turns the correct bar green on reveal', () => {
     render(state({ revealed: true }))
     expect(element.querySelector('.li-bar--correct')!.getAttribute('data-option-id')).toBe('o2')
-    expect(element.querySelector('.li-bar--muted')!.getAttribute('data-option-id')).toBe('o1')
+    expect(element.querySelector('[data-option-id="o1"]')!.className).toMatch(/li-bar--(leader|other)/)
   })
 
   it('shows empty grey bars and 0 counts before any answer', () => {

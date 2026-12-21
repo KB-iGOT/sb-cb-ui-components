@@ -175,6 +175,11 @@ export interface LiPlayState {
   /** newest first */
   textAnswers: LiTextAnswer[]
   resultsShown: boolean
+  /**
+   * RESULTS_SHOWN came again after answers closed, while results were already shown: the coordinator's Reveal for a
+   * question without an answer key (REVEAL_ANSWER is GRADED only), so learners see the results only now
+   */
+  resultsFinal?: boolean
   revealed: boolean
   correct: string[] | null
   myAnswer: LiMyAnswer | null
@@ -249,6 +254,15 @@ export interface LiQuestionGroupDetail {
   description?: string
   /** ISO date-time */
   createdOn?: string
+  /**
+   * The batch session's day, 'YYYY-MM-DD' (or an ISO date-time), from the host: the header shows it in place of
+   * Created On, and Launch is offered only on that day
+   */
+  sessionDate?: string
+  /** the session's start time as the batch shows it, e.g. '10:00' */
+  sessionStartTime?: string
+  /** the session's end time, e.g. '12:00' */
+  sessionEndTime?: string
   questionCount?: number
   questions?: LiQuestion[]
   /**

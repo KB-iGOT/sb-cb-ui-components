@@ -422,7 +422,7 @@ export class FakeRtsConnection implements RtsConnection {
       this.emit({ event: 'LIVE_RESULTS', data: { pushId: push.pushId, ...this.resultsOf(push) } })
     }
     if (this.features.respondents) {
-      this.emit({ event: 'ANSWER_RECEIVED', data: { pushId: push.pushId, userId, name, answeredAt } })
+      this.emit({ event: 'ANSWER_RECEIVED', data: { pushId: push.pushId, userId, name, answeredOn: answeredAt } })
     }
     return true
   }
@@ -704,9 +704,6 @@ export class FakeRtsConnection implements RtsConnection {
       if (!this.current || (data && data.pushId && data.pushId !== this.current.pushId)) {
         return 'NOT_CURRENT_QUESTION'
       }
-    }
-    if (event === 'REVEAL_ANSWER' && this.current && !this.current.correct) {
-      return 'NOT_GRADED'
     }
     return null
   }

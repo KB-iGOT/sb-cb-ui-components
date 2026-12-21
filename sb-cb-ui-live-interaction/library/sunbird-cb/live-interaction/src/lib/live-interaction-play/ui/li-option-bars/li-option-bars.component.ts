@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, Input, OnChanges } from '@angular/c
 import { LiOption } from '../../models/li-question.model'
 import { liOptionImageAlt } from '../../services/rts-adapter'
 
-/** leader: the most chosen (live); other: the rest (live); correct / muted: after reveal; report: a report bar */
-export type LiBarTone = 'leader' | 'other' | 'correct' | 'muted' | 'report' | 'empty'
+/** leader: the most chosen (live); other: the rest (live); correct: the answer key after reveal; report: a report bar */
+export type LiBarTone = 'leader' | 'other' | 'correct' | 'report' | 'empty'
 
 export interface LiBarRow {
   id: string
@@ -27,7 +27,7 @@ export function liPercent(count: number, total: number): number {
 
 /**
  * The bars' rows: percentages of the total (respondents; the sum of the counts without one), the leading option(s)
- * on a live chart, green / grey after reveal, purple / green on a report.
+ * on a live chart (they keep these colours after reveal, the correct option turning green), purple / green on a report.
  */
 export function liBarRows(options: LiOption[], counts: number[], total: number | null, correctIds: string[],
                           revealed: boolean, variant: 'live' | 'report', highlightId: string | null = null): LiBarRow[] {
@@ -35,14 +35,15 @@ export function liBarRows(options: LiOption[], counts: number[], total: number |
   const sum = values.reduce((acc, value) => acc + value, 0)
   const base = typeof total === 'number' && total > 0 ? Math.max(total, ...values) : sum
   const max = Math.max(0, ...values)
-  const showCorrect = variant === 'report' ? correctIds.length > 0 : revealed
+  // after reveal only the answer key turns green: the other bars keep their live colours (a poll has no key at all)
+  const showCorrect = variant === 'report' ? correctIds.length > 0 : revealed && correctIds.length > 0
   return options.map((option, index) => {
     const correct = correctIds.indexOf(option.id) >= 0
     let tone: LiBarTone
     if (variant === 'report') {
       tone = correct ? 'correct' : 'report'
-    } else if (showCorrect) {
-      tone = correct ? 'correct' : 'muted'
+    } else if (showCorrect && correct) {
+      tone = 'correct'
     } else if (!max) {
       tone = 'empty'
     } else {
@@ -65,7 +66,7 @@ let liOptionBarsSeq = 0
 
 /**
  * One bar per option (screens spec §3.3, §3.5): label, "41% (14)", and a bar that eases to its new width. Live: the
- * leader dark blue, the rest light blue; after reveal the correct option green, the others grey. Report: purple,
+ * leader dark blue, the rest light blue; after reveal the correct option green, the others keep their colours. Report: purple,
  * the correct option green with ✓. More than six options scroll.
  */
 @Component({

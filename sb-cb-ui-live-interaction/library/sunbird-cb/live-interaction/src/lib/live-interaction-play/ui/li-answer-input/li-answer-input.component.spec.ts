@@ -105,6 +105,32 @@ describe('LiAnswerInputComponent', () => {
     expect(images.map(image => image.getAttribute('src'))).toEqual(['https://cdn.example.net/cat.png', 'https://cdn.example.net/dog.png'])
   })
 
+  it('opens an option image in full view on click, without picking the option', () => {
+    set({ question: question('SINGLE', { options: [
+      { id: 'o1', text: 'Cat', imageUrl: 'https://cdn.example.net/cat.png' },
+      { id: 'o2', text: 'Dog' },
+    ] }) })
+    const image = one('.li-option-img') as HTMLImageElement
+    image.click()
+    fixture.detectChanges()
+    const radio = all('input[type="radio"]')[0] as HTMLInputElement
+    expect(radio.checked).toBe(false)
+    expect(submitButton().disabled).toBe(true)
+    const lightbox = document.querySelector('.sb-uic-li-image-lightbox')
+    expect(lightbox).not.toBeNull()
+    expect((lightbox!.querySelector('img') as HTMLImageElement).getAttribute('src')).toBe('https://cdn.example.net/cat.png')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    expect(document.querySelector('.sb-uic-li-image-lightbox')).toBeNull()
+  })
+
+  it('still picks the option when its text is clicked', () => {
+    set({ question: question('SINGLE', { options: [{ id: 'o1', text: 'Cat', imageUrl: 'https://cdn.example.net/cat.png' }, { id: 'o2', text: 'Dog' }] }) })
+    all('.li-answer-option')[0].click()
+    fixture.detectChanges()
+    expect((all('input[type="radio"]')[0] as HTMLInputElement).checked).toBe(true)
+    expect(document.querySelector('.sb-uic-li-image-lightbox')).toBeNull()
+  })
+
   it('renders option text sanitized', () => {
     set({ question: question('SINGLE', { options: ['<b>Bold</b><script>x()</script>', 'B'] }) })
     const first = all('.li-answer-option-text')[0]

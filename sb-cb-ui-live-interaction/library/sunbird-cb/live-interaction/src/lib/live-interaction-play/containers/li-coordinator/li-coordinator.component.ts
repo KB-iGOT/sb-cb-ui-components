@@ -14,6 +14,7 @@ import {
   computed,
   signal,
 } from '@angular/core'
+import { formatDate } from '@angular/common'
 import { MatDialog } from '@angular/material/dialog'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { Observable, Subscription, of } from 'rxjs'
@@ -36,11 +37,11 @@ import {
   RtsJoinResult,
 } from '../../models/li-play.model'
 import { LiClock, liToMillis } from '../../services/li-clock'
+import { liIsSessionDay, liSessionDay } from '../../services/li-session-day'
 import { LiCurrentUser, LiPlayUser } from '../../services/li-current-user'
 import {
   LiLiveCardOptions,
   liCardMeta,
-  liElapsedAgo,
   liEmptyCardState,
   liLiveCardState,
   liLiveCardValues,
@@ -312,13 +313,17 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   })
 
   /**
-   * graded single / multiple choice, live, not yet revealed (R9), and no longer taking answers: the coordinator
-   * stopped them or the time ran out (closeOnTimer stops them at 0), so the key never shows while learners can answer
+   * any question type (R9), live, not yet revealed, and no longer taking answers: the coordinator stopped them or the
+   * time ran out (closeOnTimer stops them at 0), so the answer never shows while learners can still answer.
+   * A question without an answer key (poll, word cloud, open-ended) has no REVEAL_ANSWER (the server answers
+   * NOT_GRADED): its Reveal shows the results to learners, so it needs Show live results on and reveals once
    */
   readonly canReveal = computed(() => {
     const question = this.cursorQuestion()
-    return this.store.isRunning() && this.cursorIsLive() && !!question && question.graded && !this.store.revealed()
-      && !this.store.answersOpen() && !this.pending()
+    if (!this.store.isRunning() || !this.cursorIsLive() || !question || this.store.answersOpen() || this.pending()) {
+      return false
+    }
+    return question.graded ? !this.store.revealed() : this.store.resultsShown() && !this.store.resultsFinal()
   })
 
   /** Close Session shows on the last question (R14, frame 9) */
@@ -335,9 +340,9 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   /** once shown, results cannot be hidden again without B12 */
   readonly resultsOneWay = computed(() => this.store.resultsShown() && !this.config.features.hideResults)
 
-  /** the respondents of the cursor question, with "00:12 ago" (B8) */
+  /** the respondents of the cursor question, newest first, with "just now", "1 min ago" (B8), redone every 30 s */
   readonly respondentRows = computed<LiRespondentRow[]>(() => {
-    this.deckTick()
+    this.tick()
     const now = this.clock.now()
     let people: LiPerson[] = []
     if (this.cursorIsLive()) {
@@ -345,11 +350,14 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     } else if (this.cursorSummary()) {
       people = (this.cursorSummary() as LiPushSummary).respondents || []
     }
-    return people.map(person => ({ person, time: liElapsedAgo(person.joinedAt, now, this.labels) }))
+    return people.map(person => ({ person, time: this.clock.relative(person.joinedAt, this.labels, now) }))
   })
 
-  /** "{n} learners responded", without respondents (B8 off) */
-  readonly respondedCountText = computed(() => this.labels.respondedCount.replace('{n}', String(this.cardCounts().responded)))
+  /** "{n} learners responded": the header of the panel, above the respondents when B8 lists them */
+  readonly respondedCountText = computed(() => {
+    const listed = this.config.features.respondents ? this.respondentRows().length : 0
+    return this.labels.respondedCount.replace('{n}', String(Math.max(this.cardCounts().responded, listed)))
+  })
 
   private readonly cardCounts = computed(() => {
     if (this.cursorIsLive()) {
@@ -439,8 +447,22 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
    * Launch is offered before any socket (it validates, then connects) and on an open room still WAITING (a START_SESSION
    * that failed); not while connecting, once running, or after the socket gave up (the banner's Retry reconnects)
    */
+  /**
+   * Over the blurred QR, in place of Launch, on any day but the session's (the date only, never the time): "can be
+   * launched only on the session day (Dec 22, 2026)". null on the session day, without a session date, once the run
+   * has ended, and while it runs (a run started before midnight keeps going).
+   */
+  readonly notSessionDayMessage = computed(() => {
+    const sessionDate = (this.group() || {} as LiQuestionGroupDetail).sessionDate
+    if (this.ended() || this.store.isRunning() || liIsSessionDay(sessionDate, this.clock.now())) {
+      return null
+    }
+    const day = liSessionDay(sessionDate)
+    return day ? this.labels.notSessionDay.replace('{date}', formatDate(day, 'MMM dd, yyyy', 'en-US')) : null
+  })
+
   readonly canLaunch = computed(() => {
-    if (!this.rtsCode() || this.launching() || this.ended()) {
+    if (!this.rtsCode() || this.launching() || this.ended() || this.notSessionDayMessage()) {
       return false
     }
     const connection = this.store.connection()
@@ -855,12 +877,31 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
-  /** Reveal Answer: the correct option turns green on every screen */
+  /**
+   * Reveal Answer: the correct option turns green on the coordinator's screens; learners see the reveal only while
+   * Show live results on learners' device is on (R8, R9). A question without an answer key has nothing to reveal:
+   * showing the results again after answers closed is its Reveal, and learners see the results only then
+   */
   reveal(): void {
     const push = this.store.push()
-    if (this.canReveal() && push) {
+    const question = this.cursorQuestion()
+    if (this.canReveal() && push && question) {
       this.telemetry.interact('question-deck', LI_TELEMETRY_ACTIONS.revealAnswer)
-      this.deckRequest('REVEAL_ANSWER', { pushId: push.pushId })
+      const pushId = push.pushId
+      if (!question.graded) {
+        this.deckRequest('SHOW_RESULTS', { pushId })
+      } else if (this.store.resultsShown()) {
+        // learners hold the counts of the moment Show results went on (often before anyone answered); answers are
+        // closed now, so showing them again sends every learner the final counts just before the answer
+        this.deckRequest('SHOW_RESULTS', { pushId }, () => {
+          const live = this.store.push()
+          if (live && live.pushId === pushId && !this.store.revealed()) {
+            this.deckRequest('REVEAL_ANSWER', { pushId })
+          }
+        })
+      } else {
+        this.deckRequest('REVEAL_ANSWER', { pushId })
+      }
     }
   }
 
