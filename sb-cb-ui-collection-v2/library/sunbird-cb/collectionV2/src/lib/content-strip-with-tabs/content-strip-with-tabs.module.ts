@@ -77,16 +77,6 @@ export function HttpLoaderFactory(http: HttpClient) {
             },
         }),
     ],
-    exports: [ContentStripWithTabsComponent],
-    providers: [
-        {
-            provide: 'environment',
-            useFactory: () => {
-                // This will be provided by the consuming application
-                // The consuming app should provide environment configuration
-                return (window as any).__env || {}
-            }
-        }
-    ]
+    exports: [ContentStripWithTabsComponent]
 })
 export class ContentStripWithTabsModule { }
