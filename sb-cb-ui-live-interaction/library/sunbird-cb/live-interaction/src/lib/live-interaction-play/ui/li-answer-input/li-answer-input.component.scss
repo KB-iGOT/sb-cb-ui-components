@@ -5,6 +5,9 @@
   display: block;
 }
 
+$li-answer-image-width: 160px;
+$li-answer-image-height: 90px;
+
 .li-answer {
   display: flex;
   flex-direction: column;
@@ -128,10 +131,36 @@
 
 .li-answer-option-text {
   word-break: break-word;
+
+  // an image in the option's text: the same fixed size as the option's image
+  ::ng-deep p {
+    margin: 0;
+  }
+
+  ::ng-deep img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: min(#{$li-answer-image-width}, 100%);
+    max-height: $li-answer-image-height;
+    margin-top: 6px;
+    border-radius: 6px;
+    object-fit: contain;
+  }
 }
 
+// a fixed small size, so a big image cannot break the card; hover shows it bigger, a click full view
 .li-option-img {
   @include li-option-image;
+  width: auto;
+  height: auto;
+  max-width: min(#{$li-answer-image-width}, 100%);
+  max-height: $li-answer-image-height;
+}
+
+// the creation portal's zoom-in cursor on every option image
+:host ::ng-deep img {
+  cursor: zoom-in;
 }
 
 .li-answer-mark {

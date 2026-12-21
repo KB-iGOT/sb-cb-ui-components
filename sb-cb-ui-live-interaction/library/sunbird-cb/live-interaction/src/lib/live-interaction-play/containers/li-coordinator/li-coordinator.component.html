@@ -1,6 +1,8 @@
 <div class="li-coordinator">
   <sb-uic-li-play-header class="li-coordinator-header" [title]="group()?.title || ''" [questionCount]="questionCount()"
-    [createdOn]="group()?.createdOn || null" view="coordinator" [showViewSwitch]="!ended()" [labels]="labels" (back)="onBack()"
+    [createdOn]="group()?.createdOn || null"
+    [sessionDate]="group()?.sessionDate || null" [sessionStart]="group()?.sessionStartTime || null"
+    [sessionEnd]="group()?.sessionEndTime || null" view="coordinator" [showViewSwitch]="!ended()" [labels]="labels" (back)="onBack()"
     (viewChange)="onViewChange($event)">
   </sb-uic-li-play-header>
 
@@ -29,9 +31,9 @@
   <ng-container [ngSwitch]="activeTab()">
     <div *ngSwitchCase="'lobby'" class="li-lobby" role="tabpanel">
       <sb-uic-li-qr-panel class="li-lobby-qr" [imageUrl]="qrUrl()" [qrAlt]="labels.qrAlt" [code]="joinCode()"
-        [codeLabel]="labels.joinCode" [blurred]="qrBlurred()" [ctaLabel]="ended() ? null : labels.launch"
+        [codeLabel]="labels.joinCode" [blurred]="qrBlurred()" [ctaLabel]="ended() || notSessionDayMessage() ? null : labels.launch"
         [ctaBusy]="launching()" [ctaBusyLabel]="labels.launching" [ctaDisabled]="!canLaunch()"
-        [message]="ended() ? labels.sessionEnded : null" [messageActionLabel]="labels.viewReport"
+        [message]="ended() ? labels.sessionEnded : notSessionDayMessage()" [messageActionLabel]="ended() ? labels.viewReport : null"
         [stageLabel]="labels.displayQr" [stageNote]="ended() ? labels.sessionCompleted : null" [stageDisabled]="!rtsCode()" (cta)="launch()" (stage)="displayQrInStage()"
         (messageAction)="viewReport()">
       </sb-uic-li-qr-panel>
@@ -126,8 +128,8 @@
         </h2>
         <div *ngIf="cursorQuestion() as question" class="li-deck-panel-question" [innerHTML]="question.text"></div>
         <ng-container *ngIf="launched()">
-          <ng-container *ngIf="config.features.respondents; else respondedOnly">
-            <p *ngIf="!respondentRows().length" class="li-deck-panel-empty">{{ labels.noResponses }}</p>
+          <p class="li-deck-responded-count" aria-live="polite">{{ respondedCountText() }}</p>
+          <ng-container *ngIf="config.features.respondents">
             <ul *ngIf="respondentRows().length" class="li-deck-respondents" aria-live="polite">
               <li *ngFor="let row of respondentRows(); trackBy: trackByRespondent" class="li-deck-respondent"
                 [attr.data-user-id]="row.person.userId">
@@ -137,9 +139,6 @@
               </li>
             </ul>
           </ng-container>
-          <ng-template #respondedOnly>
-            <p class="li-deck-responded-count" aria-live="polite">{{ respondedCountText() }}</p>
-          </ng-template>
         </ng-container>
       </aside>
     </div>

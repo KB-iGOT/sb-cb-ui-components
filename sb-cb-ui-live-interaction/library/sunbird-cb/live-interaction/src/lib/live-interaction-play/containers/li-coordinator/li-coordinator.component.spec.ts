@@ -169,6 +169,48 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(text('.li-run-status')).toBe('Not started')
   })
 
+  describe('Launch only on the session day (the date, never the time)', () => {
+    function dayKey(offsetDays: number): string {
+      const day = new Date()
+      day.setDate(day.getDate() + offsetDays)
+      const pad = (n: number) => String(n).padStart(2, '0')
+      return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`
+    }
+
+    function setupOn(sessionDate: string | undefined, sessionStartTime?: string): void {
+      launched = false
+      setup({}, { getQuestionGroup: jest.fn(() => of({
+        groupId: 'group-1', title: 'Design Understanding', questionCount: 14, sessionDate, sessionStartTime,
+      })) })
+    }
+
+    it('hides Launch on another day and says when it can be launched', () => {
+      setupOn('2099-01-05')
+      expect(launchButton()).toBeNull()
+      expect(text('.li-qr-message')).toBe('Live Interaction can be launched only on the session day (Jan 05, 2099)')
+      expect(element.querySelector('.li-qr-overlay--message button')).toBeNull()
+      expect(component.canLaunch()).toBe(false)
+    })
+
+    it('hides Launch the day after the session too', () => {
+      setupOn(dayKey(-1))
+      expect(launchButton()).toBeNull()
+      expect(component.canLaunch()).toBe(false)
+    })
+
+    it('shows Launch on the session day whatever the start time', () => {
+      setupOn(dayKey(0), '23:59')
+      expect(launchButton()!.disabled).toBe(false)
+      expect(text('.li-qr-message')).toBe('')
+      expect(component.canLaunch()).toBe(true)
+    })
+
+    it('shows Launch when the group has no session date', () => {
+      setupOn(undefined)
+      expect(launchButton()!.disabled).toBe(false)
+    })
+  })
+
   it('launches after confirming: validate (LAUNCH, DECK), the socket with its pass, START_SESSION, then the sharp QR and join code', async () => {
     launched = false
     const qrImage = 'data:image/png;base64,iVBORw0KGgo='

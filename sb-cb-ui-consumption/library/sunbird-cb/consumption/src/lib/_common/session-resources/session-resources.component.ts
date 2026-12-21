@@ -266,19 +266,30 @@ export class SessionResourcesComponent implements OnChanges, OnDestroy {
   }
 
   /**
-   * A Live Interaction name was clicked: its questions, read-only. Read for this program and session first; only when
-   * one is not set, the program and session the form was attached from. Not blocked while saving: it changes nothing.
+   * A Live Interaction name was clicked: its questions, read-only. Not blocked while saving: it changes nothing.
+   * In the Program Coordinator's batch flow (showCreatorLiveInteractions) without a batch (a batch being created),
+   * a used form is read where it came from (its sourceProgramId and sourceSessionId): no batch links it to this
+   * program yet, so reading it for this program is "not found". Everywhere else (the creator's session editor, a
+   * batch that exists) it is read for this program and session first; only when one is not set, where it came from.
    */
   view(resource: SessionResource): void {
     if (!resource || resource.type !== 'liveInteraction') {
       return
     }
-    const data: LiFormViewDialogData = {
-      programId: this.programId || resource.sourceProgramId,
-      groupId: resource.groupId || resource.identifier,
-      sessionId: this.sessionId || resource.sourceSessionId || null,
-      title: resource.name,
-    }
+    const fromSource = this.showCreatorLiveInteractions && !this.batchId && !!resource.sourceProgramId
+    const data: LiFormViewDialogData = fromSource
+      ? {
+        programId: resource.sourceProgramId as string,
+        groupId: resource.groupId || resource.identifier,
+        sessionId: resource.sourceSessionId || this.sessionId || null,
+        title: resource.name,
+      }
+      : {
+        programId: this.programId || resource.sourceProgramId,
+        groupId: resource.groupId || resource.identifier,
+        sessionId: this.sessionId || resource.sourceSessionId || null,
+        title: resource.name,
+      }
     this.dialog.open(LiFormViewDialogComponent, {
       width: '720px',
       maxWidth: '95vw',

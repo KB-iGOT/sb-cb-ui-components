@@ -363,17 +363,17 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     expect(text('.li-deck-primary')).toBe('Stop')
   })
 
-  it('refreshes "00:12 ago" every second in the participants panel and on open-ended cards', async () => {
+  it('refreshes "just now" every 30 s in the participants panel and "00:12 ago" every second on open-ended cards', async () => {
     jest.useFakeTimers()
     setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
     primary().click()
     await settle()
     fake.submitAnswer('u1', { choice: [0] })
     render()
-    expect(text('.li-deck-respondent .li-person-time')).toBe('00:00 ago')
-    jest.advanceTimersByTime(5000)
+    expect(text('.li-deck-respondent .li-person-time')).toBe('just now')
+    jest.advanceTimersByTime(60000)
     render()
-    expect(text('.li-deck-respondent .li-person-time')).toBe('00:05 ago')
+    expect(text('.li-deck-respondent .li-person-time')).toBe('1 min ago')
 
     await selectRow(4)
     primary().click()
@@ -384,7 +384,7 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     jest.advanceTimersByTime(5000)
     render()
     expect(text('.li-deck-card .li-answer-time')).toBe('00:05 ago')
-    expect(text('.li-deck-respondent .li-person-time')).toBe('00:05 ago')
+    expect(text('.li-deck-respondent .li-person-time')).toBe('just now')
   })
 
   it('says "Ending soon" under the configured endingSoonSec', async () => {
@@ -508,7 +508,7 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
   })
 
   describe('Reveal', () => {
-    it('reveals a graded question: the correct bar green, the others grey, then disables itself', async () => {
+    it('reveals a graded question: the correct bar green, the others in their live colours, then disables itself', async () => {
       setup()
       await click('.li-deck-primary')
       fake.submitAnswer('u1', { choice: [0] })
@@ -521,7 +521,7 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       await click('.li-deck-reveal')
       expect(sent('REVEAL_ANSWER')).toEqual([{ pushId: 'push-1' }])
       expect(element.querySelector('.li-deck-card .li-bar--correct')!.getAttribute('data-option-id')).toBe('o2')
-      expect(all('.li-deck-card .li-bar--muted').map(bar => bar.getAttribute('data-option-id'))).toEqual(['o1', 'o3'])
+      expect(all('.li-deck-card .li-bar--leader, .li-deck-card .li-bar--other').map(bar => bar.getAttribute('data-option-id'))).toEqual(['o1', 'o3'])
       expect(button('.li-deck-reveal').disabled).toBe(true)
     })
 
@@ -534,12 +534,37 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       expect(all('.li-deck-card .li-bar--correct').map(bar => bar.getAttribute('data-option-id'))).toEqual(['o1', 'o3'])
     })
 
-    it.each([[2, 'poll'], [3, 'word cloud'], [4, 'open-ended']])('is disabled for question %i (%s)', async index => {
+    it.each([[2, 'poll'], [3, 'word cloud'], [4, 'open-ended']])('reveals question %i (%s) once answers close', async index => {
       setup()
       await selectRow(index)
       await click('.li-deck-primary')
       expect(chips()[index]).toBe('Currently Showing')
+      // still taking answers
       expect(button('.li-deck-reveal').disabled).toBe(true)
+      await click('.li-deck-primary')
+      // nothing to reveal until live results are on: there is no answer key
+      expect(button('.li-deck-reveal').disabled).toBe(true)
+      await click('.li-deck-show-toggle')
+      expect(button('.li-deck-reveal').disabled).toBe(false)
+      await click('.li-deck-reveal')
+      // learners get the final results; REVEAL_ANSWER would be NOT_GRADED
+      expect(sent('SHOW_RESULTS')).toEqual([{ pushId: 'push-1' }, { pushId: 'push-1' }])
+      expect(sent('REVEAL_ANSWER')).toEqual([])
+      expect(component.store.resultsFinal()).toBe(true)
+      expect(button('.li-deck-reveal').disabled).toBe(true)
+    })
+
+    it('keeps a revealed poll\'s bars in their live colours: there is no answer key', async () => {
+      setup()
+      await selectRow(2)
+      await click('.li-deck-primary')
+      fake.submitAnswer('u1', { choice: [0] })
+      render()
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      await click('.li-deck-reveal')
+      expect(all('.li-deck-card .li-bar--muted').length).toBe(0)
+      expect(all('.li-deck-card .li-bar--correct').length).toBe(0)
     })
 
     it('is disabled for a question that is not live', async () => {
@@ -603,6 +628,19 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       await click('.li-deck-show-toggle')
       expect(sent('HIDE_RESULTS')).toEqual([{ pushId: 'push-1' }])
       expect(button('.li-deck-show-toggle').getAttribute('aria-checked')).toBe('false')
+    })
+
+    it('re-sends SHOW_RESULTS before REVEAL_ANSWER, so learners get the final counts with the answer', async () => {
+      setup()
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      fake.submitAnswer('u1', { choice: [1] })
+      render()
+      await click('.li-deck-primary')
+      await click('.li-deck-reveal')
+      expect(sent('SHOW_RESULTS')).toEqual([{ pushId: 'push-1' }, { pushId: 'push-1' }])
+      expect(sent('REVEAL_ANSWER')).toEqual([{ pushId: 'push-1' }])
+      expect(button('.li-deck-reveal').disabled).toBe(true)
     })
 
     it('resets for the next question', async () => {
@@ -783,19 +821,21 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
   })
 
   describe('participants panel', () => {
-    it('lists who responded to the cursor question with name and time (B8)', async () => {
+    it('lists who responded to the cursor question, newest first, under "N learners responded" (B8)', async () => {
       setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
       await click('.li-deck-primary')
-      expect(text('.li-deck-panel-empty')).toBe('No responses yet')
+      expect(text('.li-deck-responded-count')).toBe('0 learners responded')
+      expect(element.querySelector('.li-deck-respondents')).toBeNull()
       fake.submitAnswer('u1', { choice: [0] })
       fake.submitAnswer('u3', { choice: [1] })
       render()
       expect(text('.li-deck-chip')).toBe('Question 1 of 5')
       expect(text('.li-deck-panel-question')).toBe('Which is first?')
+      expect(text('.li-deck-responded-count')).toBe('2 learners responded')
       const rows = all('.li-deck-respondent')
       expect(rows.map(item => item.getAttribute('data-user-id'))).toEqual(['u3', 'u1'])
       expect(text('.li-person-name', rows[0])).toBe('Priya Nair')
-      expect(text('.li-person-time', rows[0])).toBe('00:00 ago')
+      expect(text('.li-person-time', rows[0])).toBe('just now')
     })
 
     it('shows only the responded count without respondents', async () => {

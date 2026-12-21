@@ -18,9 +18,9 @@ describe('liBarRows', () => {
     expect(liBarRows(options, [], null, [], false, 'live').map(row => [row.tone, row.percent])).toEqual([['empty', 0], ['empty', 0], ['empty', 0]])
   })
 
-  it('turns the correct option green and the others grey once revealed', () => {
+  it('turns the correct option green once revealed, the others keeping their live colours', () => {
     const rows = liBarRows(options, [5, 1, 1], 7, ['o2'], true, 'live')
-    expect(rows.map(row => [row.tone, row.correct])).toEqual([['muted', false], ['correct', true], ['muted', false]])
+    expect(rows.map(row => [row.tone, row.correct])).toEqual([['leader', false], ['correct', true], ['other', false]])
   })
 
   it('does not show the answer key before reveal', () => {
@@ -91,7 +91,8 @@ describe('LiOptionBarsComponent', () => {
     const correct = element.querySelector('.li-bar--correct') as HTMLElement
     expect(correct.getAttribute('data-option-id')).toBe('o1')
     expect(correct.querySelector('.li-bar-check')).toBeTruthy()
-    expect(element.querySelectorAll('.li-bar--muted').length).toBe(2)
+    expect(element.querySelector('[data-option-id="o2"]')!.classList).toContain('li-bar--other')
+    expect(element.querySelector('[data-option-id="o3"]')!.classList).toContain('li-bar--leader')
   })
 
   it('shows the report variant with the count above and % in the bar', () => {

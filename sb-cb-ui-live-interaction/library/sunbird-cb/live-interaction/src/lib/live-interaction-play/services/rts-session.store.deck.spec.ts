@@ -154,6 +154,17 @@ describe('liPlayReducer: the Question Deck', () => {
     expect(state.responded).toBe(2)
   })
 
+  it('takes the answer time from answeredOn, as the server sends ANSWER_RECEIVED, and ignores another push', () => {
+    const state = reduce([
+      live, pushed('p1', 'Q1'),
+      { event: 'ANSWER_RECEIVED', ts: 1797834899342, data: {
+        answeredOn: 1797834899337, name: 'qa userone', pushId: 'p1', questionId: 'Q1', userId: 'u1' } },
+      { event: 'ANSWER_RECEIVED', data: { answeredOn: 5, name: 'Other', pushId: 'p0', questionId: 'Q0', userId: 'u9' } },
+    ])
+    expect(state.respondents).toEqual([{ userId: 'u1', name: 'qa userone', connected: true, joinedAt: 1797834899337 }])
+    expect(state.responded).toBe(1)
+  })
+
   it('closes answers when the session ends', () => {
     const state = reduce([live, pushed('p1', 'Q1'), { event: 'SESSION_ENDED', data: { reason: 'COORDINATOR_ENDED' } }])
     expect(state.status).toBe('ENDED')
@@ -213,6 +224,16 @@ describe('liPlayReducer: the Question Deck', () => {
       expect(reduce([frame]).respondents.map(person => person.userId)).toEqual(['u2', 'u1'])
     })
 
+    it('restores them from currentPush.responders (oldest first, answeredOn), newest first', () => {
+      const frame = rebuilt()
+      delete frame.data.currentPush.respondents
+      frame.data.currentPush.responders = [
+        { userId: 'u1', name: 'Anita', answeredOn: 10 }, { userId: 'u2', name: 'Rahul', answeredOn: 20 },
+      ]
+      expect(reduce([frame]).respondents.map(person => [person.userId, person.name, person.joinedAt]))
+        .toEqual([['u2', 'Rahul', 20], ['u1', 'Anita', 10]])
+    })
+
     it('completes the question that was live before the drop when another (or none) is live now, in the same room', () => {
       const before = reduce([
         live, pushed('p1', 'Q1'),
@@ -261,6 +282,63 @@ describe('liPlayReducer: the Question Deck', () => {
       // p2 was live before the drop and p3 is live now: p2 is completed too
       expect(liPlayReducer(before, rebuilt()).pushes.map(item => item.pushId)).toEqual(['p1', 'p2'])
       expect(liPlayReducer(before, { ...rebuilt(), roomId: 'other' }).pushes).toEqual([])
+    })
+
+    describe('the results of a closed question whose results were not shown', () => {
+      // the timer closed answers (ANSWERS_STOPPED carries no results), then the socket came back: currentPush has
+      // answered but no results, since they were never shown
+      const closed = (extra: any = {}): RtsFrame => ({
+        event: 'SESSION_STATE', roomId: 'r1',
+        data: {
+          status: 'LIVE',
+          currentPush: { pushId: 'p1', questionId: 'Q1', answersOpen: false, answered: 1, resultsShown: false },
+          ...extra,
+        },
+      })
+      const ran = () => reduce([
+        live, pushed('p1', 'Q1'),
+        { event: 'LIVE_STATS', data: { pushId: 'p1', connected: 1, answered: 1 } },
+        { event: 'LIVE_RESULTS', data: { pushId: 'p1', total: 1, counts: { o1: 1, o2: 0 } } },
+        { event: 'ANSWERS_STOPPED', data: { pushId: 'p1', reason: 'TIMER' } },
+      ])
+
+      it('keeps the last results on ANSWERS_STOPPED', () => {
+        expect(ran().results).toEqual({ total: 1, counts: { o1: 1, o2: 0 } })
+      })
+
+      it('keeps them across a SESSION_STATE for the same push in the same room', () => {
+        const state = liPlayReducer(ran(), closed())
+        expect(state.responded).toBe(1)
+        expect(state.results).toEqual({ total: 1, counts: { o1: 1, o2: 0 } })
+        // another room, or another push: nothing to keep
+        expect(liPlayReducer(ran(), { ...closed(), roomId: 'r2' }).results).toBeNull()
+        const other = closed()
+        other.data.currentPush.pushId = 'p9'
+        expect(liPlayReducer(ran(), other).results).toBeNull()
+      })
+
+      it('takes them from the coordinator\'s questions[] (by lastPushId), also after a refresh', () => {
+        const questions = [
+          { questionId: 'Q0', status: 'CLOSED', lastPushId: 'p0', answeredCount: 3, results: { pushId: 'p0', total: 3, counts: { o1: 3 } } },
+          { questionId: 'Q1', status: 'CLOSED', lastPushId: 'p1', answeredCount: 1, results: { pushId: 'p1', total: 1, counts: { o1: 1, o2: 0 } } },
+        ]
+        expect(reduce([closed({ questions })]).results).toEqual({ total: 1, counts: { o1: 1, o2: 0 } })
+        // the server's list wins over what this client had
+        const fresh = [{ ...questions[1], results: { pushId: 'p1', total: 2, counts: { o1: 1, o2: 1 } } }]
+        expect(liPlayReducer(ran(), closed({ questions: fresh })).results).toEqual({ total: 2, counts: { o1: 1, o2: 1 } })
+        // currentPush.results (shown) wins over the list
+        const shown = closed({ questions })
+        shown.data.currentPush.results = { pushId: 'p1', total: 5, counts: { o1: 5 } }
+        expect(reduce([shown]).results).toEqual({ total: 5, counts: { o1: 5 } })
+      })
+
+      it('fills the results of a completed question from questions[] when this client has none', () => {
+        const state = reduce([closed({
+          pushes: [{ pushId: 'p0', questionId: 'Q0', total: 3 }],
+          questions: [{ questionId: 'Q0', lastPushId: 'p0', results: { pushId: 'p0', total: 3, counts: { o1: 3 } } }],
+        })])
+        expect(state.pushes[0].results).toEqual({ total: 3, counts: { o1: 3 } })
+      })
     })
   })
 })

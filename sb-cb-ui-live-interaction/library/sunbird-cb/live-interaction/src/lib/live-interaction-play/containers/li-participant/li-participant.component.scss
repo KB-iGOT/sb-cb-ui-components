@@ -473,6 +473,16 @@ button.li-btn.li-part-join:disabled {
   border-radius: 12px;
   background: #e8eef8;
   text-align: left;
+
+  // Answer revealed: the correct answer, green like the reveal's ✓
+  &--correct {
+    background: #e6f4e8;
+
+    .li-part-answer-label,
+    .li-part-answer-text {
+      color: #2e7d32;
+    }
+  }
 }
 
 .li-part-answer-label {
@@ -493,6 +503,16 @@ button.li-btn.li-part-join:disabled {
 
   ::ng-deep p {
     margin: 0;
+  }
+
+  // an option's image in its text: a fixed small size; hover shows it bigger, a click full view
+  ::ng-deep img {
+    display: block;
+    max-width: min(160px, 100%);
+    max-height: 90px;
+    margin-top: 6px;
+    border-radius: 6px;
+    object-fit: contain;
   }
 }
 
@@ -779,4 +799,11 @@ button.li-btn.li-part-join:disabled {
     width: 100%;
     min-width: 0;
   }
+}
+
+// the images that zoom (see liZoomableImage): the creation portal's zoom-in cursor
+.li-part-q-text ::ng-deep img,
+.li-part-answer-text ::ng-deep img,
+:host ::ng-deep sb-uic-li-option-bars img {
+  cursor: zoom-in;
 }

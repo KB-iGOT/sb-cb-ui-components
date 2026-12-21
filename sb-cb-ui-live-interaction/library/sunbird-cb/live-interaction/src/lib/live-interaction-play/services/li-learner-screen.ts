@@ -20,7 +20,7 @@ export interface LiLearnerScreenInput {
   preStatus: LiRunStatus | null
   joinProblem: LiJoinProblem | null
   /** the socket's state (RtsSessionStore) */
-  state: Pick<LiPlayState, 'connection' | 'connectionProblem' | 'status' | 'push' | 'resultsShown' | 'revealed' | 'myAnswer'>
+  state: Pick<LiPlayState, 'connection' | 'connectionProblem' | 'status' | 'push' | 'resultsShown' | 'resultsFinal' | 'revealed' | 'myAnswer'>
   /** this learner's answer, as LiLearnerSession keeps it */
   submission: LiSubmission | null
 }
@@ -91,19 +91,33 @@ export function liLearnerScreen(input: LiLearnerScreenInput): LiLearnerScreen {
   if (!push) {
     return 'waiting'
   }
-  if (state.revealed) {
+  const answered = liHasAnswered(push, input.submission, state.myAnswer)
+  // results and the reveal wait until this learner has answered or answers close (§5.3): the coordinator may show
+  // them while answers are still open, and a learner who has not answered yet keeps the question (L10)
+  if (!answered && push.answersOpen) {
+    return 'question'
+  }
+  // the reveal reaches the learner only while the coordinator shows results on learners' devices (R8, R9)
+  if (state.revealed && state.resultsShown) {
     return 'revealed'
   }
-  if (state.resultsShown) {
+  // nothing of the room's results shows until the coordinator's Reveal: for a question with a correct answer the
+  // results and the answer come together (ANSWER_REVEALED); a poll, word cloud or open-ended question has no answer
+  // key (REVEAL_ANSWER is GRADED only), so its Reveal shows the results again once answers are closed (resultsFinal).
+  // Until then the learner stays on "response recorded" / "time's up" and the pill says the coordinator will reveal.
+  if (state.resultsShown && state.resultsFinal && !liAwaitsReveal(push)) {
     return 'results'
   }
-  if (liHasAnswered(push, input.submission, state.myAnswer)) {
-    return 'recorded'
-  }
-  if (!push.answersOpen) {
-    return 'times-up'
-  }
-  return 'question'
+  return answered ? 'recorded' : 'times-up'
+}
+
+/**
+ * The push has a correct answer the coordinator can reveal (a single or multiple choice question that is not a poll):
+ * its results reach learners with ANSWER_REVEALED. A poll, word cloud or open-ended question has no answer key: its
+ * results reach learners when the coordinator's Reveal shows them again after answers close (resultsFinal).
+ */
+export function liAwaitsReveal(push: LiPush | null): boolean {
+  return !!push && (push.type === 'SINGLE' || push.type === 'MULTI') && push.mode !== 'POLL'
 }
 
 /** The PiP's body for a stage screen (§3.4); null: no PiP for it */

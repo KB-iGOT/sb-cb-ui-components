@@ -116,10 +116,11 @@ describe('FakeRtsConnection: the Question Deck', () => {
     expect(last('ANSWER_REVEALED').data).toEqual({ pushId: 'push-1', correctOptionIds: ['oB'] })
   })
 
-  it('refuses to reveal a poll: NOT_GRADED', async () => {
+  it('reveals a poll too, with no answer key', async () => {
     make()
     await fake.request('PUSH_QUESTION', { questionId: 'Q3', question: { type: 'SINGLE', text: 'Poll', options: ['A', 'B'] } })
-    await expect(fake.request('REVEAL_ANSWER', { pushId: 'push-1' })).rejects.toEqual(expect.objectContaining({ code: 'NOT_GRADED' }))
+    await fake.request('REVEAL_ANSWER', { pushId: 'push-1' })
+    expect(last('ANSWER_REVEALED').data).toEqual({ pushId: 'push-1', correctOptionIds: [] })
   })
 
   it('answers HIDE_RESULTS and UPDATE_TIMER only with their features (B12, B7)', async () => {

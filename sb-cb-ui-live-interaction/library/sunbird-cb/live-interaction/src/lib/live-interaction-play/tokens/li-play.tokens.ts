@@ -15,6 +15,8 @@ export interface LiPlayLabels {
   /** "1 Question" */
   question: string
   createdOn: string
+  /** the header's "Session Date and Time Dec 22, 2026, 10:00 - 12:00" */
+  sessionDateTime: string
   tabLobby: string
   tabDeck: string
   tabReports: string
@@ -44,6 +46,8 @@ export interface LiPlayLabels {
   sessionEnded: string
   /** lobby top-right, in place of Display QR in Stage View, once the run has ended */
   sessionCompleted: string
+  /** lobby, over the QR, on any day but the session's: {date} is the session day */
+  notSessionDay: string
   viewReport: string
   connecting: string
   reconnecting: string
@@ -243,6 +247,10 @@ export interface LiPlayLabels {
   learnerRecordedTitle: string
   learnerRecordedBody: string
   learnerResultsTitle: string
+  /** results shown on a graded question that is not revealed yet: no bars, no answer, until Reveal Answer */
+  learnerRevealPending: string
+  /** results shown on a poll, word cloud or open-ended question: no results until the coordinator's Reveal */
+  learnerResultsPending: string
   learnerRevealedTitle: string
   /** {n}: the question's number */
   learnerTimesUpTitle: string
@@ -434,6 +442,7 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   questions: 'Questions',
   question: 'Question',
   createdOn: 'Created On',
+  sessionDateTime: 'Session Date and Time',
   tabLobby: 'View Lobby',
   tabDeck: 'Question Deck',
   tabReports: 'Reports',
@@ -460,6 +469,7 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   waiting: 'Not started',
   sessionEnded: 'Session has ended',
   sessionCompleted: 'Session already completed',
+  notSessionDay: 'Live Interaction can be launched only on the session day ({date})',
   viewReport: 'View report',
   connecting: 'Connecting…',
   reconnecting: 'Reconnecting…',
@@ -598,6 +608,8 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   learnerRecordedTitle: 'Response recorded',
   learnerRecordedBody: 'Waiting for the coordinator…',
   learnerResultsTitle: 'Results',
+  learnerRevealPending: 'Waiting for the coordinator to reveal the answer…',
+  learnerResultsPending: 'Waiting for the coordinator to reveal the results…',
   learnerRevealedTitle: 'Answer revealed',
   learnerTimesUpTitle: 'Time\'s up for Question {n}',
   learnerTimesUp: 'Time\'s up',

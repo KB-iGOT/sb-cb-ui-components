@@ -48,6 +48,23 @@
   color: li('text-muted');
 }
 
+.li-header-count,
+.li-header-session,
+.li-header-created {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+}
+
+.li-header-icon {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  line-height: 16px;
+}
+
 .li-view-switch {
   display: inline-flex;
   padding: 3px;

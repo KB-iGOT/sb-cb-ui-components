@@ -43,6 +43,24 @@ describe('LiPlayHeaderComponent', () => {
     expect(element.querySelector('.li-header-meta')).toBeNull()
   })
 
+  it('shows "Session Date and Time" in place of Created On when the session date is given', () => {
+    render({ title: 'T', questionCount: 1, createdOn: '2024-11-09T10:00:00Z', sessionDate: '2026-12-22',
+      sessionStart: '10:00', sessionEnd: '12:00' })
+    expect(meta()).toBe('1 Question · Session Date and Time Dec 22, 2026, 10:00 - 12:00')
+    render({ title: 'T', sessionDate: '2026-12-22' })
+    expect(meta()).toBe('Session Date and Time Dec 22, 2026')
+    render({ title: 'T', sessionDate: '2026-12-22', sessionStart: '10:00' })
+    expect(meta()).toBe('Session Date and Time Dec 22, 2026, 10:00')
+  })
+
+  it('puts the questions icon before the count and the calendar icon before the date', () => {
+    const icons = () => Array.from(element.querySelectorAll('.li-header-meta mat-icon')).map(i => i.getAttribute('svgIcon'))
+    render({ title: 'T', questionCount: 2, sessionDate: '2026-12-22' })
+    expect(icons()).toEqual(['li:list_alt', 'li:calendar_today'])
+    render({ title: 'T', createdOn: '2024-11-09T10:00:00Z' })
+    expect(icons()).toEqual(['li:calendar_today'])
+  })
+
   it('marks the current view and emits only the other one', () => {
     render({ title: 'T', view: 'coordinator' })
     const [coordinator, stage] = Array.from(element.querySelectorAll('.li-view-option')) as HTMLButtonElement[]

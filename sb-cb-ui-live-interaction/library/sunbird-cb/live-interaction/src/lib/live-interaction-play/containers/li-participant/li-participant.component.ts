@@ -20,7 +20,8 @@ import { Subscription } from 'rxjs'
 import { LiAnswerValue, LiLearnerScreen, LiProgramInfo, LiSessionDay } from '../../models/li-learner.model'
 import { LiContext, LiPlayQuestion, LiTextAnswerItem } from '../../models/li-play.model'
 import { LiIcons } from '../../services/li-icons'
-import { liHasAnswered } from '../../services/li-learner-screen'
+import { LiPlayImageZoomService } from '../../services/li-image-zoom.service'
+import { liAwaitsReveal, liHasAnswered } from '../../services/li-learner-screen'
 import { LiLearnerSession } from '../../services/li-learner-session'
 import { LI_TELEMETRY_ACTIONS, LiTelemetry, liQuestionTarget } from '../../services/li-telemetry'
 import { liQuestionTypeLabel } from '../../ui/li-question-list/li-question-list.component'
@@ -318,6 +319,30 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
   readonly results = this.session.store.results
   readonly correct = this.session.store.correct
   readonly revealed = computed(() => this.screen() === 'revealed')
+  /**
+   * The coordinator shows results on learners' devices, not revealed yet: the learner stays on "response recorded" /
+   * "time's up" and the pill says the coordinator will reveal; the room's results (and, for a question with a correct
+   * answer, the answer) come only with the coordinator's Reveal. Any question type.
+   */
+  readonly revealPending = computed(() => {
+    const screen = this.screen()
+    return (screen === 'recorded' || screen === 'times-up') && this.session.store.resultsShown()
+  })
+  /** the pending pill: the answer for a question with a correct answer, else the results */
+  readonly revealPendingLabel = computed(() =>
+    liAwaitsReveal(this.push()) ? this.labels.learnerRevealPending : this.labels.learnerResultsPending)
+  /** Answer revealed: the correct options (their HTML), from ANSWER_REVEALED */
+  readonly correctItems = computed<LiAnswerItem[]>(() => {
+    const question = this.question()
+    const ids = this.correct()
+    if (!this.revealed() || !question || !ids || !ids.length) {
+      return []
+    }
+    return ids
+      .map(id => question.options.find(option => option.id === id))
+      .filter(option => !!option)
+      .map(option => ({ html: (option as any).text || '', text: '' }))
+  })
   /** my first choice, highlighted in the bars */
   readonly highlightId = computed(() => {
     const answer = this.myAnswer()
@@ -353,6 +378,7 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
     private readonly dialog: MatDialog,
     private readonly host: ElementRef<HTMLElement>,
     private readonly telemetry: LiTelemetry,
+    private readonly zoom: LiPlayImageZoomService,
     // registers the li: Material icons the screens use
     _icons: LiIcons,
   ) { }
@@ -381,6 +407,7 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.zoom.hideHover()
     this.subs.unsubscribe()
     this.exitFullscreen()
     if (this.mine()) {
@@ -444,6 +471,32 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
     el.requestFullscreen().catch(() => this.fullscreen.set(false))
   }
 
+  /** an image in the question, the answer boxes or the bars: a bigger preview on hover (the answer form has its own) */
+  @HostListener('mouseover', ['$event'])
+  onImageOver(event: Event): void {
+    const image = liZoomableImage(event)
+    if (image) {
+      this.zoom.showHover(image)
+    }
+  }
+
+  @HostListener('mouseout', ['$event'])
+  onImageOut(event: Event): void {
+    if (liZoomableImage(event)) {
+      this.zoom.hideHover()
+    }
+  }
+
+  /** ...and the full view on click */
+  @HostListener('click', ['$event'])
+  onImageClick(event: Event): void {
+    const image = liZoomableImage(event)
+    if (image) {
+      event.preventDefault()
+      this.zoom.open(image)
+    }
+  }
+
   /** follows the browser: Esc, the button, or another element taking over */
   @HostListener('document:fullscreenchange')
   onFullscreenChange(): void {
@@ -502,4 +555,12 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
     this.telemetry.interact('learner', LI_TELEMETRY_ACTIONS.learnerSwitch)
     this.session.switchTo(this.context, this.title, this.returnTo)
   }
+}
+
+/** the images that zoom here: in the question, the answer boxes and the bars; the answer form zooms its own */
+const LI_ZOOM_IMAGES = '.li-part-q-text img, .li-part-answer-text img, sb-uic-li-option-bars img'
+
+function liZoomableImage(event: Event): HTMLImageElement | null {
+  const target = event.target as HTMLElement | null
+  return target && target.tagName === 'IMG' && target.matches(LI_ZOOM_IMAGES) ? target as HTMLImageElement : null
 }

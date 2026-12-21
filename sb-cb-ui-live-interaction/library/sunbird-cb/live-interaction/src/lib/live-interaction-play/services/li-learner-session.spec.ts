@@ -186,23 +186,37 @@ describe('LiLearnerSession', () => {
       expect(session.submission()).toEqual(expect.objectContaining({ status: 'NOT_RECORDED', reason: 'ANSWERS_STOPPED' }))
     })
 
-    it('Response recorded → RESULTS_SHOWN → Results shown', async () => {
+    it('graded: Response recorded → RESULTS_SHOWN → still Response recorded (results come with the reveal)', async () => {
       session.join()
       fake.drive('PUSH_QUESTION', SINGLE)
       await session.submit({ choice: ['1'] })
       fake.drive('SHOW_RESULTS')
-      expect(session.screen()).toBe('results')
-      // choice counts keyed by option id (§6.2)
+      expect(session.screen()).toBe('recorded')
+      // the counts arrive now (choice counts keyed by option id, §6.2) and show with the reveal
       expect(session.store.results()).toEqual(expect.objectContaining({ counts: { 0: 0, 1: 1, 2: 0 } }))
     })
 
-    it('Time\'s up → RESULTS_SHOWN → Results shown', () => {
+    it('graded: Time\'s up → RESULTS_SHOWN → still Time\'s up', () => {
       session.join()
       fake.drive('PUSH_QUESTION', SINGLE)
       fake.drive('STOP_ANSWERS')
       fake.drive('SHOW_RESULTS')
-      expect(session.screen()).toBe('results')
+      expect(session.screen()).toBe('times-up')
     })
+
+    it('poll: Response recorded → RESULTS_SHOWN → still Response recorded; answers closed, the Reveal → Results shown',
+      async () => {
+        session.join()
+        fake.drive('PUSH_QUESTION', { ...SINGLE, question: { ...SINGLE.question, correct: undefined } })
+        await session.submit({ choice: ['1'] })
+        fake.drive('SHOW_RESULTS')
+        expect(session.screen()).toBe('recorded')
+        fake.drive('STOP_ANSWERS')
+        expect(session.screen()).toBe('recorded')
+        // the coordinator's Reveal on a question without an answer key: the results shown again
+        fake.drive('SHOW_RESULTS')
+        expect(session.screen()).toBe('results')
+      })
 
     it('Results shown → ANSWER_REVEALED → Revealed, with the correct option', async () => {
       session.join()
@@ -214,13 +228,17 @@ describe('LiLearnerSession', () => {
       expect(session.store.correct()).toEqual(['1'])
     })
 
-    it('Response recorded → ANSWER_REVEALED → Revealed', async () => {
-      session.join()
-      fake.drive('PUSH_QUESTION', SINGLE)
-      await session.submit({ choice: ['1'] })
-      fake.drive('REVEAL_ANSWER')
-      expect(session.screen()).toBe('revealed')
-    })
+    it('Response recorded → ANSWER_REVEALED with results not shown → still Response recorded; SHOW_RESULTS → Revealed',
+      async () => {
+        session.join()
+        fake.drive('PUSH_QUESTION', SINGLE)
+        await session.submit({ choice: ['1'] })
+        fake.drive('STOP_ANSWERS')
+        fake.drive('REVEAL_ANSWER')
+        expect(session.screen()).toBe('recorded')
+        fake.drive('SHOW_RESULTS')
+        expect(session.screen()).toBe('revealed')
+      })
 
     it('a new push after results → Question open again, the old answer forgotten', async () => {
       session.join()
