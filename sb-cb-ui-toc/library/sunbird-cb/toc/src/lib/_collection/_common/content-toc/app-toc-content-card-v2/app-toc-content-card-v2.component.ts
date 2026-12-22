@@ -14,6 +14,7 @@ import { AppTocService } from '../../../../services/app-toc.service'
 import { Subscription } from 'rxjs'
 import { ContentLanguageService } from '@sunbird-cb/consumption'
 import { ResourceDownloadHelperService } from '../../../../services/resource-download-helper.service'
+import { ALLOW_BP_CONSUMPTION_AFTER_BATCH_END } from '../../../../_constants/blended-program.constants'
 import { MatSnackBar as MatSnackBar } from '@angular/material/snack-bar'
 
 @Component({
@@ -604,6 +605,12 @@ export class AppTocContentCardV2Component implements OnInit, OnDestroy {
     return false
   }
 
+  /** blended program rows stay open after the batch end date (ALLOW_BP_CONSUMPTION_AFTER_BATCH_END) */
+  get allowAfterBatchEnd(): boolean {
+    return ALLOW_BP_CONSUMPTION_AFTER_BATCH_END
+      && !!this.baseContentReadData && this.baseContentReadData.primaryCategory === NsContent.EPrimaryCategory.BLENDED_PROGRAM
+  }
+
   get isBatchInProgess() {
     if (this.batchData && (this.batchData.content && this.batchData.content.length) && this.batchData.enrolled) {
       const batchData = this.batchData.content[0]
@@ -614,7 +621,7 @@ export class AppTocContentCardV2Component implements OnInit, OnDestroy {
         return (
           // batch.status &&
           moment(startDate).isSameOrBefore(now)
-          && moment(endDate).isSameOrAfter(now)
+          && (moment(endDate).isSameOrAfter(now) || this.allowAfterBatchEnd)
         )
       } return true
     }

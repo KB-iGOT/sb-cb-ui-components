@@ -3,6 +3,7 @@ import {
   formatResourceDuration,
   formatSessionClock,
   hostOf,
+  isSessionOnDay,
   isYoutubeUrl,
   learnerSessionResources,
   LEGACY_SESSION_CONTENT_TITLE,
@@ -237,6 +238,18 @@ describe('learnerSessionResources', () => {
       expect(formatSessionClock('2:30 pm')).toBe('2:30 PM')
       expect(formatSessionClock('later')).toBe('later')
       expect(formatSessionClock(undefined)).toBe('')
+    })
+
+    it('matches a session date to the local day of the clock', () => {
+      const evening = new Date(2026, 11, 21, 23, 30).getTime()
+      expect(isSessionOnDay('2026-12-21', evening)).toBe(true)
+      expect(isSessionOnDay(' 2026-12-21T00:00:00Z ', evening)).toBe(true)
+      expect(isSessionOnDay('2026-12-22', evening)).toBe(false)
+      expect(isSessionOnDay('2026-12-20', evening)).toBe(false)
+      expect(isSessionOnDay('', evening)).toBe(false)
+      expect(isSessionOnDay(null, evening)).toBe(false)
+      expect(isSessionOnDay('21-12-2026', evening)).toBe(false)
+      expect(isSessionOnDay('2026-12-21', NaN)).toBe(false)
     })
 
     it('builds YouTube embed URLs', () => {

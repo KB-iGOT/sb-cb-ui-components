@@ -5,7 +5,11 @@
         </button>
     </div>
     <mat-card-title>
-        <h2 class="mat-h2 font-bold text-center">{{ translateLabels(helperConfig?.title, 'attendancehelper') }}</h2>
+        <h2 class="mat-h2 font-bold text-center helper-title">{{ translateLabels(helperConfig?.title, 'attendancehelper') }}</h2>
+        <p class="helper-subtitle">
+            <mat-icon aria-hidden="true">smartphone</mat-icon>
+            <span>{{'attendancecard.afterBatchStarts' | translate}}</span>
+        </p>
     </mat-card-title>
     <mat-card-content class="mt-10">
         <div class="step-container">

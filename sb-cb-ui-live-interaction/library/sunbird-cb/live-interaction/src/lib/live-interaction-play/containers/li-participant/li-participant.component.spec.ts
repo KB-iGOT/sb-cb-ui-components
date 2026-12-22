@@ -198,13 +198,69 @@ describe('LiParticipantComponent', () => {
         expect(screen()).toBe('connecting')
       })
 
-      it('a run that is not live yet: back to Join, saying so', () => {
+      it('a run that is not live yet: the coordinator has not started it; Check again connects again', () => {
         const join = jest.fn(() => throwError({ status: 409, error: { params: { err: 'RTS_SESSION_NOT_LIVE' } } }))
         setUp({ real: true, host: { getRtsCode: () => of('CODE'), join }, config: { learnerJoinCode: false } })
         button('Join live interaction').click()
-        expect(screen()).toBe('started')
-        expect(text('.li-part-problem')).toBe('This live interaction hasn\'t started yet. Try again once your coordinator starts it.')
-        expect(button('Join live interaction').disabled).toBe(false)
+        expect(screen()).toBe('coordinator-not-started')
+        expect(text('.li-part-title')).toBe('Program coordinator has not started')
+        expect(button('Join live interaction')).toBeUndefined()
+        button('Check again').click()
+        expect(join).toHaveBeenCalledTimes(2)
+        expect(screen()).toBe('coordinator-not-started')
+      })
+
+      describe('on the session day: connects on load', () => {
+        const portal = (join: jest.Mock, day: LiSessionDay | null = 'today') =>
+          setUp({ real: true, host: { getRtsCode: () => of('CODE'), join }, config: { learnerJoinCode: false },
+            day: day || undefined })
+
+        it('a live run: in, with no Join click, once', () => {
+          const join = jest.fn(() => NEVER)
+          portal(join)
+          expect(join).toHaveBeenCalledTimes(1)
+          expect(screen()).toBe('connecting')
+          render()
+          expect(join).toHaveBeenCalledTimes(1)
+        })
+
+        it('not on the session day, or no day given: waits for Join', () => {
+          for (const day of ['upcoming', 'past', null] as (LiSessionDay | null)[]) {
+            const join = jest.fn(() => NEVER)
+            portal(join, day)
+            expect(join).not.toHaveBeenCalled()
+            session.ngOnDestroy()
+            TestBed.resetTestingModule()
+          }
+        })
+
+        it('not started yet: says the coordinator has not started, without connecting again by itself', () => {
+          const join = jest.fn(() => throwError({ status: 409, error: { params: { err: 'RTS_SESSION_NOT_LIVE' } } }))
+          portal(join)
+          expect(screen()).toBe('coordinator-not-started')
+          render()
+          expect(join).toHaveBeenCalledTimes(1)
+          button('Check again').click()
+          expect(join).toHaveBeenCalledTimes(2)
+        })
+
+        it('an ended run: the session is completed', () => {
+          const join = jest.fn(() => throwError({ status: 409, error: { params: { err: 'RTS_RUN_ENDED' } } }))
+          portal(join)
+          expect(join).toHaveBeenCalledTimes(1)
+          expect(screen()).toBe('ended')
+          expect(text('.li-part-title')).toBe('The session is completed')
+          expect(text('.li-part-body')).toBe('This live interaction has ended.')
+        })
+
+        it('after Leave: stays out', () => {
+          const join = jest.fn(() => NEVER)
+          portal(join)
+          session.leave()
+          render()
+          expect(join).toHaveBeenCalledTimes(1)
+          expect(screen()).toBe('started')
+        })
       })
     })
 
@@ -549,13 +605,13 @@ describe('LiParticipantComponent', () => {
       expect(['over', 'upcoming']).not.toContain(screen())
     })
 
-    it('upcoming: Join is greyed out and the Live Interaction is not opened', () => {
+    it('upcoming: says it opens on the session day, no Join, and the Live Interaction is not opened', () => {
       setUp({ day: 'upcoming' })
       expect(screen()).toBe('upcoming')
-      const join = button('Join live interaction')
-      expect(join.disabled).toBe(true)
+      expect(text('.li-part-title')).toBe('Live interaction not open yet')
+      expect(text('.li-part-pill')).toBe('Opens on the session day')
+      expect(button('Join live interaction')).toBeUndefined()
       expect(element.querySelector('.li-part-code')).toBeNull()
-      join.click()
       expect(session.context()).toBeNull()
       expect(fake.sent.length).toBe(0)
     })

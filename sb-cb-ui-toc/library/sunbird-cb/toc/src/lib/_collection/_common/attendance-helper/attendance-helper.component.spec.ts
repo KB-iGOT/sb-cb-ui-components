@@ -34,4 +34,12 @@ describe('AttendanceHelperComponent', () => {
   it('should create', () => {
     expect(component).toBeTruthy()
   })
+
+  it('shows the mobile attendance hint under the title', () => {
+    const el = fixture.nativeElement as HTMLElement
+    const subtitle = el.querySelector('.helper-title + .helper-subtitle')
+    expect(subtitle).toBeTruthy()
+    expect(subtitle!.textContent).toContain('attendancecard.afterBatchStarts')
+    expect(subtitle!.querySelector('mat-icon')!.textContent).toContain('smartphone')
+  })
 })

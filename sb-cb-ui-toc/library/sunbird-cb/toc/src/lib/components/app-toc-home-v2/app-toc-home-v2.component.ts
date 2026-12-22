@@ -53,6 +53,7 @@ import { CompletionSurveyFormComponent } from '../completion-survey-form/complet
 import { PublicSurveyFormComponent } from '../public-survey-form/public-survey-form.component'
 import { NsCardContent } from '../../models/card-content.model'
 import { TOC_DESKTOP_MIN_WIDTH } from '../../_constants/toc-layout.constants'
+import { ALLOW_BP_CONSUMPTION_AFTER_BATCH_END } from '../../_constants/blended-program.constants'
 import { NonReleventFeedbackDialogComponent } from '../non-relevent-feedback-dialog/non-relevent-feedback-dialog.component'
 import { AppTocV2Service } from '../../services/app-toc-v2.service'
 import { UnenrollConfirmDialogComponent } from '../unenroll-confirm-dialog/unenroll-confirm-dialog.component'
@@ -785,7 +786,16 @@ export class AppTocHomeV2Component implements OnInit, OnDestroy, AfterViewChecke
     return false
   }
 
+  // Blended program: allow Resume / Start again after the batch end date (see ALLOW_BP_CONSUMPTION_AFTER_BATCH_END)
+  allowBPConsumptionAfterBatchEnd = ALLOW_BP_CONSUMPTION_AFTER_BATCH_END
 
+  get canConsumeBlendedProgram(): boolean {
+    if (this.isBatchInProgress) {
+      return true
+    }
+    const batch = this.allowBPConsumptionAfterBatchEnd && this.enrolledCourseData && this.enrolledCourseData.batch
+    return !!(batch && batch.startDate && new Date(batch.startDate).getTime() <= new Date().getTime())
+  }
 
   getUserRating(fireUpdate: boolean) {
     if (!this.forPreview && this.isApiEnabled('ratingRead', '/apis/proxies/v8/ratings/v1/read')) {

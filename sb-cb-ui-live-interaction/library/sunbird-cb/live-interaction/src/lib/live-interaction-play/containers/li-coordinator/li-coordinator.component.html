@@ -2,7 +2,7 @@
   <sb-uic-li-play-header class="li-coordinator-header" [title]="group()?.title || ''" [questionCount]="questionCount()"
     [createdOn]="group()?.createdOn || null"
     [sessionDate]="group()?.sessionDate || null" [sessionStart]="group()?.sessionStartTime || null"
-    [sessionEnd]="group()?.sessionEndTime || null" view="coordinator" [showViewSwitch]="!ended()" [labels]="labels" (back)="onBack()"
+    [sessionEnd]="group()?.sessionEndTime || null" view="coordinator" [showViewSwitch]="!ended() && !notSessionDayMessage()" [labels]="labels" (back)="onBack()"
     (viewChange)="onViewChange($event)">
   </sb-uic-li-play-header>
 
@@ -34,7 +34,7 @@
         [codeLabel]="labels.joinCode" [blurred]="qrBlurred()" [ctaLabel]="ended() || notSessionDayMessage() ? null : labels.launch"
         [ctaBusy]="launching()" [ctaBusyLabel]="labels.launching" [ctaDisabled]="!canLaunch()"
         [message]="ended() ? labels.sessionEnded : notSessionDayMessage()" [messageActionLabel]="ended() ? labels.viewReport : null"
-        [stageLabel]="labels.displayQr" [stageNote]="ended() ? labels.sessionCompleted : null" [stageDisabled]="!rtsCode()" (cta)="launch()" (stage)="displayQrInStage()"
+        [stageLabel]="notSessionDayMessage() ? null : labels.displayQr" [stageNote]="ended() ? labels.sessionCompleted : null" [stageDisabled]="!rtsCode()" (cta)="launch()" (stage)="displayQrInStage()"
         (messageAction)="viewReport()">
       </sb-uic-li-qr-panel>
 

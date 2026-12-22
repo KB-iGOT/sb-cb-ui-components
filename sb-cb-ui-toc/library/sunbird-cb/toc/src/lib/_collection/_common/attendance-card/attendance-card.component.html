@@ -1,4 +1,4 @@
-<!-- Session attendance: status tile, title + status pill, hint, and the help (?) button -->
+<!-- Session attendance: status tile, title + status pill, and the help (?) button (the mobile hint lives in the help pop-up) -->
 <div class="att-card" [class.att-card--marked]="marked">
     <span class="att-icon" aria-hidden="true">
         <mat-icon *ngIf="marked; else qrIcon">check_circle</mat-icon>
@@ -15,10 +15,6 @@
                 <span class="att-status">{{'attendancecard.unmarked' | translate}}</span>
             </ng-template>
         </div>
-        <p *ngIf="!marked" class="att-hint">
-            <mat-icon aria-hidden="true">smartphone</mat-icon>
-            <span>{{'attendancecard.afterBatchStarts' | translate}}</span>
-        </p>
     </div>
     <button type="button" class="att-help" title="attendance help" aria-label="attendance help" (click)="openHelp()">
         <mat-icon>help_outline</mat-icon>
