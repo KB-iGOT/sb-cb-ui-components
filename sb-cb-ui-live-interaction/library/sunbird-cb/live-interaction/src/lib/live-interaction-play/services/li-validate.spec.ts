@@ -1,5 +1,6 @@
 import {
   liContextFromValidatePath,
+  liJoinRefusalFromResult,
   liJoinResultFrom,
   liRunStatusFromJoin,
   liRunStatusFromRefusal,
@@ -9,6 +10,7 @@ import {
   liValidateRequestBody,
 } from './li-validate'
 import { liValidateAction } from '../tokens/li-play.tokens'
+import { liJoinRefusal } from './li-learner-screen'
 
 describe('validate helpers (pass mode, protocol §1.1)', () => {
   it('the path from the context, each id encoded', () => {
@@ -75,5 +77,49 @@ describe('validate helpers (pass mode, protocol §1.1)', () => {
     expect(liValidateErrorMessage({ status: 409, error: { params: { err: 'RTS_BATCH_CLOSED', errmsg: 'Batch has ended' } } }))
       .toBe('Batch has ended')
     expect(liValidateErrorMessage({ status: 0 })).toBe('')
+  })
+
+  describe('connect answers 200 with a liveStatus that refuses the join (RTS_RUN_ENDED and the like)', () => {
+    const ended = { id: 'api.rts.live-interaction.connect', params: { status: 'SUCCESSFUL', err: null, errmsg: null }, responseCode: 'OK', result: { liveStatus: 'RTS_RUN_ENDED', message: 'This live interaction ended on 22 Dec 2026' } }
+
+    it('throws a refusal shaped like the old error: 409, params.err and params.errmsg', () => {
+      let thrown: any = null
+      try {
+        liJoinResultFrom(ended)
+      } catch (error) {
+        thrown = error
+      }
+      expect(thrown).toBeTruthy()
+      expect(thrown.name).toBe('LiJoinRefused')
+      expect(thrown.status).toBe(409)
+      expect(thrown.error.params.err).toBe('RTS_RUN_ENDED')
+      expect(thrown.error.params.errmsg).toBe('This live interaction ended on 22 Dec 2026')
+      expect(liJoinRefusal(thrown)).toBe('ENDED')
+      expect(liRunStatusFromRefusal(thrown)).toBe('ENDED')
+      expect(liValidateErrorMessage(thrown)).toBe('This live interaction ended on 22 Dec 2026')
+    })
+
+    it.each([
+      ['RTS_BATCH_CLOSED', 'ENDED'],
+      ['RTS_SESSION_NOT_LIVE', 'NOT_LIVE'],
+      ['RTS_NOT_ENROLLED', 'NOT_ENROLLED'],
+      ['RTS_INVALID_CODE', 'INVALID_CODE'],
+      ['RTS_TOO_MANY_REQUESTS', 'TOO_MANY'],
+      ['RUN_ENDED', 'ENDED'],
+    ])('%s → the %s refusal', (liveStatus, refusal) => {
+      const thrown = liJoinRefusalFromResult({ result: { liveStatus } })
+      expect(liJoinRefusal(thrown)).toBe(refusal)
+      expect(thrown.message).toBe(liveStatus)
+      expect(liValidateErrorMessage(thrown)).toBe('')
+    })
+
+    it('a run that can be joined is no refusal: LIVE, WAITING, PAUSED, ENDED with a pass, or no liveStatus', () => {
+      for (const liveStatus of ['LIVE', 'RTS_LIVE', 'WAITING', 'PAUSED', 'ENDED', '', undefined]) {
+        expect(liJoinRefusalFromResult({ result: { pass: 'p', liveStatus } })).toBeNull()
+      }
+      expect(liJoinResultFrom({ result: { pass: 'p', liveStatus: 'RTS_LIVE', message: 'Welcome' } }))
+        .toEqual({ pass: 'p', liveStatus: 'RTS_LIVE', message: 'Welcome' })
+      expect(liRunStatusFromJoin({ pass: 'p', liveStatus: 'RTS_PAUSED' })).toBe('PAUSED')
+    })
   })
 })

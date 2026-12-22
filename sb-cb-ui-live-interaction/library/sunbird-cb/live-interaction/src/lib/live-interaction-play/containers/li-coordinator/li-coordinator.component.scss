@@ -324,3 +324,42 @@ button.li-switch {
     border-bottom: 0;
   }
 }
+
+// "Who responded": the option cards scroll inside the sticky panel
+.li-deck-respondent-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+// a word cloud: "Name: words" lines, no avatar, no time
+.li-deck-words {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.li-deck-word-line {
+  padding: 8px 0;
+  border-bottom: 1px solid li('border');
+  font-size: 13px;
+  line-height: 20px;
+  color: li('text-muted');
+  overflow-wrap: anywhere;
+  @include li-slide-in;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.li-deck-word-name {
+  font-weight: 600;
+  color: li('text');
+}

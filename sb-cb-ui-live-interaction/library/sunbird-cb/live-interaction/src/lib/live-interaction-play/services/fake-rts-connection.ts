@@ -422,7 +422,7 @@ export class FakeRtsConnection implements RtsConnection {
       this.emit({ event: 'LIVE_RESULTS', data: { pushId: push.pushId, ...this.resultsOf(push) } })
     }
     if (this.features.respondents) {
-      this.emit({ event: 'ANSWER_RECEIVED', data: { pushId: push.pushId, userId, name, answeredOn: answeredAt } })
+      this.emit({ event: 'ANSWER_RECEIVED', data: { pushId: push.pushId, questionId: push.questionId, ...this.answerFields(push, kept) } })
     }
     return true
   }
@@ -557,8 +557,39 @@ export class FakeRtsConnection implements RtsConnection {
     }
     if (this.features.respondents) {
       state.respondents = push.answered.map(item => ({ userId: item.userId, name: item.name, answeredAt: item.answeredAt }))
+      if (push.type === 'SINGLE' || push.type === 'MULTI') {
+        // one group per option, in the question's order, even when nobody chose it; respondents oldest first (§6.1)
+        const key = this.keyIds(push)
+        const graded = key.length > 0
+        state.responderGroups = push.optionIds.map((optionId, at) => {
+          const respondents = push.answered.filter(item => (item.choice || []).indexOf(at) >= 0)
+            .map(item => this.answerFields(push, item))
+          return {
+            optionId, label: String.fromCharCode(65 + at), text: push.options[at] || '',
+            correct: graded ? key.indexOf(optionId) >= 0 : null, count: respondents.length, respondents,
+          }
+        })
+      } else {
+        state.responders = push.answered.map(item => this.answerFields(push, item))
+      }
     }
     return state
+  }
+
+  /** one answer as ANSWER_RECEIVED and the coordinator's responder lists carry it (§6) */
+  private answerFields(push: FakePush, item: FakeAnswer): any {
+    const fields: any = { userId: item.userId, name: item.name, answeredOn: item.answeredAt }
+    if (push.type === 'SINGLE' || push.type === 'MULTI') {
+      const chosen = (item.choice || []).map(at => push.optionIds[at]).filter(id => id !== undefined)
+      const key = this.keyIds(push)
+      fields.choice = chosen
+      fields.isCorrect = key.length
+        ? chosen.length === key.length && chosen.every(id => key.indexOf(id) >= 0)
+        : null
+    } else if (push.type === 'WORD_CLOUD') {
+      fields.words = (item.words || []).slice()
+    }
+    return fields
   }
 
   /** where a questionId sits in the form: the form's ids, then 'Q<n>', then the order it was first pushed in */
@@ -793,7 +824,12 @@ export class FakeRtsConnection implements RtsConnection {
       case 'SHOW_RESULTS': {
         const push = this.current as FakePush
         push.resultsShown = true
-        after.push(() => this.emit({ event: 'RESULTS_SHOWN', data: { pushId: push.pushId, results: this.resultsOf(push) } }))
+        const shown = this.resultsOf(push)
+        if (push.type === 'TEXT') {
+          // open-ended: the answers with names, oldest first, for learners (they get no LIVE_TEXT_ANSWERS)
+          shown.items = push.textAnswers.map(item => ({ name: item.name, text: item.text }))
+        }
+        after.push(() => this.emit({ event: 'RESULTS_SHOWN', data: { pushId: push.pushId, results: shown } }))
         break
       }
       case 'HIDE_RESULTS': {

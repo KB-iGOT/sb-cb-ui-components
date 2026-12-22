@@ -114,8 +114,10 @@ export interface LiPlayLabels {
   questionOf: string
   participants: string
   noResponses: string
-  /** {n}; the respondents panel without names (B8 off) */
+  /** {n}; the count line above "Who responded", always shown (also with B8 off) */
   respondedCount: string
+  /** respondedCount for exactly one person */
+  respondedCountOne: string
   /** {t} is mm:ss, e.g. "00:12 ago" */
   elapsedAgo: string
   typeSingle: string
@@ -176,9 +178,18 @@ export interface LiPlayLabels {
   viewMore: string
   viewLess: string
   whoResponded: string
+  /** {n}; the link under an answer card's first names, opens everyone */
+  moreRespondents: string
+  /** closes the "who responded" dialog */
+  closeLabel: string
+  /** graded multiple choice after the reveal: the two groups' headings */
+  respondentsCorrect: string
+  respondentsIncorrect: string
   hideRespondents: string
   /** the respondents panel's heading */
   respondentsHint: string
+  /** graded multiple choice: the panel lists everyone, Correct / Incorrect, with no option list */
+  respondentsVerdictHint: string
   respondentsLoading: string
   respondentsFailed: string
   /** the Reports tab's download menu button */
@@ -531,7 +542,8 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   questionOf: 'Question {n} of {total}',
   participants: 'Participants',
   noResponses: 'No responses yet',
-  respondedCount: '{n} learners responded',
+  respondedCount: '{n} people responded',
+  respondedCountOne: '1 person responded',
   elapsedAgo: '{t} ago',
   typeSingle: 'Single choice',
   typeMulti: 'Multiple choice',
@@ -570,8 +582,13 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   viewMore: 'View more',
   viewLess: 'View less',
   whoResponded: 'Who responded',
+  moreRespondents: '+{n} more',
+  closeLabel: 'Close',
+  respondentsCorrect: 'Correct',
+  respondentsIncorrect: 'Incorrect',
   hideRespondents: 'Hide respondents',
   respondentsHint: 'Coordinator only — tap an answer to see who chose it',
+  respondentsVerdictHint: 'Coordinator only — who responded and what they chose',
   respondentsLoading: 'Loading respondents…',
   respondentsFailed: 'Couldn\'t load who responded',
   downloadReport: 'Download report',

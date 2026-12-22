@@ -6,8 +6,10 @@
       <span class="li-part-icon li-part-icon--warn" aria-hidden="true"><mat-icon svgIcon="li:info"></mat-icon></span>
       <h2 class="li-part-title">{{ labels.learnerSessionOverTitle }}</h2>
       <p class="li-part-body">{{ labels.learnerSessionOverBody }}</p>
+      <!-- Back to Program: hidden for now; uncomment to bring it back
       <button *ngIf="listening(backToProgram)" type="button" class="li-btn li-btn-primary li-part-action li-part-wide"
               (click)="goBackToProgram()">{{ labels.learnerBackToProgram }}</button>
+      -->
     </section>
     <section *ngIf="gate === 'upcoming'" class="li-part-screen li-part-status" data-screen="upcoming">
       <span class="li-part-icon" aria-hidden="true"><mat-icon svgIcon="li:calendar_today"></mat-icon></span>
@@ -207,8 +209,10 @@
         <!-- in the run: thanks; connected only after it ended: the session is completed -->
         <h2 class="li-part-title">{{ joined() ? labels.learnerEndedTitle : labels.learnerSessionCompletedTitle }}</h2>
         <p class="li-part-body">{{ joined() ? labels.learnerEndedBody : labels.learnerSessionCompletedBody }}</p>
+        <!-- Back to Program: hidden for now; uncomment to bring it back
         <button *ngIf="listening(backToProgram)" type="button" class="li-btn li-btn-primary li-part-action li-part-wide"
           (click)="goBackToProgram()">{{ labels.learnerBackToProgram }}</button>
+        -->
       </section>
 
       <!-- G1 · trying to reconnect (no question open) -->

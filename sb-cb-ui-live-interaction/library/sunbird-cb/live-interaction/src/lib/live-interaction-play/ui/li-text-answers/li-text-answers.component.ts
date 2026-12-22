@@ -69,7 +69,8 @@ export class LiTextAnswersComponent implements OnChanges {
     if (this.showNames) {
       return card.name || this.anonymousLabel
     }
-    return this.anonymousLabel
+    // names hidden (stage, learners): the answer alone, no "Anonymous" under it
+    return null
   }
 
   trackByKey(_index: number, card: LiTextAnswerCard): string {

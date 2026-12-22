@@ -39,6 +39,12 @@ export interface LiPerson {
   connected: boolean
   /** B22: the person's ID, e.g. "KY-31077" (screens spec D10); a respondent row shows it when present */
   code?: string
+  /** a respondent's chosen option ids (ANSWER_RECEIVED / responderGroups, choice questions): the "Who responded" cards */
+  choice?: string[]
+  /** a respondent's verdict on a graded choice question; null for a poll (or not sent) */
+  isCorrect?: boolean | null
+  /** a respondent's word cloud words */
+  words?: string[]
 }
 
 /**
@@ -181,6 +187,8 @@ export interface LiPlayState {
    */
   resultsFinal?: boolean
   revealed: boolean
+  /** RESULTS_HIDDEN came after ANSWER_REVEALED (until results show or the answer is revealed again) */
+  revealHidden?: boolean
   correct: string[] | null
   myAnswer: LiMyAnswer | null
   error: LiPlayError | null
@@ -232,6 +240,8 @@ export interface RtsJoinResult {
   launchedOn?: string
   /** validate: the signed-in user's name */
   userName?: string
+  /** validate: a message for the user, e.g. why the run cannot be joined */
+  message?: string
 }
 
 /** What a closed socket means for the screen */

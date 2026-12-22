@@ -18,15 +18,9 @@
     </section>
 
     <section *ngSwitchCase="'qr'" class="li-stage-screen li-stage-join" data-screen="qr">
-      <sb-uic-li-qr-panel *ngIf="qrUrl(); else codeOnly" class="li-stage-qr" [imageUrl]="qrUrl()" [qrAlt]="labels.qrAlt"
-        [code]="joinCode()" [codeLabel]="labels.joinCode" [blurred]="false">
+      <sb-uic-li-qr-panel *ngIf="qrUrl()" class="li-stage-qr" [imageUrl]="qrUrl()" [qrAlt]="labels.qrAlt"
+        [blurred]="false">
       </sb-uic-li-qr-panel>
-      <ng-template #codeOnly>
-        <div *ngIf="joinCode()" class="li-stage-code">
-          <span class="li-stage-code-label">{{ labels.joinCode }}</span>
-          <span class="li-stage-code-value">{{ joinCode() }}</span>
-        </div>
-      </ng-template>
       <div class="li-stage-join-text">
         <p class="li-stage-joined" aria-live="polite">
           <mat-icon aria-hidden="true">group</mat-icon><span class="li-stage-joined-text">{{ joinedText() }}</span>

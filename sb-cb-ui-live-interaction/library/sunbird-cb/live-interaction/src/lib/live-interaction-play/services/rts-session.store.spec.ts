@@ -162,6 +162,21 @@ describe('liPlayReducer', () => {
     expect(state.myAnswer).toEqual({ status: 'RECORDED' })
   })
 
+  it('takes the open-ended answers with names from RESULTS_SHOWN, newest first', () => {
+    const live = liPlayReducer(LI_PLAY_INITIAL_STATE, {
+      event: 'SESSION_STATE',
+      data: { role: 'PARTICIPANT', status: 'LIVE', currentPush: { pushId: 'p1', type: 'TEXT', text: 'Q', answersOpen: false } },
+    })
+    const shown = liPlayReducer(live, {
+      event: 'RESULTS_SHOWN',
+      data: { pushId: 'p1', results: { total: 2, items: [{ name: 'Anita', text: 'A' }, { name: 'Rahul', text: 'B' }] } },
+    })
+    expect(shown.textAnswers.map(answer => [answer.name, answer.text])).toEqual([['Rahul', 'B'], ['Anita', 'A']])
+    // the old shape, without items, keeps what was there
+    expect(liPlayReducer(shown, { event: 'RESULTS_SHOWN', data: { pushId: 'p1', results: { total: 2 } } }).textAnswers.length)
+      .toBe(2)
+  })
+
   it('takes connected from LIVE_STATS', () => {
     expect(reduce([waiting, { event: 'LIVE_STATS', data: { connected: 7, answered: 3 } }])).toEqual(
       expect.objectContaining({ connected: 7, responded: 3 }))

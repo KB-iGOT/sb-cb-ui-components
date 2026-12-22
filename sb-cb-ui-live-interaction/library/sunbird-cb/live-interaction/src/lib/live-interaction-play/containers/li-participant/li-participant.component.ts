@@ -318,7 +318,7 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
     return (n === 1 ? this.labels.learnerParticipantJoined : this.labels.learnerParticipantsJoined).replace('{n}', String(n))
   })
 
-  /** results: open-ended answers without names (R3) */
+  /** results: open-ended answers, without names */
   readonly textItems = computed<LiTextAnswerItem[]>(() =>
     this.session.store.textAnswers().map(answer => ({ text: answer.text })))
   readonly results = this.session.store.results

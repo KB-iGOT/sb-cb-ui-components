@@ -108,7 +108,7 @@ describe('LiLiveResultsCardComponent and the pieces inside it', () => {
       { showHint: false })
     expect(element.querySelector('.li-live-hint')).toBeNull()
     expect(text('.li-answer-text')).toBe('Hi')
-    expect(text('.li-answer-meta')).toBe('Anonymous')
+    expect(element.querySelector('.li-answer-meta')).toBeNull()
   })
 
   it('shows the empty text with no question', () => {

@@ -141,12 +141,73 @@ export function liReportFromSummary(body: any): LiReport {
   return report
 }
 
-/** the respondents' result (the platform envelope, or its result) as person rows, oldest answer first */
+/** a respondent's chosen option ids: `choice` as [{ id, text }] or ids, else `choiceIds` / `optionIds` */
+function respondentChoice(row: any): string[] {
+  const list = Array.isArray(row.choice) ? row.choice : Array.isArray(row.choiceIds) ? row.choiceIds
+    : Array.isArray(row.optionIds) ? row.optionIds : []
+  return list
+    .map((item: any) => item && typeof item === 'object' ? item.id : item)
+    .filter((id: any) => typeof id === 'string' && id !== '')
+}
+
+/** one respondent row as a person: name, chosen option ids, verdict (isCorrect, else the group's outcome), words */
+function respondentPerson(row: any, outcome?: unknown): LiPerson {
+  const person: LiPerson = { userId: String(row.userId), name: typeof row.name === 'string' ? row.name : '', connected: true }
+  const choice = respondentChoice(row)
+  if (choice.length) {
+    person.choice = choice
+  }
+  const verdict = typeof row.isCorrect === 'boolean' ? row.isCorrect
+    : outcome === 'CORRECT' ? true : outcome === 'INCORRECT' ? false : null
+  if (verdict !== null) {
+    person.isCorrect = verdict
+  }
+  const words = Array.isArray(row.words) ? row.words : Array.isArray(row.answer) ? row.answer : []
+  const texts = words.filter((word: any) => typeof word === 'string' && word.trim() !== '')
+  if (texts.length) {
+    person.words = texts
+  }
+  return person
+}
+
+/**
+ * The respondents' result (the platform envelope, or its result) as person rows, oldest answer first. A graded
+ * multiple choice answers with `responderGroups` (one CORRECT and one INCORRECT group, each respondent with `choice`
+ * and `isCorrect`); a group may instead name its optionId. Everyone in the groups is listed once: a person in two
+ * option groups gets both option ids in choice. Without groups, the flat `respondents` list.
+ */
 export function liRespondentsFrom(body: any): LiPerson[] {
   const result = resultOf(body)
+  if (Array.isArray(result.responderGroups)) {
+    const people: LiPerson[] = []
+    const byId = new Map<string, LiPerson>()
+    result.responderGroups.forEach((group: any) => {
+      if (!group || !Array.isArray(group.respondents)) {
+        return
+      }
+      const optionId = typeof group.optionId === 'string' && group.optionId ? group.optionId : null
+      group.respondents.filter((row: any) => row && row.userId).forEach((row: any) => {
+        const person = respondentPerson(row, group.outcome)
+        if (optionId && !person.choice) {
+          person.choice = [optionId]
+        }
+        const seen = byId.get(person.userId)
+        if (!seen) {
+          byId.set(person.userId, person)
+          people.push(person)
+          return
+        }
+        const merged = (seen.choice || []).concat((person.choice || []).filter(id => (seen.choice || []).indexOf(id) < 0))
+        if (merged.length) {
+          seen.choice = merged
+        }
+      })
+    })
+    return people
+  }
   return (Array.isArray(result.respondents) ? result.respondents : [])
     .filter((row: any) => row && row.userId)
-    .map((row: any) => ({ userId: String(row.userId), name: typeof row.name === 'string' ? row.name : '', connected: true }))
+    .map((row: any) => respondentPerson(row))
 }
 
 /**

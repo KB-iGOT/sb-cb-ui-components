@@ -3,11 +3,13 @@ import { MatDialog } from '@angular/material/dialog'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { NoopAnimationsModule } from '@angular/platform-browser/animations'
 import { Subject, of, throwError } from 'rxjs'
+import { map } from 'rxjs/operators'
 import { ConfigurationsService, EventService } from '@sunbird-cb/utils-v2'
 import { LiveInteractionPlayModule } from '../../live-interaction-play.module'
 import { LiConfirmDialogComponent } from '../../ui/li-confirm-dialog/li-confirm-dialog.component'
 import { LiContext, LiOpenStage } from '../../models/li-play.model'
 import { FakeRtsConnection, FakeRtsOptions } from '../../services/fake-rts-connection'
+import { liJoinResultFrom } from '../../services/li-validate'
 import {
   LIVE_INTERACTION_PLAY_CONFIG,
   LI_PLAY_HOST,
@@ -248,7 +250,7 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(element.querySelector('.li-qr-card--blurred')).toBeNull()
     expect(element.querySelector('.li-qr-image')!.getAttribute('src')).toBe(qrImage)
     expect(launchButton()).toBeNull()
-    expect(text('.li-qr-code-value')).toBe('275292')
+    expect(element.querySelector('.li-qr-code')).toBeNull()
     expect(text('.li-run-status')).toBe('Live')
     expect(component.launching()).toBe(false)
   })
@@ -265,6 +267,19 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     expect(snackBar.open).toHaveBeenCalledWith('The batch has ended', undefined, { duration: 4000 })
     expect(component.launching()).toBe(false)
     expect(launchButton()!.disabled).toBe(false)
+  })
+
+  it('connect answers 200 with liveStatus RTS_RUN_ENDED: its message, the ended view, no socket', async () => {
+    launched = false
+    const body = { id: 'api.rts.live-interaction.connect', params: { status: 'SUCCESSFUL', err: null, errmsg: null }, responseCode: 'OK', result: { liveStatus: 'RTS_RUN_ENDED', message: 'This live interaction ended on 22 Dec 2026' } }
+    setup({}, { join: jest.fn(() => of(body).pipe(map(liJoinResultFrom))) })
+    await launch()
+    expect(host.join).toHaveBeenCalledTimes(1)
+    expect(fake.passCount).toBe(0)
+    expect(snackBar.open).toHaveBeenCalledWith('This live interaction ended on 22 Dec 2026', undefined, { duration: 4000 })
+    expect(component.ended()).toBe(true)
+    expect(component.launching()).toBe(false)
+    expect(launchButton()).toBeNull()
   })
 
   it('says Launch failed when validate fails without a message, or returns no pass', async () => {
@@ -293,7 +308,7 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     const remember = (entry: object) => sessionStorage.setItem('li-run:ABC123', JSON.stringify(entry))
     const memory = () => JSON.parse(sessionStorage.getItem('li-run:ABC123') || 'null')
 
-    it('remembers a launched run, with its completed questions but no names', () => {
+    it('remembers a launched run, with its completed questions', () => {
       setup({ status: 'LIVE', roomId: 'room-1', coordinatorEvents: true })
       fake.drive('PUSH_QUESTION', { questionId: 'Q1', questionIndex: 0, question: { type: 'TEXT', text: 'Why?' } })
       fake.drive('PUSH_QUESTION', { questionId: 'Q2', questionIndex: 1, question: { type: 'TEXT', text: 'How?' } })
@@ -301,7 +316,6 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
       expect(saved.launched).toBe(true)
       expect(saved.roomId).toBe('room-1')
       expect(saved.pushes.map((push: any) => push.questionIndex)).toEqual([0])
-      expect('respondents' in saved.pushes[0]).toBe(false)
     })
 
     it('rejoins at once on load, without Launch or START_SESSION, and the completed questions stay completed', async () => {
@@ -767,16 +781,60 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
       expect(launchButton()).toBeNull()
     })
 
-    it('NOT_STARTED and LIVE keep the lobby with Launch interaction', () => {
+    it('NOT_STARTED keeps the lobby with Launch interaction', () => {
       setup({}, { getQuestionGroup: jest.fn(() => of({ groupId: 'group-1', title: 'T', liveStatus: 'NOT_STARTED' })), getReport })
       expect(all('.li-tab')[0].classList).toContain('active')
       expect(launchButton()).toBeTruthy()
       expect(text('.li-qr-message')).toBe('')
-      fixture.destroy()
-      TestBed.resetTestingModule()
+      expect(host.join).not.toHaveBeenCalled()
+    })
+  })
 
-      setup({}, { getQuestionGroup: jest.fn(() => of({ groupId: 'group-1', title: 'T', liveStatus: 'LIVE' })), getReport })
-      expect(all('.li-tab')[0].classList).toContain('active')
+  describe('a run the read says is live (liveStatus LIVE), launched elsewhere or with no tab memory', () => {
+    const liveGroup = () => of({ groupId: 'group-1', title: 'T', liveStatus: 'LIVE', launchedOn: '2026-12-22T09:11:44.387Z' })
+
+    beforeEach(() => {
+      launched = false
+    })
+
+    it('validates and connects at once, without Launch or START_SESSION, and shows the sharp QR', async () => {
+      setup({ status: 'LIVE' }, {
+        getQuestionGroup: jest.fn(liveGroup),
+        join: jest.fn(() => of({ pass: 'p', role: 'COORDINATOR' as const, rtsCode: '275292', qrImage: 'data:image/png;base64,QR' })),
+      })
+      await fixture.whenStable()
+      render()
+      expect(host.join).toHaveBeenCalledTimes(1)
+      expect(host.join).toHaveBeenCalledWith(expect.anything(), { role: 'COORDINATOR', view: 'DECK' })
+      expect(dialog.open).not.toHaveBeenCalled()
+      expect(fake.sent).toEqual([])
+      expect(text('.li-run-status')).toBe('Live')
+      expect(launchButton()).toBeNull()
+      expect(element.querySelector('.li-qr-card--blurred')).toBeNull()
+      expect(element.querySelector('.li-qr-image')).toBeTruthy()
+      expect(component.rejoining()).toBe(false)
+    })
+
+    it('a live run connect says has ended (200, RTS_RUN_ENDED): its message and the ended view, tried once', async () => {
+      const body = { id: 'api.rts.live-interaction.connect', params: { status: 'SUCCESSFUL', err: null, errmsg: null }, responseCode: 'OK', result: { liveStatus: 'RTS_RUN_ENDED', message: 'This live interaction ended on 22 Dec 2026' } }
+      setup({}, { getQuestionGroup: jest.fn(liveGroup), join: jest.fn(() => of(body).pipe(map(liJoinResultFrom))) })
+      await fixture.whenStable()
+      render()
+      expect(host.join).toHaveBeenCalledTimes(1)
+      expect(fake.passCount).toBe(0)
+      expect(snackBar.open).toHaveBeenCalledWith('This live interaction ended on 22 Dec 2026', undefined, { duration: 4000 })
+      expect(component.ended()).toBe(true)
+      expect(component.rejoining()).toBe(false)
+      expect(launchButton()).toBeNull()
+    })
+
+    it('a live run that cannot be joined: the lobby with Launch, quietly, tried once', async () => {
+      setup({}, { getQuestionGroup: jest.fn(liveGroup), join: jest.fn(() => throwError(() => ({ status: 409 }))) })
+      await fixture.whenStable()
+      render()
+      expect(host.join).toHaveBeenCalledTimes(1)
+      expect(snackBar.open).not.toHaveBeenCalled()
+      expect(component.launching()).toBe(false)
       expect(launchButton()).toBeTruthy()
     })
   })

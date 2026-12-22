@@ -457,6 +457,26 @@ describe('LiParticipantComponent', () => {
       expect(element.querySelectorAll('sb-uic-li-results').length).toBe(1)
       })
 
+    it('Results shown on an open-ended question: after the Reveal, everyone\'s answers, without names', async () => {
+      setUp()
+      startAndJoin()
+      fake.drive('PUSH_QUESTION', { ...SINGLE, question: { type: 'TEXT', text: '<p>Say something</p>' } })
+      await session.submit({ text: 'My idea' })
+      fake.drive('STOP_ANSWERS')
+      fake.drive('SHOW_RESULTS')
+      fake.drive('SHOW_RESULTS')
+      expect(screen()).toBe('results')
+      const items = session.store.textAnswers()
+      expect(items.length).toBeGreaterThan(0)
+      const results = one('sb-uic-li-results')
+      expect(results).toBeTruthy()
+      expect(results.querySelectorAll('.li-answer-text').length).toBe(items.length)
+      expect(results.textContent).toContain('My idea')
+      // the answers alone: no names, no "Anonymous"
+      expect(results.querySelectorAll('.li-answer-name').length).toBe(0)
+      items.filter(answer => answer.name).forEach(answer => expect(results.textContent).not.toContain(answer.name))
+    })
+
     it('Revealed: my answer, and the correct option marked in the results', async () => {
       setUp()
       startAndJoin()
@@ -499,8 +519,7 @@ describe('LiParticipantComponent', () => {
       expect(screen()).toBe('ended')
       expect(text('.li-part-title')).toBe('Session complete!')
       expect(one('.li-part-chip')).toBeNull()
-      button('Back to Program').click()
-      expect(fixture.componentInstance.went).toEqual(['program'])
+      expect(button('Back to Program')).toBeUndefined()  // hidden for now
     })
 
     it('Reconnecting, then Connection lost with Rejoin', () => {
@@ -616,14 +635,13 @@ describe('LiParticipantComponent', () => {
       expect(fake.sent.length).toBe(0)
     })
 
-    it('past: Session over, no Join, Back to Program', () => {
+    it('past: Session over, no Join, no Back to Program (hidden for now)', () => {
       setUp({ day: 'past' })
       expect(screen()).toBe('over')
       expect(text('.li-part-title')).toBe('Session over')
       expect(button('Join live interaction')).toBeUndefined()
       expect(session.context()).toBeNull()
-      button('Back to Program').click()
-      expect(fixture.componentInstance.went).toEqual(['program'])
+      expect(button('Back to Program')).toBeUndefined()  // hidden for now
     })
 
     it('the day turning to today opens the Live Interaction', () => {

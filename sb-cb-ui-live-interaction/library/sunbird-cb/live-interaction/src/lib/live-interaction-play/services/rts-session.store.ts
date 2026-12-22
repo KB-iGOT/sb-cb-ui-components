@@ -35,6 +35,7 @@ export const LI_PLAY_INITIAL_STATE: LiPlayState = {
   resultsShown: false,
   resultsFinal: false,
   revealed: false,
+  revealHidden: false,
   correct: null,
   myAnswer: null,
   error: null,
@@ -69,7 +70,21 @@ export function liPersonFrom(raw: any, connectedByDefault = true): LiPerson | nu
   if (raw.joinedAt !== undefined && raw.joinedAt !== null && raw.joinedAt !== '') {
     person.joinedAt = raw.joinedAt
   }
+  // a respondent's answer (ANSWER_RECEIVED, currentPush.responderGroups / responders): kept only in the protocol's shapes
+  if (Array.isArray(raw.choice)) {
+    person.choice = raw.choice.filter(isIdLike).map(String)
+  }
+  if (typeof raw.isCorrect === 'boolean' || raw.isCorrect === null) {
+    person.isCorrect = raw.isCorrect
+  }
+  if (Array.isArray(raw.words)) {
+    person.words = raw.words.filter((word: any) => typeof word === 'string' && word.trim() !== '').map((word: string) => word.trim())
+  }
   return person
+}
+
+function isIdLike(value: any): boolean {
+  return (typeof value === 'string' && value !== '') || (typeof value === 'number' && isFinite(value))
 }
 
 /** newest first when every row has a join time (B9); otherwise the server's order */
@@ -103,6 +118,60 @@ function respondentsFrom(list: any): LiPerson[] {
   return (Array.isArray(list) ? list : [])
     .map((raw: any) => liPersonFrom({ ...raw, joinedAt: answeredTime(raw) }))
     .filter((person: LiPerson | null): person is LiPerson => !!person)
+}
+
+/**
+ * respondents from currentPush.responderGroups (one group per option, each oldest first): one entry per user, newest
+ * first, with the options of every group they are in merged into `choice`
+ */
+function respondentsFromGroups(groups: any[]): LiPerson[] {
+  const people: LiPerson[] = []
+  const byUser: { [userId: string]: LiPerson } = {}
+  groups.forEach((group: any) => {
+    const optionId = group && isIdLike(group.optionId) ? String(group.optionId) : null
+    respondentsFrom(group && group.respondents).forEach(person => {
+      const seen = byUser[person.userId]
+      // the person's own choice (if any) and this group's option, de-duplicated
+      const choice = (person.choice || []).slice()
+      if (optionId !== null && choice.indexOf(optionId) < 0) {
+        choice.push(optionId)
+      }
+      if (!seen) {
+        const entry: LiPerson = { ...person }
+        if (choice.length) {
+          entry.choice = choice.slice()
+        }
+        byUser[person.userId] = entry
+        people.push(entry)
+        return
+      }
+      const merged = (seen.choice || []).slice()
+      choice.forEach(id => {
+        if (merged.indexOf(id) < 0) {
+          merged.push(id)
+        }
+      })
+      if (merged.length) {
+        seen.choice = merged
+      }
+      if (seen.isCorrect === undefined && person.isCorrect !== undefined) {
+        seen.isCorrect = person.isCorrect
+      }
+      if (!seen.words && person.words) {
+        seen.words = person.words
+      }
+    })
+  })
+  return newestFirst(people.reverse())
+}
+
+/** the live question's respondents on a SESSION_STATE, newest first: responderGroups, else responders / respondents */
+function respondentsOfPush(push: LiPush): LiPerson[] {
+  if (Array.isArray(push.responderGroups) && push.responderGroups.length) {
+    return respondentsFromGroups(push.responderGroups)
+  }
+  // the server sends them oldest first; ANSWER_RECEIVED adds them newest first
+  return respondentsFrom(Array.isArray(push.responders) ? push.responders : push.respondents).reverse()
 }
 
 function textAnswersFrom(list: any): LiTextAnswer[] {
@@ -246,13 +315,15 @@ function fromSessionState(state: LiPlayState, frame: RtsFrame): LiPlayState {
     pushes,
     results: sessionResults(state, data, push, roomId),
     responded: push && isCount(push.answered) ? push.answered : 0,
-    // newest first, as ANSWER_RECEIVED adds them; the server sends them oldest first as currentPush.responders
-    respondents: push ? respondentsFrom(Array.isArray(push.responders) ? push.responders : push.respondents).reverse() : [],
+    // newest first, as ANSWER_RECEIVED adds them
+    respondents: push ? respondentsOfPush(push) : [],
     textAnswers: push ? textAnswersFrom(push.textAnswers).reverse() : [],
     resultsShown: !!(push && push.resultsShown),
     // a rejoin cannot tell the toggle from the Reveal: results shown with answers closed count as revealed
     resultsFinal: !!(push && push.resultsShown && push.answersOpen === false),
     revealed: revealedFrom(push),
+    // revealed, then hidden again (Reveal → Hide): the verdict view stays off after a refresh
+    revealHidden: revealedFrom(push) && !(push && push.resultsShown),
     correct: push ? keyFrom(push) : null,
     myAnswer: data.myAnswer || null,
   }
@@ -307,6 +378,7 @@ function questionPushed(state: LiPlayState, frame: RtsFrame): LiPlayState {
     respondents: [],
     textAnswers: [],
     revealed: false,
+    revealHidden: false,
     resultsShown: false,
     resultsFinal: false,
     correct: null,
@@ -368,11 +440,19 @@ function liveResults(state: LiPlayState, data: any, shown?: boolean): LiPlayStat
   }
   const results = liResultsFrom(data)
   const next: LiPlayState = { ...state, results: results || state.results }
+  // open-ended: the answers with names ride on RESULTS_SHOWN (oldest first) for learners, who get no LIVE_TEXT_ANSWERS
+  const items = data && (Array.isArray(data.items) ? data.items : data.results && data.results.items)
+  if (Array.isArray(items)) {
+    next.textAnswers = textAnswersFrom(items).reverse()
+  }
   if (shown !== undefined) {
     // shown again once answers are closed: the coordinator's Reveal (see LiPlayState.resultsFinal)
     next.resultsFinal = !!state.resultsFinal
       || (shown && state.resultsShown && !!state.push && !state.push.answersOpen)
     next.resultsShown = shown
+    if (shown) {
+      next.revealHidden = false
+    }
   }
   if (results && isCount(results.total) && results.total > next.responded) {
     next.responded = results.total
@@ -384,7 +464,7 @@ function answerRevealed(state: LiPlayState, data: any): LiPlayState {
   if (!forLivePush(state, data)) {
     return state
   }
-  return { ...state, revealed: true, correct: keyFrom(data) || state.correct }
+  return { ...state, revealed: true, revealHidden: false, correct: keyFrom(data) || state.correct }
 }
 
 /** LIVE_TEXT_ANSWERS: the items arrive oldest first; the list keeps the newest first */
@@ -485,7 +565,9 @@ export function liPlayReducer(state: LiPlayState, frame: RtsFrame): LiPlayState 
     case 'RESULTS_SHOWN':
       return liveResults(state, data, true)
     case 'RESULTS_HIDDEN':
-      return forLivePush(state, data) ? { ...state, resultsShown: false, resultsFinal: false } : state
+      return forLivePush(state, data)
+        ? { ...state, resultsShown: false, resultsFinal: false, revealHidden: !!state.revealed }
+        : state
     case 'ANSWER_REVEALED':
       return answerRevealed(state, data)
     case 'LIVE_TEXT_ANSWERS':
@@ -551,6 +633,8 @@ export class RtsSessionStore implements OnDestroy {
   readonly textAnswers = computed(() => this.state().textAnswers)
   readonly resultsShown = computed(() => this.state().resultsShown)
   readonly revealed = computed(() => this.state().revealed)
+  /** RESULTS_HIDDEN came after the reveal: the coordinator's panel goes back from correct / incorrect to the options */
+  readonly revealHidden = computed(() => !!this.state().revealHidden)
   readonly resultsFinal = computed(() => !!this.state().resultsFinal)
   readonly correct = computed(() => this.state().correct)
   /** the positions of the completed questions (B14 pushes[], or what this client saw) */

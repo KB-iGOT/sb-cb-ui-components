@@ -8,6 +8,7 @@ import { ConfigurationsService, EventService } from '@sunbird-cb/utils-v2'
 import { LiQuestion } from '../../models/li-question.model'
 import { LiveInteractionPlayModule } from '../../live-interaction-play.module'
 import { LiConfirmDialogComponent } from '../../ui/li-confirm-dialog/li-confirm-dialog.component'
+import { LiRespondentsDialogComponent } from '../../ui/li-respondents-dialog/li-respondents-dialog.component'
 import { LiContext } from '../../models/li-play.model'
 import { FakeRtsConnection, FakeRtsOptions } from '../../services/fake-rts-connection'
 import {
@@ -61,7 +62,7 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       getQrImageUrl: jest.fn(() => of('qr.png')),
     }
     dialogAnswer = true
-    dialog = { open: jest.fn(() => ({ afterClosed: () => of(dialogAnswer) })) }
+    dialog = { open: jest.fn(() => ({ afterClosed: () => of(dialogAnswer), close: jest.fn() })) }
     snackBar = { open: jest.fn() }
     TestBed.configureTestingModule({
       imports: [LiveInteractionPlayModule, NoopAnimationsModule],
@@ -363,28 +364,22 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     expect(text('.li-deck-primary')).toBe('Stop')
   })
 
-  it('refreshes "just now" every 30 s in the participants panel and "00:12 ago" every second on open-ended cards', async () => {
+  it('refreshes "00:12 ago" every second on open-ended cards and "just now" every 30 s in the respondents list', async () => {
     jest.useFakeTimers()
     setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
-    primary().click()
-    await settle()
-    fake.submitAnswer('u1', { choice: [0] })
-    render()
-    expect(text('.li-deck-respondent .li-person-time')).toBe('just now')
-    jest.advanceTimersByTime(60000)
-    render()
-    expect(text('.li-deck-respondent .li-person-time')).toBe('1 min ago')
-
     await selectRow(4)
     primary().click()
     await settle()
     fake.submitAnswer('u2', { text: 'More examples' })
     render()
     expect(text('.li-deck-card .li-answer-time')).toBe('00:00 ago')
+    expect(text('.li-deck-respondent .li-person-time')).toBe('just now')
     jest.advanceTimersByTime(5000)
     render()
     expect(text('.li-deck-card .li-answer-time')).toBe('00:05 ago')
-    expect(text('.li-deck-respondent .li-person-time')).toBe('just now')
+    jest.advanceTimersByTime(55000)
+    render()
+    expect(text('.li-deck-respondent .li-person-time')).toBe('1 min ago')
   })
 
   it('says "Ending soon" under the configured endingSoonSec', async () => {
@@ -820,22 +815,350 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     })
   })
 
-  describe('participants panel', () => {
-    it('lists who responded to the cursor question, newest first, under "N learners responded" (B8)', async () => {
+  describe('who responded panel', () => {
+    const EXTRA = ['Kiran Rao', 'Meena Iyer', 'Arjun Das'].map((name, index) => ({ userId: `u${index + 4}`, name }))
+
+    function cards(): HTMLElement[] {
+      return all('.li-deck-respondent-groups .li-rg-card')
+    }
+
+    function card(id: string): HTMLElement {
+      return element.querySelector(`.li-deck-respondent-groups .li-rg-card[data-group-id="${id}"]`) as HTMLElement
+    }
+
+    function cardRows(id: string): string[] {
+      return Array.from(card(id).querySelectorAll('.li-rg-name')).map(item => item.getAttribute('data-user-id') || '')
+    }
+
+    function cardSummary(): string[] {
+      return cards().map(item => `${item.getAttribute('data-group-id')}:${text('.li-rg-count', item)}:${cardRows(item.getAttribute('data-group-id')!).join(',')}`)
+    }
+
+    it('groups a single choice question by option, newest first, under "N people responded" (B8)', async () => {
       setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
       await click('.li-deck-primary')
-      expect(text('.li-deck-responded-count')).toBe('0 learners responded')
-      expect(element.querySelector('.li-deck-respondents')).toBeNull()
+      expect(text('.li-deck-panel-heading')).toContain('Who responded')
+      expect(text('.li-deck-responded-count')).toBe('0 people responded')
+      // every option has a card, even with nobody on it
+      expect(cardSummary()).toEqual(['o1:0:', 'o2:0:', 'o3:0:'])
       fake.submitAnswer('u1', { choice: [0] })
       fake.submitAnswer('u3', { choice: [1] })
+      fake.submitAnswer('u2', { choice: [1] })
       render()
       expect(text('.li-deck-chip')).toBe('Question 1 of 5')
       expect(text('.li-deck-panel-question')).toBe('Which is first?')
-      expect(text('.li-deck-responded-count')).toBe('2 learners responded')
+      expect(text('.li-deck-responded-count')).toBe('3 people responded')
+      expect(cardSummary()).toEqual(['o1:1:u1', 'o2:2:u2,u3', 'o3:0:'])
+      expect(text('.li-rg-letter', card('o2'))).toBe('B')
+      expect(text('.li-rg-text', card('o2'))).toBe('Beta')
+      // names only, comma-separated: no time, no avatar
+      expect(text('.li-rg-names', card('o2'))).toBe('Rahul Verma, Priya Nair')
+      expect(card('o2').querySelector('.li-person-time, .li-person-avatar, sb-uic-li-person-row')).toBeNull()
+      expect(element.querySelector('.li-deck-respondents')).toBeNull()
+    })
+
+    it('shows 5 names and "+1 more" when 6 choose B, and opens the full list in a dialog', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      EXTRA.forEach(person => fake.addParticipant(person))
+      await click('.li-deck-primary')
+      ;['u1', 'u2', 'u3', 'u4', 'u5', 'u6'].forEach(userId => fake.submitAnswer(userId, { choice: [1] }))
+      render()
+      expect(text('.li-rg-count', card('o2'))).toBe('6')
+      expect(cardRows('o2')).toEqual(['u6', 'u5', 'u4', 'u3', 'u2'])
+      expect(text('.li-rg-more', card('o2'))).toBe('+1 more')
+      expect(card('o1').querySelector('.li-rg-more')).toBeNull()
+      ;(card('o2').querySelector('.li-rg-more') as HTMLButtonElement).click()
+      expect(dialog.open).toHaveBeenCalledTimes(1)
+      const [opened, settings] = dialog.open.mock.calls[0]
+      expect(opened).toBe(LiRespondentsDialogComponent)
+      expect(settings.data.group.id).toBe('o2')
+      expect(settings.data.group.rows.map((item: any) => item.person.userId)).toEqual(['u6', 'u5', 'u4', 'u3', 'u2', 'u1'])
+      // named by the dialog's heading, and closed with the coordinator
+      expect(settings.ariaLabelledBy).toBe('li-rd-title')
+      const ref = dialog.open.mock.results[0].value
+      fixture.destroy()
+      expect(ref.close).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps a completed question\'s respondents in run memory: only what the cards show', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await click('.li-deck-primary')
+      fake.submitAnswer('u1', { choice: [0] })
+      fake.submitAnswer('u2', { choice: [1] })
+      await click('.li-deck-primary')
+      component.next()
+      render()
+      await click('.li-deck-primary')
+      const saved = JSON.parse(sessionStorage.getItem('li-run:ABC123') || 'null')
+      const first = saved.pushes.find((push: any) => push.questionIndex === 0)
+      expect(first.respondents.map((person: any) => person.userId)).toEqual(['u2', 'u1'])
+      first.respondents.forEach((person: any) => {
+        expect(Object.keys(person).every(key => ['userId', 'name', 'connected', 'choice', 'isCorrect', 'words'].indexOf(key) >= 0)).toBe(true)
+      })
+      expect(first.respondents[0]).toEqual(expect.objectContaining({ name: 'Rahul Verma', choice: ['o2'] }))
+    })
+
+    it('after a page refresh: a completed question\'s cards come back from run memory, by option and by verdict', async () => {
+      sessionStorage.setItem('li-run:ABC123', JSON.stringify({
+        roomId: 'room-fake', launched: false,
+        pushes: [
+          {
+            pushId: 'push-a', questionId: 'Q1', questionIndex: 0, total: 2,
+            respondents: [
+              { userId: 'u2', name: 'Rahul Verma', connected: true, choice: ['o2'] },
+              { userId: 'u1', name: 'Anita Sharma', connected: true, choice: ['o2'] },
+            ],
+          },
+          {
+            pushId: 'push-b', questionId: 'Q2', questionIndex: 1, total: 2,
+            respondents: [
+              { userId: 'u3', name: 'Priya Nair', connected: true, choice: ['o1', 'o3'], isCorrect: true },
+              { userId: 'u1', name: 'Anita Sharma', connected: true, choice: ['o2'], isCorrect: false },
+            ],
+          },
+        ],
+      }))
+      // without B14 the run memory is what keeps the completed questions (with B14 the server list replaces it)
+      const features = { ...ALL_FEATURES, questionProgress: false }
+      setup({ coordinatorEvents: true, features }, { features })
+      fake.drive('PUSH_QUESTION', { questionId: 'Q3', questionIndex: 2, question: { type: 'SINGLE_CHOICE', text: 'Pick', options: [{ id: 'p1', text: 'One' }] } })
+      render()
+      await selectRow(0)
+      expect(text('.li-deck-responded-count')).toBe('2 people responded')
+      expect(cardSummary()).toEqual(['o1:0:', 'o2:2:u2,u1', 'o3:0:'])
+      expect(text('.li-rg-names', card('o2'))).toBe('Rahul Verma, Anita Sharma')
+      await selectRow(1)
+      expect(cards().map(item => item.getAttribute('data-group-id'))).toEqual(['correct', 'incorrect'])
+      expect(text('.li-rg-names', card('correct'))).toBe('Priya Nair (A, C)')
+      expect(text('.li-rg-names', card('incorrect'))).toBe('Anita Sharma (B)')
+    })
+
+    it('puts a wrong multiple choice answer on the Incorrect card, once', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await click('.li-deck-next')
+      await click('.li-deck-primary')
+      fake.submitAnswer('u1', { choice: [1, 2] })
+      render()
+      expect(cardSummary()).toEqual(['correct::', 'incorrect::u1'])
+      expect(text('.li-rg-text', card('correct'))).toBe('Correct · 0')
+      expect(text('.li-rg-text', card('incorrect'))).toBe('Incorrect · 1')
+      expect(text('.li-rg-names', card('incorrect'))).toBe('Anita Sharma (B, C)')
+    })
+
+    it('rebuilds the same cards from SESSION_STATE responderGroups after a reconnect', async () => {
+      jest.useFakeTimers()
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      primary().click()
+      await settle()
+      fake.submitAnswer('u1', { choice: [0] })
+      fake.submitAnswer('u3', { choice: [1] })
+      render()
+      const before = cardSummary()
+      expect(before).toEqual(['o1:1:u1', 'o2:1:u3', 'o3:0:'])
+      fake.simulateClose(1006)
+      jest.advanceTimersByTime(10)
+      await settle()
+      expect(fake.passCount).toBe(2)
+      expect(text('.li-deck-responded-count')).toBe('2 people responded')
+      expect(cardSummary()).toEqual(before)
+    })
+
+    it('shows a completed question\'s groups from its summary', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await click('.li-deck-primary')
+      fake.submitAnswer('u1', { choice: [0] })
+      fake.submitAnswer('u2', { choice: [1] })
+      render()
+      await click('.li-deck-next')
+      await click('.li-deck-primary')
+      await click('.li-deck-prev')
+      expect(text('.li-deck-chip')).toBe('Question 1 of 5')
+      expect(text('.li-deck-responded-count')).toBe('2 people responded')
+      expect(cardSummary()).toEqual(['o1:1:u1', 'o2:1:u2', 'o3:0:'])
+      expect(card('o2').classList).toContain('li-rg-card--correct')
+    })
+
+    it('greens the correct card from the first answer, before any reveal; a poll has no green card', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await click('.li-deck-primary')
+      fake.submitAnswer('u1', { choice: [0] })
+      render()
+      expect(component.store.revealed()).toBe(false)
+      expect(all('.li-rg-card--correct').map(item => item.getAttribute('data-group-id'))).toEqual(['o2'])
+
+      await selectRow(2)
+      await click('.li-deck-primary')
+      fake.submitAnswer('u1', { choice: [0] })
+      render()
+      expect(cardSummary()).toEqual(['o1:1:u1', 'o2:0:'])
+      expect(all('.li-rg-card--correct')).toEqual([])
+    })
+
+    it('shows a live graded multiple choice as Correct / Incorrect from the first answer, before any reveal, and keeps it when results are hidden', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await click('.li-deck-next')
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      fake.submitAnswer('u1', { choice: [0, 2] })
+      fake.submitAnswer('u2', { choice: [0] })
+      fake.submitAnswer('u3', { choice: [1, 2] })
+      render()
+      expect(component.store.revealed()).toBe(false)
+      expect(text('.li-rg-key')).toBe('Correct answer: A + C')
+      expect(cards().map(item => item.getAttribute('data-group-id'))).toEqual(['correct', 'incorrect'])
+      expect(cardRows('correct')).toEqual(['u1'])
+      // a missing correct option (A only) and a wrong one (B, C) are both incorrect
+      expect(cardRows('incorrect')).toEqual(['u3', 'u2'])
+      expect(text('.li-rg-text', card('correct'))).toBe('Correct · 1')
+      expect(text('.li-rg-text', card('incorrect'))).toBe('Incorrect · 2')
+      // each name with the options chosen
+      expect(text('.li-rg-names', card('correct'))).toBe('Anita Sharma (A, C)')
+      expect(text('.li-rg-names', card('incorrect'))).toBe('Priya Nair (B, C), Rahul Verma (A)')
+      expect(element.querySelector('.li-rg-verdict, .li-person-time')).toBeNull()
+
+      await click('.li-deck-primary')
+      await click('.li-deck-reveal')
+      expect(cards().map(item => item.getAttribute('data-group-id'))).toEqual(['correct', 'incorrect'])
+
+      await click('.li-deck-show-toggle')
+      expect(sent('HIDE_RESULTS')).toEqual([{ pushId: 'push-1' }])
+      expect(text('.li-rg-key')).toBe('Correct answer: A + C')
+      expect(cardRows('correct')).toEqual(['u1'])
+      expect(cardRows('incorrect')).toEqual(['u3', 'u2'])
+    })
+
+    /** ANSWER_RECEIVED for the live push as the server sends it, with fields the fake never produces */
+    function received(person: any): void {
+      fake.emit({
+        event: 'ANSWER_RECEIVED',
+        data: { pushId: component.store.push()!.pushId, answeredOn: Date.now(), ...person },
+      })
+    }
+
+    it('derives the verdict from choice vs the key when isCorrect is null or missing, live', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await click('.li-deck-next')
+      await click('.li-deck-primary')
+      // Q2 key: A + C (o1, o3)
+      received({ userId: 'u1', name: 'Asha Rao', choice: ['o1', 'o3'], isCorrect: null })
+      received({ userId: 'u2', name: 'Rahul Verma', choice: ['o1'] })
+      received({ userId: 'u3', name: 'Priya Nair', choice: ['o3', 'o1'], isCorrect: null })
+      received({ userId: 'u4', name: 'Kiran Rao', choice: ['o1', 'o2', 'o3'], isCorrect: null })
+      render()
+      expect(text('.li-rg-key')).toBe('Correct answer: A + C')
+      // matching sets (in any order) → Correct; a subset or a superset → Incorrect
+      expect(cardRows('correct')).toEqual(['u3', 'u1'])
+      expect(cardRows('incorrect')).toEqual(['u4', 'u2'])
+      expect(text('.li-rg-names', card('correct'))).toBe('Priya Nair (A, C), Asha Rao (A, C)')
+      expect(text('.li-rg-names', card('incorrect'))).toBe('Kiran Rao (A, B, C), Rahul Verma (A)')
+      expect(text('.li-rg-text', card('correct'))).toBe('Correct · 2')
+      expect(text('.li-rg-text', card('incorrect'))).toBe('Incorrect · 2')
+    })
+
+    it('leaves a row with no choice and no server verdict off the Correct / Incorrect groups, but counts it', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await click('.li-deck-next')
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      received({ userId: 'u1', name: 'Asha Rao', choice: ['o1', 'o3'], isCorrect: null })
+      received({ userId: 'u2', name: 'Rahul Verma' })
+      received({ userId: 'u3', name: 'Priya Nair', choice: [], isCorrect: null })
+      render()
+      await click('.li-deck-primary')
+      await click('.li-deck-reveal')
+      expect(text('.li-rg-key')).toBe('Correct answer: A + C')
+      expect(cardRows('correct')).toEqual(['u1'])
+      expect(cardRows('incorrect')).toEqual([])
+      expect(text('.li-rg-text', card('incorrect'))).toBe('Incorrect · 0')
+      expect(text('.li-deck-responded-count')).toBe('3 people responded')
+    })
+
+    it('keeps option cards for a revealed single choice question', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      fake.submitAnswer('u1', { choice: [1] })
+      fake.submitAnswer('u2', { choice: [0] })
+      render()
+      await click('.li-deck-primary')
+      await click('.li-deck-reveal')
+      expect(component.store.revealed()).toBe(true)
+      expect(element.querySelector('.li-rg-key')).toBeNull()
+      expect(cardSummary()).toEqual(['o1:1:u2', 'o2:1:u1', 'o3:0:'])
+    })
+
+    it('shows Correct / Incorrect for a completed multiple choice question from its summary', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await click('.li-deck-next')
+      await click('.li-deck-primary')
+      fake.submitAnswer('u1', { choice: [0, 2] })
+      fake.submitAnswer('u2', { choice: [1] })
+      render()
+      // question 1 (graded) goes live and is revealed: question 2 is now completed
+      await click('.li-deck-prev')
+      await click('.li-deck-primary')
+      await click('.li-deck-primary')
+      await click('.li-deck-reveal')
+      expect(component.store.revealed()).toBe(true)
+      await click('.li-deck-next')
+      expect(text('.li-deck-chip')).toBe('Question 2 of 5')
+      expect(text('.li-rg-key')).toBe('Correct answer: A + C')
+      expect(cardSummary()).toEqual(['correct::u1', 'incorrect::u2'])
+      expect(text('.li-rg-text', card('correct'))).toBe('Correct · 1')
+      expect(text('.li-rg-text', card('incorrect'))).toBe('Incorrect · 1')
+      expect(text('.li-rg-names', card('correct'))).toBe('Anita Sharma (A, C)')
+      expect(text('.li-rg-names', card('incorrect'))).toBe('Rahul Verma (B)')
+    })
+
+    it('ignores an unknown option id for the cards but still counts the person as responded', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await click('.li-deck-primary')
+      fake.submitAnswer('u1', { choice: [1] })
+      received({ userId: 'u9', name: 'Ravi Kumar', choice: ['o9'], isCorrect: false })
+      render()
+      expect(cardSummary()).toEqual(['o1:0:', 'o2:1:u1', 'o3:0:'])
+      expect(element.querySelector('.li-deck-respondent-groups [data-user-id="u9"]')).toBeNull()
+      expect(text('.li-deck-responded-count')).toBe('2 people responded')
+    })
+
+    it('lists a word cloud respondent without words by name only: no time, no avatar', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await selectRow(3)
+      await click('.li-deck-primary')
+      received({ userId: 'u1', name: 'Asha Rao' })
+      render()
+      const lines = all('.li-deck-word-line')
+      expect(lines.map(item => item.getAttribute('data-user-id'))).toEqual(['u1'])
+      expect(text('.li-deck-word-name', lines[0])).toBe('Asha Rao')
+      expect(lines[0].textContent!.trim()).toBe('Asha Rao')
+      expect(element.querySelector('.li-deck-respondent, .li-person-time, .li-person-avatar, sb-uic-li-person-row')).toBeNull()
+    })
+
+    it('lists word cloud respondents as "Name: words", newest first', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await selectRow(3)
+      await click('.li-deck-primary')
+      fake.submitAnswer('u1', { words: ['Agile', 'lean'] })
+      fake.submitAnswer('u3', { words: ['scrum'] })
+      render()
+      expect(element.querySelector('.li-deck-respondent-groups')).toBeNull()
+      const lines = all('.li-deck-word-line')
+      expect(lines.map(item => item.getAttribute('data-user-id'))).toEqual(['u3', 'u1'])
+      expect(lines.map(item => item.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Priya Nair: scrum', 'Anita Sharma: agile, lean'])
+      expect(element.querySelector('.li-person-time, .li-person-avatar')).toBeNull()
+    })
+
+    it('keeps the plain newest-first list for an open-ended question', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await selectRow(4)
+      await click('.li-deck-primary')
+      fake.submitAnswer('u1', { text: 'One' })
+      fake.submitAnswer('u3', { text: 'Two' })
+      render()
       const rows = all('.li-deck-respondent')
       expect(rows.map(item => item.getAttribute('data-user-id'))).toEqual(['u3', 'u1'])
       expect(text('.li-person-name', rows[0])).toBe('Priya Nair')
-      expect(text('.li-person-time', rows[0])).toBe('just now')
+      expect(element.querySelector('.li-deck-word-line')).toBeNull()
     })
 
     it('shows only the responded count without respondents', async () => {
@@ -844,7 +1167,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       fake.submitAnswer('u1', { choice: [0] })
       render()
       expect(element.querySelector('.li-deck-respondents')).toBeNull()
-      expect(text('.li-deck-responded-count')).toBe('1 learners responded')
+      expect(element.querySelector('.li-deck-respondent-groups')).toBeNull()
+      expect(text('.li-deck-responded-count')).toBe('1 person responded')
     })
   })
 

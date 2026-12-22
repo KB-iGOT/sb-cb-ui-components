@@ -24,6 +24,8 @@ import { LiQuestionListComponent } from './ui/li-question-list/li-question-list.
 import { LiReportQuestionComponent } from './ui/li-report-question/li-report-question.component'
 import { LiReportsComponent } from './ui/li-reports/li-reports.component'
 import { LiReportDownloadComponent } from './ui/li-report-download/li-report-download.component'
+import { LiRespondentGroupsComponent } from './ui/li-respondent-groups/li-respondent-groups.component'
+import { LiRespondentsDialogComponent } from './ui/li-respondents-dialog/li-respondents-dialog.component'
 import { LiResultsComponent } from './ui/li-results/li-results.component'
 import { LiStatusPillComponent } from './ui/li-status-pill/li-status-pill.component'
 import { LiTextAnswersComponent } from './ui/li-text-answers/li-text-answers.component'
@@ -53,6 +55,8 @@ const LI_PLAY_PIECES = [
   LiAnswerInputComponent,
   LiLeaveDialogComponent,
   LiPipCardComponent,
+  LiRespondentGroupsComponent,
+  LiRespondentsDialogComponent,
   LiCoordinatorComponent,
   LiStageComponent,
   LiParticipantComponent,

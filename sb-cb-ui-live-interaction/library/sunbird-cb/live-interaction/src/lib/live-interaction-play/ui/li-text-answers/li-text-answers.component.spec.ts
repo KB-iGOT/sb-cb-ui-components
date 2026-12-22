@@ -34,11 +34,11 @@ describe('LiTextAnswersComponent', () => {
     expect(element.querySelector('.li-answer-name')!.textContent).toBe('<i>Eve</i>')
   })
 
-  it('hides names (stage), showing "Anonymous" when asked', () => {
+  it('hides names (stage, learners), with no "Anonymous" either', () => {
     render({ items: [{ text: 'Hi', name: 'Anita', at: 'just now' }], showNames: false })
     expect(cards()).toEqual(['Hi just now'])
     render({ anonymousLabel: 'Anonymous' })
-    expect(cards()).toEqual(['Hi Anonymous · just now'])
+    expect(cards()).toEqual(['Hi just now'])
   })
 
   it('lays out 1 to 3 columns', () => {

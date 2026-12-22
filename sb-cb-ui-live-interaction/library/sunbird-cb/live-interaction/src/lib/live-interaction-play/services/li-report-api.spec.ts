@@ -92,6 +92,34 @@ describe('Reports API helpers (RTS – Reports API Contract)', () => {
     expect(liRespondentsFrom({})).toEqual([])
   })
 
+  it('a graded multiple choice: everyone in responderGroups, with their choice and verdict', () => {
+    const body = { result: { type: 'MULTI', mode: 'GRADED', optionId: 'o1', responderGroups: [
+      { outcome: 'CORRECT', count: 0, respondents: [] },
+      { outcome: 'INCORRECT', count: 2, respondents: [
+        { userId: 'u1', name: 'Chang', choice: [{ id: 'o1', text: '<p>A</p>' }, { id: 'o2' }, { id: 'o4' }], isCorrect: false,
+          choiceLabels: ['A', 'B', 'D'] },
+        { userId: 'u2', name: 'Asha', choice: ['o1'] },
+        { name: 'nobody' },
+      ] },
+    ] } }
+    expect(liRespondentsFrom(body)).toEqual([
+      { userId: 'u1', name: 'Chang', connected: true, choice: ['o1', 'o2', 'o4'], isCorrect: false },
+      { userId: 'u2', name: 'Asha', connected: true, choice: ['o1'], isCorrect: false },
+    ])
+  })
+
+  it('option groups: a person in two groups is listed once with both option ids', () => {
+    const body = { responderGroups: [
+      { optionId: 'o1', respondents: [{ userId: 'u1', name: 'Asha' }] },
+      { optionId: 'o2', respondents: [{ userId: 'u1', name: 'Asha' }, { userId: 'u2', name: 'Ravi' }] },
+      null,
+    ] }
+    expect(liRespondentsFrom(body)).toEqual([
+      { userId: 'u1', name: 'Asha', connected: true, choice: ['o1', 'o2'] },
+      { userId: 'u2', name: 'Ravi', connected: true, choice: ['o2'] },
+    ])
+  })
+
   describe('the file name', () => {
     it('from Content-Disposition, plain or RFC 5987', () => {
       expect(liReportFileName('attachment; filename="rts_b1_g1_respondents.csv"', ctx, 'RESPONDENTS')).toBe('rts_b1_g1_respondents.csv')
