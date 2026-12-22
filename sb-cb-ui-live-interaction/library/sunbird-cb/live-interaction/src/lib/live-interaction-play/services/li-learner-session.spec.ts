@@ -1,9 +1,13 @@
+import { Injector } from '@angular/core'
+import { MatSnackBar } from '@angular/material/snack-bar'
 import { BehaviorSubject, Observable, of, throwError } from 'rxjs'
+import { map } from 'rxjs/operators'
 import { LiLearnerHost } from '../models/li-learner.model'
 import { LiContext, LiRunStatus } from '../models/li-play.model'
 import { FakeRtsConnection } from './fake-rts-connection'
 import { LiLearnerSession } from './li-learner-session'
 import { liSocketConnectionFactory } from './rts-connection'
+import { liJoinResultFrom } from './li-validate'
 
 const CTX: LiContext = { programId: 'do_p', batchId: 'b1', sessionId: 's1', groupId: 'g1' }
 const OTHER: LiContext = { ...CTX, groupId: 'g2' }
@@ -488,6 +492,31 @@ describe('LiLearnerSession', () => {
       session.open(CTX)
       session.join()
       expect(session.screen()).toBe('ended')
+    })
+
+    it('200 with liveStatus RTS_RUN_ENDED on join → Ended, the message in a snackbar, no socket', () => {
+      const body = { id: 'api.rts.live-interaction.connect', params: { status: 'SUCCESSFUL', err: null, errmsg: null }, responseCode: 'OK', result: { liveStatus: 'RTS_RUN_ENDED', message: 'This live interaction ended on 22 Dec 2026' } }
+      const join = jest.fn(() => of(body).pipe(map(liJoinResultFrom)))
+      const factory = jest.fn(liSocketConnectionFactory)
+      const snackBar = { open: jest.fn() }
+      const injector = Injector.create({ providers: [{ provide: MatSnackBar, useValue: snackBar }] })
+      host = { getRtsCode: () => of('CODE'), join }
+      session = new LiLearnerSession(host, null, factory, injector)
+      session.open(CTX)
+      session.join()
+      expect(session.screen()).toBe('ended')
+      expect(snackBar.open).toHaveBeenCalledWith('This live interaction ended on 22 Dec 2026', undefined, { duration: 4000 })
+      expect(join).toHaveBeenCalledTimes(1)
+    })
+
+    it('200 with liveStatus RTS_SESSION_NOT_LIVE on join (no status lookup) → the coordinator has not started', () => {
+      const join = jest.fn(() => of({ result: { liveStatus: 'RTS_SESSION_NOT_LIVE' } }).pipe(map(liJoinResultFrom)))
+      host = { getRtsCode: () => of('CODE'), join }
+      session = new LiLearnerSession(host, null, liSocketConnectionFactory)
+      session.open(CTX)
+      session.join()
+      expect(session.screen()).toBe('started')
+      expect(session.codeProblem()).toBe('NOT_LIVE')
     })
 
     it('no join code → Connection lost; Rejoin asks again', () => {

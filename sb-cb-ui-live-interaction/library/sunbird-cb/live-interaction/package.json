@@ -1,6 +1,6 @@
 {
   "name": "@sunbird-cb/live-interaction",
-  "version": "0.0.2-cbrelease-4.8.43",
+  "version": "0.0.3-cbrelease-4.8.43",
   "dependencies": {
     "tslib": "^2.0.0"
   },

@@ -370,7 +370,7 @@ describe('LiCoordinatorComponent: Reports', () => {
     expect((card(3).querySelector('.li-rq-people-empty') as HTMLElement).textContent!.trim()).toBe('No responses')
   })
 
-  it('a respondents load error shows an inline Retry, which raises li-report-retry for the question and option', () => {
+  it('a respondents load error shows an inline Retry; on a graded multiple choice it reloads the whole question', () => {
     let fail = true
     getRespondents.mockImplementation(() => fail ? throwError(new Error('500')) : of([anita]))
     setup('ENDED')
@@ -379,10 +379,12 @@ describe('LiCoordinatorComponent: Reports', () => {
     expect(card(1).querySelector('.li-rq-people-error')).toBeTruthy()
     fail = false
     click('.li-rq-retry', card(1))
+    expect(getRespondents).toHaveBeenLastCalledWith(context, 1)
+    expect(card(1).querySelector('.li-rq-options')).toBeNull()
     expect(Array.from(card(1).querySelectorAll('.li-person-name')).map(name => name.textContent)).toEqual(['Anita Sharma'])
     expect(raised()).toEqual([
       { subType: 'reports', id: 'li-report-respondents-open', target: 'Q2' },
-      { subType: 'reports', id: 'li-report-retry', target: 'Q2', pageid: 'o1' },
+      { subType: 'reports', id: 'li-report-retry', target: 'Q2' },
     ])
   })
 

@@ -1,0 +1,34 @@
+<p *ngIf="mode === 'verdict' && answerKey.length" class="li-rg-key">
+  {{ labels.correctAnswer }}: <strong>{{ answerKey.join(' + ') }}</strong>
+</p>
+<section *ngFor="let group of groups; trackBy: trackByGroup" class="li-rg-card" [class.li-rg-card--grid]="layout === 'grid'"
+  [class.li-rg-card--correct]="group.correct"
+  [class.li-rg-card--incorrect]="group.kind === 'incorrect'" [attr.data-group-id]="group.id">
+  <header class="li-rg-head">
+    <ng-container *ngIf="group.kind === 'option'; else verdictHead">
+      <span class="li-rg-letter" aria-hidden="true">{{ group.letter }}</span>
+      <span class="li-rg-text" [title]="group.text">{{ group.text }}</span>
+      <span class="li-rg-count">{{ group.count }}</span>
+    </ng-container>
+    <ng-template #verdictHead>
+      <span class="li-rg-mark" aria-hidden="true">{{ group.kind === 'correct' ? '✓' : '✕' }}</span>
+      <span class="li-rg-text li-rg-text--verdict">{{ group.text }} · {{ group.count }}</span>
+    </ng-template>
+  </header>
+  <ng-container *ngIf="layout === 'grid' && group.rows.length">
+    <ul class="li-rg-grid">
+      <li *ngFor="let row of group.rows | slice:0:shown; trackBy: trackByRow" class="li-rg-cell"
+        [attr.data-user-id]="row.person.userId">
+        <span class="li-rg-cell-name" [title]="row.person.name">{{ row.person.name }}</span>
+        <span *ngIf="spacedLetters(row)" class="li-rg-cell-letters">{{ spacedLetters(row) }}</span>
+      </li>
+    </ul>
+    <button *ngIf="group.rows.length > shown" type="button" class="li-rg-more li-rg-more--grid"
+      (click)="more.emit(group)">{{ moreText(group) }}</button>
+  </ng-container>
+  <p *ngIf="layout !== 'grid' && group.rows.length" class="li-rg-names"><ng-container
+      *ngFor="let row of group.rows | slice:0:shown; let last = last; trackBy: trackByRow"><span class="li-rg-name"
+        [attr.data-user-id]="row.person.userId">{{ row.person.name }}<span *ngIf="row.letters" class="li-rg-letters">
+          ({{ row.letters }})</span></span><ng-container *ngIf="!last">, </ng-container></ng-container><button
+      *ngIf="group.rows.length > shown" type="button" class="li-rg-more" (click)="more.emit(group)">{{ moreText(group) }}</button></p>
+</section>

@@ -65,11 +65,60 @@ export function liValidateBody(options?: LiJoinOptions | null): { request: { act
   return { request: { action: liValidateAction(options), view: options && options.view === 'STAGE' ? 'STAGE' : 'DECK' } }
 }
 
-/** validate's response (the platform envelope, or its result) as the join result */
+/**
+ * The refusal codes connect may answer with as a 200 result's liveStatus instead of an HTTP error, e.g.
+ * {liveStatus: 'RTS_RUN_ENDED', message: 'This live interaction ended on 22 Dec 2026'}; the HTTP status each one
+ * had as an error
+ */
+const LI_REFUSAL_STATUSES: { [code: string]: number } = {
+  RUN_ENDED: 409,
+  BATCH_CLOSED: 409,
+  SESSION_NOT_LIVE: 409,
+  NOT_ENROLLED: 403,
+  FORBIDDEN: 403,
+  INVALID_CODE: 400,
+  TOO_MANY_REQUESTS: 429,
+}
+
+/** the name of the error liJoinResultFrom throws for a refusal that came back as a 200 result */
+export const LI_JOIN_REFUSED = 'LiJoinRefused'
+
+/**
+ * A 200 connect whose result's liveStatus is a refusal code (RTS_RUN_ENDED, RTS_SESSION_NOT_LIVE, …) as the refused
+ * call it stands for: shaped as the HTTP error (status, error.params.err = the code, error.params.errmsg = the
+ * result's message), so liJoinRefusal, liRunStatusFromRefusal and liValidateErrorMessage read it the same way; null
+ * when the result is not a refusal
+ */
+export function liJoinRefusalFromResult(body: any): any | null {
+  const result = body && body.result && typeof body.result === 'object' ? body.result : body || {}
+  const liveStatus = typeof result.liveStatus === 'string' ? result.liveStatus.trim().toUpperCase() : ''
+  const code = liveStatus.replace(/^RTS_/, '')
+  if (!liveStatus || !LI_REFUSAL_STATUSES[code]) {
+    return null
+  }
+  const envelope = body && body.result && typeof body.result === 'object' ? body : { result }
+  const message = typeof result.message === 'string' ? result.message : ''
+  return {
+    name: LI_JOIN_REFUSED,
+    status: LI_REFUSAL_STATUSES[code],
+    message: message || liveStatus,
+    error: { ...envelope, params: { ...(envelope.params || {}), err: liveStatus, errmsg: message } },
+  }
+}
+
+/**
+ * validate's response (the platform envelope, or its result) as the join result. A result whose liveStatus is a
+ * refusal code (liJoinRefusalFromResult) is thrown as that refusal, so a host's map(liJoinResultFrom) turns it into
+ * the error its callers handle: the ended or waiting screen, the message, and no socket or reconnect.
+ */
 export function liJoinResultFrom(body: any): RtsJoinResult {
+  const refusal = liJoinRefusalFromResult(body)
+  if (refusal) {
+    throw refusal
+  }
   const result = body && body.result && typeof body.result === 'object' ? body.result : body || {}
   const join: RtsJoinResult = { pass: typeof result.pass === 'string' ? result.pass : '' }
-  ;['role', 'roomKey', 'wsUrl', 'liveStatus', 'view', 'rtsCode', 'qrImage', 'qrData', 'title', 'launchedOn', 'userName'].forEach(key => {
+  ;['role', 'roomKey', 'wsUrl', 'liveStatus', 'view', 'rtsCode', 'qrImage', 'qrData', 'title', 'launchedOn', 'userName', 'message'].forEach(key => {
     if (result[key] !== undefined && result[key] !== null && result[key] !== '') {
       (join as any)[key] = result[key]
     }
@@ -92,7 +141,7 @@ export function liValidateErrorMessage(error: any): string {
 
 /** the run's status from a successful validate: liveStatus, LIVE when it does not say (validate let the user in) */
 export function liRunStatusFromJoin(join: RtsJoinResult | null | undefined): LiRunStatus {
-  const status = join && join.liveStatus ? String(join.liveStatus).toUpperCase() : ''
+  const status = join && join.liveStatus ? String(join.liveStatus).toUpperCase().replace(/^RTS_/, '') : ''
   return RUN_STATUSES.indexOf(status as LiRunStatus) >= 0 ? status as LiRunStatus : 'LIVE'
 }
 

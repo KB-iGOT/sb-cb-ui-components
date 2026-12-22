@@ -11,5 +11,6 @@
     <span *ngIf="idText" class="li-person-id">{{ idText }}</span>
     <span *ngIf="time" class="li-person-time">{{ time }}</span>
     <sb-uic-li-status-pill *ngIf="chip" [kind]="chip" [label]="chipLabel"></sb-uic-li-status-pill>
+    <ng-content></ng-content>
   </span>
 </div>

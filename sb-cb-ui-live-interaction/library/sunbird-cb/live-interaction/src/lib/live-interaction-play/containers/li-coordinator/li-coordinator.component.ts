@@ -15,7 +15,7 @@ import {
   signal,
 } from '@angular/core'
 import { formatDate } from '@angular/common'
-import { MatDialog } from '@angular/material/dialog'
+import { MatDialog, MatDialogRef } from '@angular/material/dialog'
 import { MatSnackBar } from '@angular/material/snack-bar'
 import { Observable, Subscription, of } from 'rxjs'
 import { take } from 'rxjs/operators'
@@ -51,6 +51,7 @@ import { LiStageChannel } from '../../services/li-stage-channel'
 import { LI_RUN_MEMORY, LiRunMemory } from '../../services/li-run-memory'
 import {
   liCorrectIds,
+  liOptionImageAlt,
   liPlayQuestionFrom,
   liPlayQuestionFromPush,
   liPushQuestionBody,
@@ -58,7 +59,17 @@ import {
 } from '../../services/rts-adapter'
 import { RTS_ERROR_TIMEOUT, RtsConnection, RtsRequestError, liSocketConnectionFactory } from '../../services/rts-connection'
 import { RtsSessionStore } from '../../services/rts-session.store'
+import {
+  LiRespondentGroup,
+  LiRespondentGroupRow,
+  LiRespondentGroupsMode,
+} from '../../ui/li-respondent-groups/li-respondent-groups.component'
+import {
+  LiRespondentsDialogComponent,
+  LiRespondentsDialogData,
+} from '../../ui/li-respondents-dialog/li-respondents-dialog.component'
 import { liValidateErrorMessage } from '../../services/li-validate'
+import { liJoinErrorCode } from '../../services/li-learner-screen'
 import { LiReportDownloadType, liReportRefusal } from '../../services/li-report-api'
 import {
   LI_TELEMETRY_ACTIONS,
@@ -104,7 +115,7 @@ export interface LiCoordinatorBanner {
   action: string | null
 }
 
-/** One respondent in the deck's participants panel (B8) */
+/** One respondent in the deck's "Who responded" panel (B8) */
 export interface LiRespondentRow {
   person: LiPerson
   /** "00:12 ago"; '' without a time */
@@ -128,12 +139,44 @@ export function liSameContext(a: LiContext | null | undefined, b: LiContext | nu
 
 const LI_COORDINATOR_TABS: LiCoordinatorTab[] = ['lobby', 'deck', 'reports']
 
+/** A, B, … for an option's position */
+function optionLetter(index: number): string {
+  return String.fromCharCode(65 + index)
+}
+
+/** the letters of the given option ids, in option order; an id the question doesn't have is left out */
+function optionLetters(question: LiPlayQuestion, ids: string[]): string[] {
+  return question.options
+    .map((option, index) => ids.indexOf(option.id) >= 0 ? optionLetter(index) : '')
+    .filter(letter => !!letter)
+}
+
+/** the same set of option ids, in any order */
+function sameIds(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every(id => b.indexOf(id) >= 0)
+}
+
 /** a completed question's position: questionIndex (B14), else its questionId looked up in the form's ids */
 function summaryIndex(summary: LiPushSummary, formIds: string[]): number | null {
   if (typeof summary.questionIndex === 'number') {
     return summary.questionIndex
   }
   return liQuestionIndexFromId(summary.questionId, formIds)
+}
+
+/** a completed question's respondent as the run memory keeps it: only what the "Who responded" cards show */
+function rememberedRespondent(person: LiPerson): LiPerson {
+  const kept: LiPerson = { userId: person.userId, name: person.name, connected: person.connected }
+  if (Array.isArray(person.choice)) {
+    kept.choice = person.choice.slice()
+  }
+  if (typeof person.isCorrect === 'boolean') {
+    kept.isCorrect = person.isCorrect
+  }
+  if (Array.isArray(person.words)) {
+    kept.words = person.words.slice()
+  }
+  return kept
 }
 
 /** how often "1 min ago" is refreshed */
@@ -353,10 +396,98 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     return people.map(person => ({ person, time: this.clock.relative(person.joinedAt, this.labels, now) }))
   })
 
-  /** "{n} learners responded": the header of the panel, above the respondents when B8 lists them */
+  /** the "Who responded" layout: option cards for a choice question, "Name: words" lines for a word cloud, else names */
+  readonly respondentsLayout = computed<'groups' | 'words' | 'list'>(() => {
+    const type = this.cursorQuestion() ? (this.cursorQuestion() as LiPlayQuestion).type : null
+    return type === 'SINGLE' || type === 'MULTI' ? 'groups' : type === 'WORD_CLOUD' ? 'words' : 'list'
+  })
+
+  /**
+   * the cursor question's answer key (option ids) for the "Who responded" cards: the form's key, else the live push's
+   * (ANSWER_REVEALED / SESSION_STATE), else the completed question's summary. A poll has none, so never shows green
+   */
+  readonly respondentAnswerKey = computed<string[]>(() => {
+    const question = this.cursorQuestion()
+    if (!question || question.mode === 'POLL' || (question.type !== 'SINGLE' && question.type !== 'MULTI')) {
+      return []
+    }
+    if (question.correctIds.length) {
+      return question.correctIds
+    }
+    if (this.cursorIsLive()) {
+      return liCorrectIds(question.options, this.store.correct())
+    }
+    const summary = this.cursorSummary()
+    return summary ? liCorrectIds(question.options, summary.correct || null) : []
+  })
+
+  /** the answer key as letters, for the verdict view's "Correct answer: A + B" line */
+  readonly respondentAnswerKeyLetters = computed<string[]>(() => {
+    const question = this.cursorQuestion()
+    const key = this.respondentAnswerKey()
+    return question ? optionLetters(question, key) : []
+  })
+
+  /**
+   * graded multiple choice with an answer key: always the ✓ Correct / ✕ Incorrect groups, live from the first answer
+   * (no reveal needed, the coordinator knows the key) and on a completed question; single choice and polls: one card
+   * per option
+   */
+  readonly respondentsMode = computed<LiRespondentGroupsMode>(() => {
+    const question = this.cursorQuestion()
+    const verdict = !!question && question.type === 'MULTI' && question.mode !== 'POLL'
+      && this.respondentAnswerKey().length > 0
+    return verdict ? 'verdict' : 'options'
+  })
+
+  /**
+   * the "Who responded" cards of a choice question, from the same people as respondentRows (live: the store; completed:
+   * the summary). Options mode: one card per option, empty ones included; a person shows under every option they
+   * chose and an unknown option id is ignored here (still counted above). Verdict mode: the Correct and Incorrect
+   * groups; isCorrect comes from the server, or, when null, from comparing the choice with the key
+   */
+  readonly respondentGroups = computed<LiRespondentGroup[]>(() => {
+    const question = this.cursorQuestion()
+    if (!question || (question.type !== 'SINGLE' && question.type !== 'MULTI')) {
+      return []
+    }
+    const rows = this.respondentRows()
+    const key = this.respondentAnswerKey()
+    if (this.respondentsMode() === 'verdict') {
+      // as in options mode, a row with no choice and no server verdict shows on no card (still counted above)
+      const judged = rows.filter(row => (row.person.choice || []).length > 0 || typeof row.person.isCorrect === 'boolean')
+      const verdictRows: LiRespondentGroupRow[] = judged.map(row => {
+        const choice = row.person.choice || []
+        const verdict = typeof row.person.isCorrect === 'boolean' ? row.person.isCorrect : sameIds(choice, key)
+        return { ...row, letters: optionLetters(question, choice).join(', '), verdict }
+      })
+      const right = verdictRows.filter(row => row.verdict)
+      const wrong = verdictRows.filter(row => !row.verdict)
+      return [
+        { id: 'correct', kind: 'correct', text: this.labels.respondentsCorrect, correct: true, count: right.length, rows: right },
+        { id: 'incorrect', kind: 'incorrect', text: this.labels.respondentsIncorrect, correct: false, count: wrong.length,
+          rows: wrong },
+      ]
+    }
+    return question.options.map((option, index) => {
+      const chosen = rows.filter(row => (row.person.choice || []).indexOf(option.id) >= 0)
+      return {
+        id: option.id,
+        kind: 'option' as const,
+        letter: optionLetter(index),
+        text: liOptionImageAlt(option.text, index, this.labels.optionImageAlt),
+        correct: key.indexOf(option.id) >= 0,
+        count: chosen.length,
+        rows: chosen,
+      }
+    })
+  })
+
+  /** "{n} people responded": the header of the panel, above the respondents when B8 lists them */
   readonly respondedCountText = computed(() => {
     const listed = this.config.features.respondents ? this.respondentRows().length : 0
-    return this.labels.respondedCount.replace('{n}', String(Math.max(this.cardCounts().responded, listed)))
+    const count = Math.max(this.cardCounts().responded, listed)
+    return count === 1 ? this.labels.respondedCountOne : this.labels.respondedCount.replace('{n}', String(count))
   })
 
   private readonly cardCounts = computed(() => {
@@ -517,6 +648,10 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   /** a tab was asked for (?tab=) or picked: a run that has ended then does not switch to Reports by itself */
   private tabGiven = false
   private destroyed = false
+  /** the open "+N more" dialog, closed with the coordinator */
+  private respondentsDialog: MatDialogRef<LiRespondentsDialogComponent> | null = null
+  /** the read's LIVE was acted on once for this run (rejoin), so a failed rejoin leaves Launch in place */
+  private liveRejoinTried = false
   private readonly subs = new Subscription()
   /** the work for the current context; dropped when the context changes */
   private runSubs = new Subscription()
@@ -631,6 +766,10 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.runSubs.unsubscribe()
     this.dropReportLoad()
     this.dropDownload()
+    if (this.respondentsDialog) {
+      this.respondentsDialog.close()
+      this.respondentsDialog = null
+    }
     // leaving the page (not a refresh, which never gets here): nothing to rejoin
     this.runMemory.clear(this.rtsCode())
     this.connection.leave()
@@ -964,6 +1103,17 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     return row.person.userId
   }
 
+  /** "+N more" on a "Who responded" card: everyone in that group, as a snapshot of when it opened */
+  openRespondents(group: LiRespondentGroup): void {
+    this.respondentsDialog = this.dialog.open<LiRespondentsDialogComponent, LiRespondentsDialogData>(
+      LiRespondentsDialogComponent, {
+        width: '420px',
+        autoFocus: false,
+        ariaLabelledBy: 'li-rd-title',
+        data: { group, labels: this.labels },
+      })
+  }
+
   trackByTab(_index: number, tab: { key: LiCoordinatorTab }): string {
     return tab.key
   }
@@ -999,6 +1149,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       this.tabChange.emit('reports')
       this.syncReport()
     }
+    this.rejoinLiveRun()
   }
 
   private onRtsCode(code: string): void {
@@ -1009,6 +1160,23 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.rtsCode.set(code)
     this.stageChannel.open(code)
     this.resumeFromMemory(code)
+    this.rejoinLiveRun()
+  }
+
+  /**
+   * The read says the run is already live (launched from another tab or device, or this tab's memory is gone): the
+   * coordinator rejoins at once, as after a refresh, instead of showing Launch. Waits for both the read and the key.
+   */
+  private rejoinLiveRun(): void {
+    const status = String((this.group() || {} as LiQuestionGroupDetail).liveStatus || '').toUpperCase()
+    if (this.liveRejoinTried || (status !== 'LIVE' && status !== 'PAUSED') || !this.rtsCode()) {
+      return
+    }
+    this.liveRejoinTried = true
+    if (this.store.connection() !== 'open' && !this.launching() && !this.rejoining()) {
+      this.rejoining.set(true)
+      this.validateAndConnect()
+    }
   }
 
   /**
@@ -1041,10 +1209,13 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       return
     }
     if (status === 'LIVE' || status === 'PAUSED') {
-      // what the deck shows read-only; the respondents' names stay out of the tab's storage
+      // what the deck shows read-only. SESSION_STATE.questions carries no names (protocol §6.1), so the completed
+      // questions' "Who responded" cards survive a refresh only from here: just what the cards show is kept
       const pushes = this.store.pushes().map(summary => {
         const kept = { ...summary }
-        delete kept.respondents
+        if (Array.isArray(summary.respondents)) {
+          kept.respondents = summary.respondents.map(rememberedRespondent)
+        }
         return kept
       })
       this.runMemory.write(code, { roomId: this.store.state().roomId, launched: true, pushes })
@@ -1082,15 +1253,23 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       },
       error: (error: any) => {
         if (run === this.run && !this.destroyed) {
+          const message = liValidateErrorMessage(error)
+          if (liJoinErrorCode(error).replace(/^RTS_/, '') === 'RUN_ENDED') {
+            // connect says this run is over (RTS_RUN_ENDED, as an error or a 200 liveStatus): the ended view, with
+            // connect's message; no socket. A closed batch keeps the lobby and its message, as before
+            this.markGroupEnded()
+          }
           if (this.rejoining()) {
-            // the remembered run could not be rejoined (ended, or no longer ours): the lobby, with Launch, quietly
+            // the remembered run could not be rejoined (ended, or no longer ours): the lobby, with Launch, and
+            // connect's message when it gave one
             this.rejoining.set(false)
             this.runMemory.clear(code)
             this.startOnOpen = false
             this.launching.set(false)
+            this.toast(message)
             return
           }
-          this.launchFailed(liValidateErrorMessage(error))
+          this.launchFailed(message)
         }
       },
     }))
@@ -1122,6 +1301,14 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
+  /** the read's status as ENDED (connect said the run is over), so the screen shows the end */
+  private markGroupEnded(): void {
+    const group = this.group()
+    if (group && String(group.liveStatus || '').toUpperCase() !== 'ENDED') {
+      this.group.set({ ...group, liveStatus: 'ENDED' })
+    }
+  }
+
   private launchFailed(message: string): void {
     this.startOnOpen = false
     this.launching.set(false)
@@ -1145,6 +1332,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.store.reset()
     this.telemetry.setContext(null)
     this.started = false
+    this.liveRejoinTried = false
     this.cursor.set(0)
     this.pending.set(null)
     this.extendedEnd = null

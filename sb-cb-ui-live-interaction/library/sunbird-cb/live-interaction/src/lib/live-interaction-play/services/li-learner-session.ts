@@ -1,4 +1,5 @@
 import { Inject, Injectable, Injector, OnDestroy, Optional, computed, signal } from '@angular/core'
+import { MatSnackBar } from '@angular/material/snack-bar'
 import { Observable, Subject, Subscription, throwError } from 'rxjs'
 import { catchError, take } from 'rxjs/operators'
 import {
@@ -36,6 +37,7 @@ import {
 import { liPlayQuestionFromPush } from './rts-adapter'
 import { RtsConnection, RtsRequestError, liSocketConnectionFactory } from './rts-connection'
 import { RtsSessionStore } from './rts-session.store'
+import { liValidateErrorMessage } from './li-validate'
 
 const RUN_STATUSES: LiRunStatus[] = ['WAITING', 'LIVE', 'PAUSED', 'ENDED']
 
@@ -141,6 +143,7 @@ export class LiLearnerSession implements OnDestroy {
   private codeSub: Subscription | null = null
   /** the 6-digit code the learner joined with; sent with every JOIN of this run (reconnects too) */
   private joinCode = ''
+  private readonly injector: Injector | null
 
   constructor(
     @Inject(LI_LEARNER_HOST) host: LiLearnerHost,
@@ -149,6 +152,7 @@ export class LiLearnerSession implements OnDestroy {
     @Optional() injector?: Injector | null,
   ) {
     this.user = injector ? new LiCurrentUser(injector) : null
+    this.injector = injector || null
     this.host = host
     this.config = resolveLiPlayConfig(configInput)
     this.connectionFactory = connectionFactory || liSocketConnectionFactory
@@ -353,6 +357,7 @@ export class LiLearnerSession implements OnDestroy {
             this.connection.close()
           }
           this.onJoinRefused(refusal)
+          this.showMessage(liValidateErrorMessage(error))
         }
         return throwError(error)
       })),
@@ -396,6 +401,14 @@ export class LiLearnerSession implements OnDestroy {
     this.preStatusSignal.set(refusal === 'ENDED' ? 'ENDED' : 'WAITING')
     if (refusal === 'NOT_LIVE') {
       this.startPolling()
+    }
+  }
+
+  /** connect's message (e.g. "This live interaction ended on …") in a snackbar, when there is one */
+  private showMessage(message: string): void {
+    const snackBar = message && this.injector ? this.injector.get(MatSnackBar, null) : null
+    if (snackBar) {
+      snackBar.open(message, undefined, { duration: 4000 })
     }
   }
 

@@ -33,10 +33,10 @@
     <section *ngIf="open()" class="li-rq-panel" [id]="uid + '-panel'">
       <p class="li-rq-panel-hint">
         <mat-icon aria-hidden="true">lock</mat-icon>
-        <span>{{ labels.respondentsHint }}</span>
+        <span>{{ showsOptions ? labels.respondentsHint : labels.respondentsVerdictHint }}</span>
       </p>
-      <div class="li-rq-panel-body" [class.li-rq-panel-body--choice]="isChoice">
-        <ul *ngIf="isChoice" class="li-rq-options">
+      <div class="li-rq-panel-body" [class.li-rq-panel-body--choice]="showsOptions">
+        <ul *ngIf="showsOptions" class="li-rq-options">
           <li *ngFor="let row of optionRows; let i = index; trackBy: trackByOption">
             <button type="button" class="li-rq-option" [class.li-rq-option--selected]="selected() === row.id"
               [class.li-rq-option--correct]="row.correct" [attr.aria-pressed]="selected() === row.id"
@@ -61,7 +61,11 @@
             </div>
             <ng-container *ngSwitchDefault>
               <p *ngIf="!current().people.length" class="li-rq-people-empty">{{ labels.reportNoResponses }}</p>
-              <ul *ngIf="current().people.length" class="li-rq-people-list">
+              <sb-uic-li-respondent-groups *ngIf="current().people.length && verdictGroups().length"
+                class="li-rq-verdict" mode="verdict" layout="grid" [groups]="verdictGroups()" [labels]="labels"
+                (more)="openRespondents($event)">
+              </sb-uic-li-respondent-groups>
+              <ul *ngIf="current().people.length && !verdictGroups().length" class="li-rq-people-list">
                 <li *ngFor="let person of current().people; trackBy: trackByUser" class="li-rq-person"
                   [attr.data-user-id]="person.userId">
                   <sb-uic-li-person-row [name]="person.name" [avatarUrl]="person.avatarUrl || null"

@@ -48,42 +48,6 @@
   gap: li('gap');
 }
 
-.li-stage-join ::ng-deep .li-qr-code-label {
-  font-size: 18px;
-}
-
-.li-stage-join ::ng-deep .li-qr-code-value {
-  font-size: 56px;
-  line-height: 64px;
-}
-
-.li-stage-code {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 320px;
-  border-radius: li('radius');
-  background: li('qr-panel');
-  color: #ffffff;
-}
-
-.li-stage-code-label {
-  font-size: 20px;
-  opacity: 0.85;
-}
-
-.li-stage-code-value {
-  font-family: li('font-heading');
-  font-size: 96px;
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: 0.12em;
-  word-break: break-all;
-}
-
 .li-stage-join-text {
   display: flex;
   flex-wrap: wrap;

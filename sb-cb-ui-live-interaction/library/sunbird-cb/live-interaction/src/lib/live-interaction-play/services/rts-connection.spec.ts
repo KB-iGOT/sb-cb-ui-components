@@ -1,4 +1,6 @@
 import { Observable, of, throwError } from 'rxjs'
+import { map } from 'rxjs/operators'
+import { liJoinResultFrom } from './li-validate'
 import { LiConnectionState, RtsCloseInfo, RtsFrame, RtsJoinResult } from '../models/li-play.model'
 import { LiPlayHost, resolveLiPlayConfig } from '../tokens/li-play.tokens'
 import {
@@ -167,6 +169,16 @@ describe('RtsSocketConnection', () => {
 
   it.each(['RTS_RUN_ENDED', 'RTS_BATCH_CLOSED'])('stops for good when validate says %s: no retry, the run is ended', code => {
     joinResult = () => throwError({ status: 409, error: { params: { err: code } } })
+    connection.connect('ABC123')
+    expect(connection.state).toBe('closed')
+    expect(closes).toEqual([{ code: 1000, willRetry: false, gaveUp: false, ended: true }])
+    jest.advanceTimersByTime(120000)
+    expect(host.join).toHaveBeenCalledTimes(1)
+    expect(sockets.length).toBe(0)
+  })
+
+  it.each(['RTS_RUN_ENDED', 'RTS_BATCH_CLOSED'])('stops for good when connect answers 200 with liveStatus %s: no socket, no retry', liveStatus => {
+    joinResult = () => of({ result: { liveStatus, message: 'Ended' } }).pipe(map(body => liJoinResultFrom(body)))
     connection.connect('ABC123')
     expect(connection.state).toBe('closed')
     expect(closes).toEqual([{ code: 1000, willRetry: false, gaveUp: false, ended: true }])

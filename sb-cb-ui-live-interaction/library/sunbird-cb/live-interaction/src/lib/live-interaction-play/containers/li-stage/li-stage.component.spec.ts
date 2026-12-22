@@ -164,8 +164,8 @@ describe('LiStageComponent', () => {
     const page = element.textContent || ''
     PEOPLE.forEach(person => expect(page).not.toContain(person.name))
     expect(element.querySelector('sb-uic-li-person-row')).toBeNull()
-    // open-ended cards read Anonymous
-    all('.li-answer-name').forEach(name => expect(name.textContent!.trim()).toBe('Anonymous'))
+    // open-ended cards carry the answer alone: no name, no "Anonymous"
+    expect(all('.li-answer-name').length).toBe(0)
   }
 
   beforeEach(() => {
@@ -210,14 +210,14 @@ describe('LiStageComponent', () => {
   })
 
   describe('launched, nothing pushed', () => {
-    it('shows the sharp QR, the join code, "N joined" and "Waiting to start"', () => {
+    it('shows the sharp QR without the join code, "N joined" and "Waiting to start"', () => {
       setup({ fake: { status: 'WAITING' } })
       emit({ event: 'SESSION_STARTED', data: { status: 'LIVE' } })
       expect(screen()).toBe('qr')
       expect(element.querySelector('.li-qr-card--blurred')).toBeNull()
       expect((element.querySelector('.li-qr-image') as HTMLImageElement).getAttribute('src')).toBe('qr.png')
-      expect(text('.li-qr-code-value')).toBe('482761')
-      expect(text('.li-qr-code-label')).toBe('Join code')
+      expect(element.querySelector('.li-qr-code')).toBeNull()
+      expect(text('.li-stage')).not.toContain('482761')
       expect(text('.li-stage-joined-text')).toBe('3 joined')
       expect(text('.li-stage-waiting-start')).toBe('Waiting to start')
       emit({ event: 'PARTICIPANT_JOINED', data: { userId: 'u4', name: 'Arjun Mehta', connected: 4 } })
@@ -226,12 +226,12 @@ describe('LiStageComponent', () => {
       expect(text('.li-stage')).not.toContain('Arjun Mehta')
     })
 
-    it('shows the code alone without a QR image', () => {
+    it('shows no join code without a QR image either', () => {
       setup({ qrUrl: '' })
       expect(screen()).toBe('qr')
       expect(element.querySelector('sb-uic-li-qr-panel')).toBeNull()
-      expect(text('.li-stage-code-value')).toBe('482761')
-      expect(text('.li-stage-code-label')).toBe('Join code')
+      expect(text('.li-stage')).not.toContain('482761')
+      expect(text('.li-stage-joined-text')).toBe('3 joined')
     })
 
     it('validates as the stage (JOIN, STAGE) and opens the socket with that pass', () => {
@@ -245,7 +245,7 @@ describe('LiStageComponent', () => {
     it('shows the QR image validate returns, without asking the host for one', () => {
       setup({ join: jest.fn(() => of({ pass: 'p', role: 'COORDINATOR', rtsCode: '482761', qrImage: 'data:image/png;base64,QR' })) })
       expect((element.querySelector('.li-qr-image') as HTMLImageElement).getAttribute('src')).toBe('data:image/png;base64,QR')
-      expect(text('.li-qr-code-value')).toBe('482761')
+      expect(element.querySelector('.li-qr-code')).toBeNull()
       expect(host.getQrImageUrl).not.toHaveBeenCalled()
     })
 
@@ -254,7 +254,7 @@ describe('LiStageComponent', () => {
       setup({ getRtsCode: jest.fn(() => of(roomKey)), qrUrl: '', join: jest.fn(() => of({ pass: 'p', role: 'COORDINATOR' })) })
       expect(screen()).toBe('qr')
       expect(text('.li-stage')).not.toContain(roomKey)
-      expect(element.querySelector('.li-stage-code')).toBeNull()
+      expect(element.querySelector('.li-qr-code')).toBeNull()
     })
 
     it('opened before Launch, reads the code once the room goes live', () => {
@@ -266,7 +266,7 @@ describe('LiStageComponent', () => {
       expect(join).toHaveBeenCalledTimes(1)
       emit({ event: 'SESSION_STARTED', data: { status: 'LIVE' } })
       expect(join).toHaveBeenCalledTimes(2)
-      expect(text('.li-qr-code-value')).toBe('482761')
+      expect(component.joinCode()).toBe('482761')
       expect((element.querySelector('.li-qr-image') as HTMLImageElement).getAttribute('src')).toBe('data:qr')
       emit({ event: 'PARTICIPANT_JOINED', data: { userId: 'u4', name: 'Arjun Mehta', connected: 4 } })
       expect(join).toHaveBeenCalledTimes(2)
@@ -331,7 +331,6 @@ describe('LiStageComponent', () => {
       expect(text('.li-answer-text')).toBe('Use <b>examples</b>')
       expect(element.querySelector('.li-answer-text b')).toBeNull()
       expect(text('.li-answer-time')).toBe('00:00 ago')
-      expect(text('.li-answer-name')).toBe('Anonymous')
       expectNoNames()
     })
 
@@ -386,7 +385,7 @@ describe('LiStageComponent', () => {
       expect(screen()).toBe('live')
       coordinatorTab('SHOW_QR')
       expect(screen()).toBe('qr')
-      expect(text('.li-qr-code-value')).toBe('482761')
+      expect(element.querySelector('.li-qr-image')).toBeTruthy()
       // the same question carries on: still the QR
       emit({ event: 'LIVE_RESULTS', data: { pushId: 'p1', total: 1, counts: [1, 0, 0] } })
       emit({ event: 'ANSWERS_STOPPED', data: { pushId: 'p1' } })

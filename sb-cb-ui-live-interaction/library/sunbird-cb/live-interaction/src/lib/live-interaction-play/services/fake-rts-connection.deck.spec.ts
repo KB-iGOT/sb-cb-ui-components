@@ -224,11 +224,51 @@ describe('FakeRtsConnection: the Question Deck', () => {
     expect(state.pushes).toEqual([{ pushId: 'push-1', questionId: 'Q1', questionIndex: 0, closedAt: expect.any(Number), total: 1 }])
   })
 
+  it('sends the answer in ANSWER_RECEIVED: choice ids and verdict for choice, words for a word cloud, nothing for open-ended', async () => {
+    make({ features: { respondents: true }, participants: [{ userId: 'u1', name: 'Anita', connected: true }, { userId: 'u2', name: 'Rahul', connected: true }] })
+    await fake.request('PUSH_QUESTION', singleBody)
+    fake.submitAnswer('u1', { choice: [1] })
+    expect(last('ANSWER_RECEIVED').data).toEqual({ pushId: 'push-1', questionId: 'Q1', userId: 'u1', name: 'Anita', answeredOn: expect.any(Number), choice: ['oB'], isCorrect: true })
+    fake.submitAnswer('u2', { choice: [2] })
+    expect(last('ANSWER_RECEIVED').data).toEqual(expect.objectContaining({ choice: ['oC'], isCorrect: false }))
+    await fake.request('PUSH_QUESTION', { questionId: 'Q3', question: { type: 'SINGLE', mode: 'POLL', text: 'Feel?', options: [{ id: 'g', text: 'Good' }, { id: 'm', text: 'Meh' }] } })
+    fake.submitAnswer('u1', { choice: [0] })
+    expect(last('ANSWER_RECEIVED').data).toEqual(expect.objectContaining({ choice: ['g'], isCorrect: null }))
+    await fake.request('PUSH_QUESTION', { questionId: 'Q4', question: { type: 'WORD_CLOUD', text: 'Words', options: [] } })
+    fake.submitAnswer('u1', { words: ['Agile'] })
+    expect(last('ANSWER_RECEIVED').data).toEqual(expect.objectContaining({ words: ['agile'] }))
+    await fake.request('PUSH_QUESTION', { questionId: 'Q5', question: { type: 'TEXT', text: 'Why', options: [] } })
+    fake.submitAnswer('u1', { text: 'Because' })
+    expect(last('ANSWER_RECEIVED').data).toEqual({ pushId: 'push-4', questionId: 'Q5', userId: 'u1', name: 'Anita', answeredOn: expect.any(Number) })
+  })
+
+  it('rebuilds who responded per option in SESSION_STATE responderGroups, and responders for the other types', async () => {
+    make({ features: { respondents: true }, participants: [{ userId: 'u1', name: 'Anita', connected: true }, { userId: 'u2', name: 'Rahul', connected: true }] })
+    await fake.request('PUSH_QUESTION', { ...singleBody, question: { ...singleBody.question, type: 'MULTI', correctOptionIds: ['oA', 'oB'] } })
+    fake.submitAnswer('u1', { choice: [0, 1] })
+    fake.submitAnswer('u2', { choice: [1, 2] })
+    const groups = fake.sessionState().data.currentPush.responderGroups
+    expect(groups.map((group: any) => [group.optionId, group.label, group.text, group.correct, group.count])).toEqual([
+      ['oA', 'A', 'A', true, 1], ['oB', 'B', 'B', true, 2], ['oC', 'C', 'C', false, 1],
+    ])
+    expect(groups[1].respondents).toEqual([
+      { userId: 'u1', name: 'Anita', answeredOn: expect.any(Number), choice: ['oA', 'oB'], isCorrect: true },
+      { userId: 'u2', name: 'Rahul', answeredOn: expect.any(Number), choice: ['oB', 'oC'], isCorrect: false },
+    ])
+    await fake.request('PUSH_QUESTION', { questionId: 'Q4', question: { type: 'WORD_CLOUD', text: 'Words', options: [] } })
+    fake.submitAnswer('u1', { words: ['lean'] })
+    const cloud = fake.sessionState().data.currentPush
+    expect(cloud.responderGroups).toBeUndefined()
+    expect(cloud.responders).toEqual([{ userId: 'u1', name: 'Anita', answeredOn: expect.any(Number), words: ['lean'] }])
+  })
+
   it('leaves out respondents and pushes without their features', async () => {
     make()
     await fake.request('PUSH_QUESTION', singleBody)
     const state = fake.sessionState().data
     expect(state.currentPush.respondents).toBeUndefined()
+    expect(state.currentPush.responderGroups).toBeUndefined()
+    expect(state.currentPush.responders).toBeUndefined()
     expect(state.pushes).toBeUndefined()
   })
 

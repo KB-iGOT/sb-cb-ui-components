@@ -1,0 +1,211 @@
+@use '../../styles/li-play-tokens' as *;
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: li('font-body');
+  color: li('text');
+}
+
+.li-rg-key {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+
+  strong {
+    color: li('correct');
+  }
+}
+
+.li-rg-card {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  padding: 10px 12px;
+  border: 1px solid li('border');
+  border-radius: li('radius');
+  background: li('surface');
+
+  &--correct {
+    border-color: li('correct');
+    background: li('completed-bg');
+  }
+
+  &--incorrect {
+    border-color: li('error');
+    background: li('error-bg');
+  }
+}
+
+.li-rg-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.li-rg-letter,
+.li-rg-mark {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: li('primary-soft');
+  font-size: 12px;
+  font-weight: 700;
+  color: li('primary');
+}
+
+.li-rg-card--correct .li-rg-letter,
+.li-rg-card--correct .li-rg-mark {
+  background: li('correct');
+  color: #ffffff;
+}
+
+.li-rg-card--incorrect .li-rg-mark {
+  background: li('error');
+  color: #ffffff;
+}
+
+.li-rg-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.li-rg-count {
+  flex: 0 0 auto;
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: li('radius-pill');
+  background: li('primary-soft');
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  color: li('primary');
+}
+
+.li-rg-card--correct .li-rg-count {
+  background: li('surface');
+  color: li('correct');
+}
+
+// names only, comma-separated: no avatar, no time
+.li-rg-names {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: li('text');
+  overflow-wrap: anywhere;
+}
+
+.li-rg-name {
+  @include li-fade-in;
+}
+
+.li-rg-letters {
+  font-weight: 600;
+  white-space: nowrap;
+  color: li('text-muted');
+}
+
+// grid layout (Reports): the card stays white with its coloured border; each person is one cell tinted in the
+// group's colour, all its text in one matching colour, the name left and the letters right
+.li-rg-card--grid {
+  padding: 12px 16px;
+  background: li('surface');
+}
+
+.li-rg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+
+  @media (max-width: 599px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.li-rg-cell {
+  @include li-fade-in;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: li('radius');
+  background: li('primary-soft');
+  font-size: 13px;
+  line-height: 20px;
+  color: li('primary');
+}
+
+.li-rg-card--correct .li-rg-cell {
+  background: li('completed-bg');
+  color: li('correct');
+}
+
+.li-rg-card--incorrect .li-rg-cell {
+  background: li('error-bg');
+  color: li('error');
+}
+
+.li-rg-cell-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.li-rg-cell-letters {
+  flex: 0 0 auto;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+  word-spacing: 4px;
+}
+
+button.li-rg-more--grid {
+  display: block;
+  margin: 8px 0 0;
+}
+
+button.li-rg-more {
+  margin: 0 0 0 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: li('font-body');
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 20px;
+  color: li('primary');
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid li('primary');
+    outline-offset: 2px;
+  }
+}

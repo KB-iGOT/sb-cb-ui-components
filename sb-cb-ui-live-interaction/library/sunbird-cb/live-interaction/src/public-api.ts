@@ -38,6 +38,8 @@ export * from './lib/live-interaction-play/ui/li-option-bars/li-option-bars.comp
 export * from './lib/live-interaction-play/ui/li-word-cloud/li-word-cloud.component'
 export * from './lib/live-interaction-play/ui/li-text-answers/li-text-answers.component'
 export * from './lib/live-interaction-play/ui/li-results/li-results.component'
+export * from './lib/live-interaction-play/ui/li-respondent-groups/li-respondent-groups.component'
+export * from './lib/live-interaction-play/ui/li-respondents-dialog/li-respondents-dialog.component'
 export * from './lib/live-interaction-play/ui/li-countdown/li-countdown.component'
 export * from './lib/live-interaction-play/ui/li-timer-control/li-timer-control.component'
 export * from './lib/live-interaction-play/ui/li-live-results-card/li-live-results-card.component'

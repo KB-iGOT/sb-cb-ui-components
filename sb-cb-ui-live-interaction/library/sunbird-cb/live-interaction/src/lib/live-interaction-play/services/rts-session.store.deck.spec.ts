@@ -132,6 +132,19 @@ describe('liPlayReducer: the Question Deck', () => {
     expect(state.correct).toEqual(['0', '2'])
   })
 
+  it('marks RESULTS_HIDDEN after the reveal (revealHidden), and clears it on RESULTS_SHOWN, a new reveal or push', () => {
+    const revealed = reduce([live, pushed('p1', 'Q1'), { event: 'ANSWER_REVEALED', data: { pushId: 'p1', correct: [0] } }])
+    expect(revealed.revealHidden).toBe(false)
+    const hidden = liPlayReducer(revealed, { event: 'RESULTS_HIDDEN', data: { pushId: 'p1' } })
+    expect(hidden.revealHidden).toBe(true)
+    expect(liPlayReducer(hidden, { event: 'RESULTS_SHOWN', data: { pushId: 'p1', results: { total: 0, counts: [0] } } }).revealHidden)
+      .toBe(false)
+    expect(liPlayReducer(hidden, { event: 'ANSWER_REVEALED', data: { pushId: 'p1', correct: [0] } }).revealHidden).toBe(false)
+    expect(liPlayReducer(hidden, pushed('p2', 'Q2')).revealHidden).toBe(false)
+    const notRevealed = reduce([live, pushed('p1', 'Q1'), { event: 'RESULTS_HIDDEN', data: { pushId: 'p1' } }])
+    expect(notRevealed.revealHidden).toBe(false)
+  })
+
   it('keeps the newest open-ended answers first', () => {
     const state = reduce([
       live, pushed('p1', 'Q5'),
@@ -165,6 +178,30 @@ describe('liPlayReducer: the Question Deck', () => {
     expect(state.responded).toBe(1)
   })
 
+  it('keeps the answer of ANSWER_RECEIVED (choice, isCorrect, words) and replaces a re-answer', () => {
+    const state = reduce([
+      live, pushed('p1', 'Q1'),
+      { event: 'ANSWER_RECEIVED', data: { pushId: 'p1', userId: 'u1', name: 'Anita', answeredOn: 100, choice: ['o1'], isCorrect: false } },
+      { event: 'ANSWER_RECEIVED', data: { pushId: 'p1', userId: 'u2', name: 'Rahul', answeredOn: 200, choice: ['o2', 'o3'], isCorrect: null } },
+      { event: 'ANSWER_RECEIVED', data: { pushId: 'p1', userId: 'u3', name: 'Priya', answeredOn: 300, words: ['agile', ' lean '] } },
+      { event: 'ANSWER_RECEIVED', data: { pushId: 'p1', userId: 'u1', name: 'Anita', answeredOn: 400, choice: ['o2'], isCorrect: true } },
+    ])
+    expect(state.respondents).toEqual([
+      { userId: 'u1', name: 'Anita', connected: true, joinedAt: 400, choice: ['o2'], isCorrect: true },
+      { userId: 'u3', name: 'Priya', connected: true, joinedAt: 300, words: ['agile', 'lean'] },
+      { userId: 'u2', name: 'Rahul', connected: true, joinedAt: 200, choice: ['o2', 'o3'], isCorrect: null },
+    ])
+    expect(state.responded).toBe(3)
+  })
+
+  it('drops answer fields that are not in the protocol\'s shapes', () => {
+    const state = reduce([
+      live, pushed('p1', 'Q1'),
+      { event: 'ANSWER_RECEIVED', data: { pushId: 'p1', userId: 'u1', name: 'Anita', choice: 'o1', isCorrect: 'yes', words: 'agile' } },
+    ])
+    expect(state.respondents).toEqual([{ userId: 'u1', name: 'Anita', connected: true }])
+  })
+
   it('closes answers when the session ends', () => {
     const state = reduce([live, pushed('p1', 'Q1'), { event: 'SESSION_ENDED', data: { reason: 'COORDINATOR_ENDED' } }])
     expect(state.status).toBe('ENDED')
@@ -190,6 +227,20 @@ describe('liPlayReducer: the Question Deck', () => {
       expect(state.revealed).toBe(true)
       expect(state.resultsShown).toBe(true)
       expect(state.correct).toEqual(['o2'])
+    })
+
+    it('SESSION_STATE after Reveal → Hide keeps revealHidden: answerRevealed with resultsShown false', () => {
+      const store = new RtsSessionStore(null)
+      const frame = (resultsShown: boolean): RtsFrame => ({ event: 'SESSION_STATE', roomId: 'r1', data: { status: 'LIVE', currentPush: {
+        pushId: 'P-1', questionId: 'Q2', type: 'MULTI', answersOpen: false, resultsShown,
+        answerRevealed: true, correctOptionIds: ['o1', 'o3'],
+      } } })
+      store.apply(frame(false))
+      expect(store.revealHidden()).toBe(true)
+      store.apply(frame(true))
+      expect(store.revealHidden()).toBe(false)
+      store.apply({ event: 'SESSION_STATE', roomId: 'r1', data: { status: 'LIVE', currentPush: null } })
+      expect(store.revealHidden()).toBe(false)
     })
 
     it('a coordinator\'s answer key before the reveal is not a reveal', () => {
@@ -232,6 +283,59 @@ describe('liPlayReducer: the Question Deck', () => {
       ]
       expect(reduce([frame]).respondents.map(person => [person.userId, person.name, person.joinedAt]))
         .toEqual([['u2', 'Rahul', 20], ['u1', 'Anita', 10]])
+    })
+
+    it('restores them from currentPush.responderGroups: one entry per user, choices merged, newest first', () => {
+      const frame = rebuilt()
+      delete frame.data.currentPush.respondents
+      frame.data.currentPush.type = 'MULTI'
+      frame.data.currentPush.responders = [{ userId: 'ignored', name: 'Ignored', answeredOn: 1 }]
+      frame.data.currentPush.responderGroups = [
+        { optionId: 'o1', label: 'A', text: 'A', correct: true, count: 2, respondents: [
+          { userId: 'u1', name: 'Anita', answeredOn: 10, choice: ['o1', 'o2'], isCorrect: true },
+          { userId: 'u3', name: 'Priya', answeredOn: 30, isCorrect: false },
+        ] },
+        { optionId: 'o2', label: 'B', text: 'B', correct: true, count: 2, respondents: [
+          { userId: 'u1', name: 'Anita', answeredOn: 10, choice: ['o1', 'o2'], isCorrect: true },
+          { userId: 'u2', name: 'Rahul', answeredOn: 20, choice: ['o2'], isCorrect: false },
+        ] },
+        { optionId: 'o3', label: 'C', text: 'C', correct: false, count: 1, respondents: [
+          { userId: 'u3', name: 'Priya', answeredOn: 30, isCorrect: false },
+        ] },
+        { optionId: 'o4', label: 'D', text: 'D', correct: false, count: 0, respondents: [] },
+      ]
+      expect(reduce([frame]).respondents).toEqual([
+        { userId: 'u3', name: 'Priya', connected: true, joinedAt: 30, choice: ['o1', 'o3'], isCorrect: false },
+        { userId: 'u2', name: 'Rahul', connected: true, joinedAt: 20, choice: ['o2'], isCorrect: false },
+        { userId: 'u1', name: 'Anita', connected: true, joinedAt: 10, choice: ['o1', 'o2'], isCorrect: true },
+      ])
+    })
+
+    it('adds the group\'s option to a person\'s responderGroups choice that is empty or lacks it', () => {
+      const frame = rebuilt()
+      delete frame.data.currentPush.respondents
+      frame.data.currentPush.type = 'MULTI'
+      frame.data.currentPush.responderGroups = [
+        { optionId: 'o1', respondents: [
+          { userId: 'u1', name: 'Anita', answeredOn: 10, choice: [] },
+          { userId: 'u2', name: 'Rahul', answeredOn: 20, choice: ['o2'] },
+        ] },
+        { optionId: 'o2', respondents: [{ userId: 'u2', name: 'Rahul', answeredOn: 20, choice: ['o2'] }] },
+      ]
+      expect(reduce([frame]).respondents.map(person => [person.userId, person.choice])).toEqual([
+        ['u2', ['o2', 'o1']],
+        ['u1', ['o1']],
+      ])
+    })
+
+    it('restores the words of a word cloud from currentPush.responders', () => {
+      const frame = rebuilt()
+      delete frame.data.currentPush.respondents
+      frame.data.currentPush.responders = [{ userId: 'u1', name: 'Anita', answeredOn: 10, words: ['agile'] }, { userId: 'u2', name: 'Rahul', answeredOn: 20 }]
+      expect(reduce([frame]).respondents).toEqual([
+        { userId: 'u2', name: 'Rahul', connected: true, joinedAt: 20 },
+        { userId: 'u1', name: 'Anita', connected: true, joinedAt: 10, words: ['agile'] },
+      ])
     })
 
     it('completes the question that was live before the drop when another (or none) is live now, in the same room', () => {

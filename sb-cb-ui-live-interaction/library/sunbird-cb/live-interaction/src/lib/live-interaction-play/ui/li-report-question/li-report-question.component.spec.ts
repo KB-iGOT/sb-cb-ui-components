@@ -9,6 +9,7 @@ import {
   LiReportQuestionComponent,
   liReportPercentCorrect,
   liReportTypeLine,
+  liReportVerdictGroups,
 } from './li-report-question.component'
 
 const options = [{ id: 'o1', text: 'Alpha' }, { id: 'o2', text: '<b>Beta</b>' }, { id: 'o3', text: 'Gamma' }]
@@ -25,6 +26,21 @@ const anita: LiPerson = { userId: 'u1', name: 'Anita Sharma', connected: true, c
 const rahul: LiPerson = { userId: 'u2', name: 'Rahul Verma', connected: true }
 
 describe('report card helpers', () => {
+  it('splits a graded multiple choice\'s respondents by verdict, with their letters in option order', () => {
+    const people: LiPerson[] = [
+      { userId: 'a', name: 'Server says right', connected: true, choice: ['o2'], isCorrect: true },
+      { userId: 'b', name: 'Matches the key', connected: true, choice: ['o3', 'o1'] },
+      { userId: 'c', name: 'Misses one', connected: true, choice: ['o1'] },
+      { userId: 'd', name: 'Nothing known', connected: true },
+    ]
+    const groups = liReportVerdictGroups(multi, people, LI_PLAY_DEFAULT_LABELS)
+    expect(groups.map(group => [group.id, group.count, group.rows.map(row => `${row.person.name} (${row.letters})`)])).toEqual([
+      ['correct', 2, ['Server says right (B)', 'Matches the key (A, C)']],
+      ['incorrect', 1, ['Misses one (A)']],
+    ])
+    expect(liReportVerdictGroups(multi, [people[3]], LI_PLAY_DEFAULT_LABELS)).toEqual([])
+  })
+
   it('names the type with graded / poll for choice questions', () => {
     const labels = LI_PLAY_DEFAULT_LABELS
     expect([single, multi, poll, cloud, open].map(question => liReportTypeLine(question, labels))).toEqual([
@@ -245,6 +261,96 @@ describe('LiReportQuestionComponent', () => {
     })
   })
 
+  describe('Who responded, graded multiple choice', () => {
+    const chang: LiPerson = { userId: 'u3', name: 'Chang Rippin', connected: true, choice: ['o1', 'o2', 'o3'], isCorrect: false }
+    const asha: LiPerson = { userId: 'u4', name: 'Asha Rao', connected: true, choice: ['o3', 'o1'] }
+
+    function verdict(kind: string): string {
+      return text(`.li-rg-card[data-group-id="${kind}"] .li-rg-text`)
+    }
+
+    /** the grid's cells, "name | letters" each */
+    function namesIn(kind: string): string {
+      return all(`.li-rg-card[data-group-id="${kind}"] .li-rg-cell`).map(cell => [
+        cell.querySelector('.li-rg-cell-name'), cell.querySelector('.li-rg-cell-letters'),
+      ].map(part => (part?.textContent || '').trim()).join(' | ')).join(', ')
+    }
+
+    it('loads everyone who answered, with no option list, under ✓ Correct and ✕ Incorrect with the letters they chose', () => {
+      loader.mockImplementation(() => of([chang, asha]))
+      render(multi, { questionIndex: 1, total: 2, counts: [2, 1, 2] })
+      click('.li-rq-toggle')
+      expect(loader.mock.calls).toEqual([[1]])
+      expect(element.querySelector('.li-rq-options')).toBeNull()
+      expect(element.querySelector('.li-rq-panel-body--choice')).toBeNull()
+      expect(text('.li-rq-panel-hint span')).toBe('Coordinator only — who responded and what they chose')
+      expect(all('.li-rg-card').map(card => card.getAttribute('data-group-id'))).toEqual(['correct', 'incorrect'])
+      expect(verdict('correct')).toBe('Correct · 1')
+      expect(namesIn('correct')).toBe('Asha Rao | A C')
+      expect(verdict('incorrect')).toBe('Incorrect · 1')
+      expect(namesIn('incorrect')).toBe('Chang Rippin | A B C')
+      expect(element.querySelector('.li-rg-names')).toBeNull()
+      expect(element.querySelector('.li-rg-card--grid')).toBeTruthy()
+      expect(element.querySelector('.li-rq-people-list')).toBeNull()
+    })
+
+    it('shows both groups when one is empty, and No responses when the reply has nobody', () => {
+      loader.mockImplementation(() => of([chang]))
+      render(multi, { questionIndex: 1, total: 1, counts: [1, 1, 1] })
+      click('.li-rq-toggle')
+      expect(verdict('correct')).toBe('Correct · 0')
+      expect(namesIn('correct')).toBe('')
+      expect(verdict('incorrect')).toBe('Incorrect · 1')
+      fixture.destroy()
+
+      loader.mockImplementation(() => of([]))
+      render(multi, { questionIndex: 1, total: 1, counts: [1, 1, 1] })
+      click('.li-rq-toggle')
+      expect(element.querySelector('.li-rg-card')).toBeNull()
+      expect(text('.li-rq-people-empty')).toBe('No responses')
+    })
+
+    it('retries the whole question after a failure', () => {
+      let fail = true
+      loader.mockImplementation(() => fail ? throwError(() => new Error('500')) : of([asha]))
+      render(multi, { questionIndex: 1, total: 1, counts: [1, 0, 1] })
+      click('.li-rq-toggle')
+      expect(element.querySelector('.li-rq-people-error')).toBeTruthy()
+      fail = false
+      click('.li-rq-retry')
+      expect(loader.mock.calls).toEqual([[1], [1]])
+      expect(namesIn('correct')).toBe('Asha Rao | A C')
+      expect(actions.pop()).toEqual({ action: 'retry', questionIndex: 1 })
+    })
+
+    it('opens everyone in a group from "+N more"', () => {
+      const many = Array.from({ length: 12 }, (_, i): LiPerson =>
+        ({ userId: `w${i}`, name: `Learner ${i}`, connected: true, choice: ['o1'], isCorrect: false }))
+      loader.mockImplementation(() => of(many))
+      render(multi, { questionIndex: 1, total: 12, counts: [12, 0, 0] })
+      const open = jest.spyOn(fixture.componentInstance['dialog'], 'open').mockReturnValue(null as never)
+      click('.li-rq-toggle')
+      expect(all('.li-rg-card[data-group-id="incorrect"] .li-rg-cell').length).toBe(10)
+      expect(text('.li-rg-card[data-group-id="incorrect"] .li-rg-more')).toBe('+2 more')
+      click('.li-rg-card[data-group-id="incorrect"] .li-rg-more')
+      expect(open).toHaveBeenCalledTimes(1)
+      const data = open.mock.calls[0][1]!.data as { group: { id: string, rows: unknown[] } }
+      expect(data.group.id).toBe('incorrect')
+      expect(data.group.rows.length).toBe(12)
+    })
+
+    it('keeps the option list and plain list for a multiple choice poll', () => {
+      const pollMulti = liPlayQuestionFrom({ type: 'MULTI', mode: 'POLL', text: 'Pick', options }, 5)
+      render(pollMulti, { questionIndex: 5, total: 1, counts: [1, 0, 0] })
+      click('.li-rq-toggle')
+      expect(loader).toHaveBeenCalledWith(5, 'o1')
+      expect(all('.li-rq-option').length).toBe(3)
+      expect(text('.li-rq-panel-hint span')).toBe('Coordinator only — tap an answer to see who chose it')
+      expect(element.querySelector('.li-rg-card')).toBeNull()
+      expect(names()).toEqual(['Rahul Verma'])
+    })
+  })
+
   it('shows each request\'s own loading state', () => {
     const replies: Record<string, Subject<LiPerson[]>> = { o1: new Subject(), o2: new Subject() }
     loader.mockImplementation((_index: number, optionId: string) => replies[optionId])
@@ -265,19 +371,19 @@ describe('LiReportQuestionComponent', () => {
   it('shows a load error with Retry, which loads that option again', () => {
     let fail = true
     loader.mockImplementation(() => fail ? throwError(() => new Error('500')) : of([rahul]))
-    render(multi, { questionIndex: 1, total: 3, counts: [1, 2, 0] })
+    render(single, { questionIndex: 0, total: 3, counts: [1, 2, 0] })
     click('.li-rq-toggle')
     expect(text('.li-rq-people-error span')).toBe('Couldn\'t load who responded')
     expect(text('.li-rq-retry')).toBe('Retry')
     // tapping the option again does not retry by itself
     click('.li-rq-option[data-option-id="o2"]')
     click('.li-rq-option[data-option-id="o1"]')
-    expect(loader.mock.calls).toEqual([[1, 'o1'], [1, 'o2']])
+    expect(loader.mock.calls).toEqual([[0, 'o1'], [0, 'o2']])
     fail = false
     click('.li-rq-retry')
-    expect(loader.mock.calls).toEqual([[1, 'o1'], [1, 'o2'], [1, 'o1']])
+    expect(loader.mock.calls).toEqual([[0, 'o1'], [0, 'o2'], [0, 'o1']])
     expect(names()).toEqual(['Rahul Verma'])
-    expect(actions.pop()).toEqual({ action: 'retry', questionIndex: 1, optionId: 'o1' })
+    expect(actions.pop()).toEqual({ action: 'retry', questionIndex: 0, optionId: 'o1' })
   })
 
   it('treats a loader that throws as an error', () => {

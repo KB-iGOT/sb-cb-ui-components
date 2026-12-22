@@ -1,0 +1,147 @@
+@use '../../styles/li-play-tokens' as *;
+
+// Native buttons, like li-confirm-dialog, so the portal's Material overrides do not reach them.
+
+.li-rd {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: min(70vh, 560px);
+  padding: 16px;
+  font-family: li('font-body');
+  color: li('text');
+}
+
+.li-rd-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.li-rd-letter {
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: li('primary-soft');
+  font-size: 13px;
+  font-weight: 700;
+  color: li('primary');
+}
+
+.li-rd-head--correct .li-rd-letter {
+  background: li('correct');
+  color: #ffffff;
+}
+
+.li-rd-head--incorrect .li-rd-letter {
+  background: li('error');
+  color: #ffffff;
+}
+
+.li-rd-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-family: li('font-heading');
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.li-rd-count {
+  flex: 0 0 auto;
+  min-width: 24px;
+  padding: 0 8px;
+  border-radius: li('radius-pill');
+  background: li('primary-soft');
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+  color: li('primary');
+}
+
+.li-rd-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.li-rd-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid li('border');
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.li-rd-name {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.li-rd-letters {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+  word-spacing: 4px;
+  color: li('text-muted');
+}
+
+.li-rd-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+button.li-rd-close {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 90px;
+  height: 40px;
+  margin: 0;
+  padding: 0 20px;
+  border: 1px solid li('primary');
+  border-radius: 20px;
+  background: li('primary');
+  font-family: Lato, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    background: li('primary-hover');
+  }
+
+  &:focus-visible {
+    outline: 2px solid li('primary');
+    outline-offset: 2px;
+  }
+}

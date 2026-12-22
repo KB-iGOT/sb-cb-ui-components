@@ -9,6 +9,7 @@ import {
   computed,
   signal,
 } from '@angular/core'
+import { MatDialog } from '@angular/material/dialog'
 import { Observable, Subscription } from 'rxjs'
 import { take } from 'rxjs/operators'
 import {
@@ -22,6 +23,11 @@ import { liOptionCounts, liOptionImageAlt } from '../../services/rts-adapter'
 import { LI_PLAY_DEFAULT_LABELS, LiPlayLabels } from '../../tokens/li-play.tokens'
 import { liPercent } from '../li-option-bars/li-option-bars.component'
 import { liQuestionTypeLabel } from '../li-question-list/li-question-list.component'
+import { LiRespondentGroup, LiRespondentGroupRow } from '../li-respondent-groups/li-respondent-groups.component'
+import {
+  LiRespondentsDialogComponent,
+  LiRespondentsDialogData,
+} from '../li-respondents-dialog/li-respondents-dialog.component'
 
 /** Loads who responded to a question: with optionId, who chose that option; without it, everyone (B8) */
 export type LiRespondentsLoader = (questionIndex: number, optionId?: string) => Observable<LiPerson[]>
@@ -104,6 +110,42 @@ function cacheKey(optionId: string | null): string {
   return optionId === null ? '*' : `o:${optionId}`
 }
 
+/** the letters of the chosen options, in the options' order: ['A', 'C'] */
+function chosenLetters(question: LiPlayQuestion, ids: string[]): string[] {
+  return question.options
+    .map((option, index) => ids.indexOf(option.id) >= 0 ? String.fromCharCode(65 + index) : '')
+    .filter(letter => !!letter)
+}
+
+function sameIds(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every(id => b.indexOf(id) >= 0)
+}
+
+/**
+ * The ✓ Correct and ✕ Incorrect groups of a graded multiple choice's respondents, each row "Name (A, B, D)". The
+ * verdict is the server's isCorrect, or, without it, the choice compared with the key. A person with neither a
+ * choice nor a verdict is left out; [] when nobody has either, so the plain list shows instead.
+ */
+export function liReportVerdictGroups(question: LiPlayQuestion, people: LiPerson[],
+                                      labels: Pick<LiPlayLabels, 'respondentsCorrect' | 'respondentsIncorrect'>): LiRespondentGroup[] {
+  const rows: LiRespondentGroupRow[] = people
+    .filter(person => (person.choice || []).length > 0 || typeof person.isCorrect === 'boolean')
+    .map(person => {
+      const choice = person.choice || []
+      const verdict = typeof person.isCorrect === 'boolean' ? person.isCorrect : sameIds(choice, question.correctIds)
+      return { person, time: '', letters: chosenLetters(question, choice).join(', '), verdict }
+    })
+  if (!rows.length) {
+    return []
+  }
+  const right = rows.filter(row => row.verdict)
+  const wrong = rows.filter(row => !row.verdict)
+  return [
+    { id: 'correct', kind: 'correct', text: labels.respondentsCorrect, correct: true, count: right.length, rows: right },
+    { id: 'incorrect', kind: 'incorrect', text: labels.respondentsIncorrect, correct: false, count: wrong.length, rows: wrong },
+  ]
+}
+
 let liReportQuestionSeq = 0
 
 /**
@@ -139,6 +181,17 @@ export class LiReportQuestionComponent implements OnChanges, OnDestroy {
   readonly current = computed<LiRespondentsState>(() =>
     this.cache()[cacheKey(this.selected())] || { status: 'loading', people: [] })
 
+  /** a graded multiple choice with a key: its respondents show as ✓ Correct and ✕ Incorrect, with their choices */
+  private readonly verdictQuestion = signal<LiPlayQuestion | null>(null)
+  private readonly verdictLabels = signal<LiPlayLabels>(LI_PLAY_DEFAULT_LABELS)
+
+  /** the selection's people as Correct / Incorrect groups; [] when the question is not a graded multiple choice */
+  readonly verdictGroups = computed<LiRespondentGroup[]>(() => {
+    const question = this.verdictQuestion()
+    const people = this.current().people
+    return question && people.length ? liReportVerdictGroups(question, people, this.verdictLabels()) : []
+  })
+
   readonly uid = `li-rq-${++liReportQuestionSeq}`
 
   total = 0
@@ -153,8 +206,15 @@ export class LiReportQuestionComponent implements OnChanges, OnDestroy {
 
   private readonly subs = new Map<string, Subscription>()
 
+  constructor(private readonly dialog: MatDialog) {}
+
   get isChoice(): boolean {
     return !!this.question && (this.question.type === 'SINGLE' || this.question.type === 'MULTI')
+  }
+
+  /** the panel's option list: single choice and polls; a graded multiple choice lists everyone, Correct / Incorrect */
+  get showsOptions(): boolean {
+    return this.isChoice && !this.verdictQuestion()
   }
 
   /** open-ended: each card carries its learner's name, so there is no Who responded */
@@ -192,6 +252,9 @@ export class LiReportQuestionComponent implements OnChanges, OnDestroy {
     } else {
       this.optionRows = []
     }
+    const verdict = !!question && question.type === 'MULTI' && question.graded && question.correctIds.length > 0
+    this.verdictQuestion.set(verdict ? question : null)
+    this.verdictLabels.set(labels)
   }
 
   ngOnDestroy(): void {
@@ -199,7 +262,10 @@ export class LiReportQuestionComponent implements OnChanges, OnDestroy {
     this.subs.clear()
   }
 
-  /** Who responded / Hide respondents (only with responses, never open-ended); the panel opens on the first option */
+  /**
+   * Who responded / Hide respondents (only with responses, never open-ended). The panel opens on the first option;
+   * a graded multiple choice has no option list, so it loads everyone who answered the question.
+   */
   toggle(): void {
     if (!this.question || !this.respondentsLoader || !this.total || this.isText) {
       return
@@ -210,7 +276,7 @@ export class LiReportQuestionComponent implements OnChanges, OnDestroy {
       this.reportAction.emit({ action: 'close', questionIndex: index })
       return
     }
-    const first = this.isChoice && this.optionRows.length ? this.optionRows[0].id : null
+    const first = this.showsOptions && this.optionRows.length ? this.optionRows[0].id : null
     this.selected.set(first)
     this.open.set(true)
     this.reportAction.emit({ action: 'open', questionIndex: index })
@@ -239,6 +305,16 @@ export class LiReportQuestionComponent implements OnChanges, OnDestroy {
     }
     this.reportAction.emit(action)
     this.load(optionId)
+  }
+
+  /** a Correct / Incorrect group's "+N more": everyone in it, in a popup */
+  openRespondents(group: LiRespondentGroup): void {
+    this.dialog.open<LiRespondentsDialogComponent, LiRespondentsDialogData>(LiRespondentsDialogComponent, {
+      width: '420px',
+      autoFocus: false,
+      ariaLabelledBy: 'li-rd-title',
+      data: { group, labels: this.labels },
+    })
   }
 
   /** an option image's alt: its text, or "Option {n}" for an image-only option */

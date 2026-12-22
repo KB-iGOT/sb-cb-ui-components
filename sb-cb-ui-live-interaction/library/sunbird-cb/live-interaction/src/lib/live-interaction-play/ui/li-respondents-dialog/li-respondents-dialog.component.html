@@ -1,0 +1,18 @@
+<div class="li-rd">
+  <header class="li-rd-head" [class.li-rd-head--correct]="group.correct"
+    [class.li-rd-head--incorrect]="group.kind === 'incorrect'">
+    <span *ngIf="group.kind === 'option'" class="li-rd-letter" aria-hidden="true">{{ group.letter }}</span>
+    <span *ngIf="group.kind !== 'option'" class="li-rd-letter" aria-hidden="true">{{ group.kind === 'correct' ? '✓' : '✕' }}</span>
+    <h2 id="li-rd-title" class="li-rd-title">{{ group.text }}</h2>
+    <span class="li-rd-count">{{ group.count }}</span>
+  </header>
+  <ul class="li-rd-list">
+    <li *ngFor="let row of group.rows; trackBy: trackByRow" class="li-rd-row" [attr.data-user-id]="row.person.userId">
+      <span class="li-rd-name">{{ row.person.name }}</span>
+      <span *ngIf="spacedLetters(row)" class="li-rd-letters">{{ spacedLetters(row) }}</span>
+    </li>
+  </ul>
+  <div class="li-rd-actions">
+    <button type="button" class="li-rd-close" (click)="close()">{{ labels.closeLabel }}</button>
+  </div>
+</div>
