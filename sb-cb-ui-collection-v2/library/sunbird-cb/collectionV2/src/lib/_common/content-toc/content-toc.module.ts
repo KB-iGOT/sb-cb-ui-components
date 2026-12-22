@@ -94,16 +94,6 @@ import { AppTocReferenceNotesComponent } from './app-toc-reference-notes/app-toc
     AppTocContentCardV2Component,
     TruncatePipe,
     ReplaceNbspPipe,
-  ],
-  providers: [
-    {
-      provide: 'environment',
-      useFactory: () => {
-        // This will be provided by the consuming application
-        // The consuming app should provide environment configuration
-        return (window as any).__env || {}
-      }
-    }
   ]
 })
 
