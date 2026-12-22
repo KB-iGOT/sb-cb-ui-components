@@ -337,10 +337,10 @@
         </ng-container>
         <ng-container>
           <a *ngIf="showStart.show && batchData?.workFlow?.wfInitiated && batchData?.workFlow?.wfItem?.currentStatus === WFBlendedProgramStatus.APPROVED"
-            [routerLink]="isBatchInProgress? (resumeData && !certData) ? resumeDataLink?.url : firstResourceLink?.url : '' "
+            [routerLink]="canConsumeBlendedProgram ? (resumeData && !certData) ? resumeDataLink?.url : firstResourceLink?.url : '' "
             (click)="raiseTelemetryForPublic($event)"
-            [queryParams]="isBatchInProgress ? (resumeData && !certData) ? generateQuery('RESUME') : generateQuery('START') : '' "
-            class="flex action-button justify-center resume" [ngClass]="{'disable-start-btn': !isBatchInProgress}">
+            [queryParams]="canConsumeBlendedProgram ? (resumeData && !certData) ? generateQuery('RESUME') : generateQuery('START') : '' "
+            class="flex action-button justify-center resume" [ngClass]="{'disable-start-btn': !canConsumeBlendedProgram}">
             <ng-container *ngIf="(!content?.completionPercentage || content?.completionPercentage < 100) && !certData">
               <ng-container *ngIf="!forPreview || isInIFrame; else authView">
                 {{ resumeData && (content?.completionPercentage < 100 && content?.completionPercentage> 0) ?

@@ -238,6 +238,11 @@ export interface LiPlayLabels {
   learnerCodeTooMany: string
   /** 409 RTS_SESSION_NOT_LIVE on Join, when the host has no status lookup to wait on */
   learnerCodeNotLive: string
+  /** the connect on the session day said the run is not live: the coordinator has not started it */
+  learnerCoordinatorNotStartedTitle: string
+  learnerCoordinatorNotStartedBody: string
+  /** connect again, after "not started" */
+  learnerCheckAgain: string
   learnerWaitingTitle: string
   learnerWaitingBody: string
   learnerWaitingPill: string
@@ -262,9 +267,14 @@ export interface LiPlayLabels {
   learnerPaused: string
   learnerEndedTitle: string
   learnerEndedBody: string
+  /** the run is over and this learner was not in it (the connect on load said ended) */
+  learnerSessionCompletedTitle: string
+  learnerSessionCompletedBody: string
   learnerSessionOverTitle: string
   learnerSessionOverBody: string
+  learnerUpcomingTitle: string
   learnerUpcomingBody: string
+  learnerUpcomingPill: string
   learnerReconnecting: string
   learnerLostTitle: string
   learnerLostBody: string
@@ -600,6 +610,9 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   learnerCodeInvalid: 'That code isn\'t right. Check the code on the screen and try again.',
   learnerCodeTooMany: 'Too many attempts. Please wait a few minutes, then try again.',
   learnerCodeNotLive: 'This live interaction hasn\'t started yet. Try again once your coordinator starts it.',
+  learnerCoordinatorNotStartedTitle: 'Program coordinator has not started',
+  learnerCoordinatorNotStartedBody: 'Your program coordinator has not started this live interaction yet. Check again once they start it.',
+  learnerCheckAgain: 'Check again',
   learnerWaitingTitle: 'Waiting for the first question',
   learnerWaitingBody: 'You\'re in the live room. Your coordinator will push the first question shortly — it appears here automatically.',
   learnerWaitingPill: 'Connected · waiting for first question',
@@ -619,9 +632,13 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   learnerPaused: 'Connection to the coordinator was lost. They\'ll be back shortly.',
   learnerEndedTitle: 'Session complete!',
   learnerEndedBody: 'Thank you for taking part. Your responses have been shared with the facilitator.',
+  learnerSessionCompletedTitle: 'The session is completed',
+  learnerSessionCompletedBody: 'This live interaction has ended.',
   learnerSessionOverTitle: 'Session over',
   learnerSessionOverBody: 'This offline session has ended, so its live interaction is closed.',
-  learnerUpcomingBody: 'You can join on the day of the session.',
+  learnerUpcomingTitle: 'Live interaction not open yet',
+  learnerUpcomingBody: 'This live interaction opens on the day of the session. Come back then to join.',
+  learnerUpcomingPill: 'Opens on the session day',
   learnerReconnecting: 'Trying to reconnect…',
   learnerLostTitle: 'Connection lost',
   learnerLostBody: 'We couldn\'t reconnect you to the session. Check your internet, then rejoin to continue.',

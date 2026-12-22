@@ -1,7 +1,7 @@
 import { waitForAsync, ComponentFixture, TestBed } from '@angular/core/testing'
 import { NO_ERRORS_SCHEMA } from '@angular/core'
 import { DefaultUrlSerializer, NavigationEnd, Router } from '@angular/router'
-import { NsContent } from '@sunbird-cb/utils-v2'
+import { NsContent, ServerClockService } from '@sunbird-cb/utils-v2'
 import { BehaviorSubject, Subject } from 'rxjs'
 import moment from 'moment'
 
@@ -43,6 +43,8 @@ describe('AppTocSessionCardNewComponent', () => {
   let fixture: ComponentFixture<AppTocSessionCardNewComponent>
   let router: any
   let sessionContentData: BehaviorSubject<any>
+  /** the server clock; the fixture session is on 2026-12-04, so the default is another day */
+  let clockNow: number
 
   function setUrl(url: string) {
     router.url = url
@@ -82,11 +84,13 @@ describe('AppTocSessionCardNewComponent', () => {
       parseUrl: (url: string) => new DefaultUrlSerializer().parse(url),
     }
     sessionContentData = new BehaviorSubject<any>({})
+    clockNow = new Date(2026, 11, 10, 9, 0).getTime()
     TestBed.configureTestingModule({
       declarations: [AppTocSessionCardNewComponent],
       providers: [
         { provide: Router, useValue: router },
         { provide: WidgetContentService, useValue: { sessionContentData } },
+        { provide: ServerClockService, useValue: { now: () => clockNow } },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     })
@@ -96,6 +100,33 @@ describe('AppTocSessionCardNewComponent', () => {
   beforeEach(() => {
     fixture = TestBed.createComponent(AppTocSessionCardNewComponent)
     component = fixture.componentInstance
+  })
+
+  describe('Today badge', () => {
+    function badge(): HTMLElement | null {
+      return fixture.nativeElement.querySelector('.session-today')
+    }
+
+    it('shows the badge when the session is today on the server clock', () => {
+      clockNow = new Date(2026, 11, 4, 18, 30).getTime()
+      render(batchSession(1), inProgressBatch())
+      expect(component.isSessionToday).toBe(true)
+      expect(badge()!.textContent!.trim()).toBe('Today')
+      expect(fixture.nativeElement.querySelector('.session-block')!.classList).toContain('session-block--today')
+    })
+
+    it('has no badge on another day', () => {
+      render(batchSession(1), inProgressBatch())
+      expect(component.isSessionToday).toBe(false)
+      expect(badge()).toBeNull()
+      expect(fixture.nativeElement.querySelector('.session-block')!.classList).not.toContain('session-block--today')
+    })
+
+    it('has no badge when the session has no start date', () => {
+      clockNow = new Date(2026, 11, 4, 9, 0).getTime()
+      render({ ...batchSession(1), startDate: '' }, inProgressBatch())
+      expect(badge()).toBeNull()
+    })
   })
 
   it('should create', () => {

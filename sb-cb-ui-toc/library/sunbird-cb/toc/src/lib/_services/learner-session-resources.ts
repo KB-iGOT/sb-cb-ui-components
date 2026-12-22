@@ -189,6 +189,20 @@ export function formatResourceDuration(durationSec?: number | null): string {
   return m ? `${h} hr ${m} min` : `${h} hr`
 }
 
+/**
+ * True when a session stored as 'YYYY-MM-DD…' falls on the local calendar day of
+ * `nowMs` (pass the server clock when there is one). '' or a malformed date → false.
+ */
+export function isSessionOnDay(startDate: string | null | undefined, nowMs: number): boolean {
+  const day = str(startDate).slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(nowMs)) {
+    return false
+  }
+  const now = new Date(nowMs)
+  const pad = (n: number) => (n < 10 ? `0${n}` : `${n}`)
+  return day === `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
 /** '14:30' or '2:30 PM' → '2:30 PM'; anything else is returned as given */
 export function formatSessionClock(value?: string | null): string {
   const raw = str(value)

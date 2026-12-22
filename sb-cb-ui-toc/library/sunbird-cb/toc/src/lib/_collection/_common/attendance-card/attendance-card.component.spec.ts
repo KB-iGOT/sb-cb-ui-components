@@ -43,14 +43,14 @@ describe('AttendanceCardComponent', () => {
 
   const el = () => fixture.nativeElement as HTMLElement
 
-  it('shows the unmarked status, the hint and a QR tile while attendance is not marked', () => {
+  it('shows the unmarked status and a QR tile, with no hint line, while attendance is not marked', () => {
     component.session = { completionStatus: 1 } as any
     fixture.detectChanges()
     expect(component.marked).toBe(false)
     expect(el().querySelector('.att-card--marked')).toBeNull()
     expect(el().querySelector('.att-status')!.textContent).toContain('attendancecard.unmarked')
     expect(el().querySelector('.att-status--marked')).toBeNull()
-    expect(el().querySelector('.att-hint')!.textContent).toContain('attendancecard.afterBatchStarts')
+    expect(el().querySelector('.att-hint')).toBeNull() // the hint is in the help pop-up, so both cards are one height
     expect(el().querySelector('.att-icon img')!.getAttribute('src')).toBe('/assets/icons/attendance_qr.svg')
   })
 

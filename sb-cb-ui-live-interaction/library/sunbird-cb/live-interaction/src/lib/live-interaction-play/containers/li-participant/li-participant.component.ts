@@ -76,7 +76,7 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
   /** the program card while the learner waits for the coordinator; none without a title */
   @Input() program: LiProgramInfo | null = null
   /**
-   * The offline session's day by the server's clock (the host works it out): upcoming shows Join greyed out, past shows
+   * The offline session's day by the server's clock (the host works it out): upcoming says it opens that day, past shows
    * Session over; today or null offers Join as before
    */
   @Input() sessionDay: LiSessionDay | null = null
@@ -122,7 +122,7 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
   /** another Live Interaction is joined: the stage asks before switching */
   readonly busy = computed(() => !!this.contextSignal() && !this.mine() && this.session.joined())
   /**
-   * Not the session's day: 'upcoming' (Join greyed out) or 'past' (Session over), and the stage does not open the Live
+   * Not the session's day: 'upcoming' (opens that day, no Join) or 'past' (Session over), and the stage does not open the Live
    * Interaction. A run the learner already joined here carries on.
    */
   readonly dayGate = computed<'upcoming' | 'past' | null>(() => {
@@ -166,6 +166,11 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
    * portal has no lookup) the stage only offers Join; validate then says whether the run is live.
    */
   readonly startedKnown = computed(() => this.session.preStatus() === 'LIVE')
+  /**
+   * Connect said the run is not live and no code is asked for: the stage says the coordinator has not started, with
+   * Check again (connects again) in place of Join
+   */
+  readonly coordinatorNotStarted = computed(() => !this.askCode && this.mine() && this.session.codeProblem() === 'NOT_LIVE')
   /** minimized to the PiP: the stage shows a strip with Restore */
   readonly minimized = computed(() => this.mine() && this.session.minimized())
   /**
@@ -365,6 +370,27 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
     if (own && !this.session.context() && !this.dayGate()) {
       untracked(() => this.session.open(own, this.title, this.returnTo))
     }
+  })
+
+  /** the Live Interaction this stage last connected to by itself, so it connects once per Live Interaction */
+  private autoJoined: LiContext | null = null
+
+  /**
+   * On the session's day the stage connects by itself (no Join click, and only where no code is asked for): the run
+   * is live → the learner is in; not live → "Program coordinator has not started"; over → "The session is completed".
+   * Once per Live Interaction: after Leave or a refusal the learner joins with the button.
+   */
+  private readonly autoJoin = effect(() => {
+    const own = this.contextSignal()
+    if (!own || this.askCode || this.daySignal() !== 'today' || !this.mine() || this.session.joined()
+      || this.screen() !== 'started' || this.session.codeProblem() || liSameContext(this.autoJoined, own)) {
+      return
+    }
+    this.autoJoined = own
+    untracked(() => {
+      this.telemetry.interact('learner', LI_TELEMETRY_ACTIONS.learnerJoin)
+      this.session.join(null)
+    })
   })
 
   /** the PiP hides only while this stage shows the session's own Live Interaction */

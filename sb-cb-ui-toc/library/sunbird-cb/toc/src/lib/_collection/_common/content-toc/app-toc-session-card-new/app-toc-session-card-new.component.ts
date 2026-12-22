@@ -1,6 +1,6 @@
 import { animate, style, transition, trigger } from '@angular/animations'
-import { Component, Input, OnDestroy, OnInit, Optional } from '@angular/core'
-import { NsContent } from '@sunbird-cb/utils-v2'
+import { Component, inject, Input, OnDestroy, OnInit, Optional } from '@angular/core'
+import { NsContent, ServerClockService } from '@sunbird-cb/utils-v2'
 import { viewerRouteGenerator } from '../../../../_services/viewer-route-util'
 import { NavigationEnd, Router } from '@angular/router'
 import { TranslateService } from '@ngx-translate/core'
@@ -8,9 +8,11 @@ import moment from 'moment'
 import { Subscription } from 'rxjs'
 import { filter } from 'rxjs/operators'
 import { WidgetContentService } from '../../../../_services/widget-content.service'
+import { ALLOW_BP_CONSUMPTION_AFTER_BATCH_END } from '../../../../_constants/blended-program.constants'
 import {
   formatResourceDuration,
   formatSessionClock,
+  isSessionOnDay,
   LEARNER_RESOURCE_KIND_I18N,
   LEARNER_RESOURCE_KIND_ICONS,
   LEARNER_RESOURCE_KIND_LABELS,
@@ -26,6 +28,7 @@ const SESSION_CARD_LABELS: { [key: string]: string } = {
   noResources: 'No resources yet',
   viewMore: 'View More',
   viewLess: 'View Less',
+  today: 'Today',
 }
 @Component({
     selector: 'ws-widget-app-toc-session-card-new',
@@ -69,6 +72,8 @@ export class AppTocSessionCardNewComponent implements OnInit, OnDestroy {
   readonly collapsedRows = SESSION_RESOURCE_ROWS_COLLAPSED
   private resourcesMemo: { batchSession: any, content: any, list: LearnerSessionResource[] } | null = null
   private routerSubscription: Subscription | null = null
+  /** server time when the portal provides it, so a wrong device clock does not move the Today badge */
+  private readonly clock = inject(ServerClockService, { optional: true })
 
   constructor(
     private router: Router,
@@ -168,6 +173,12 @@ export class AppTocSessionCardNewComponent implements OnInit, OnDestroy {
     const type = this.label(LEARNER_RESOURCE_KIND_I18N[resource.kind], LEARNER_RESOURCE_KIND_LABELS[resource.kind])
     const duration = formatResourceDuration(resource.durationSec)
     return duration ? `${type} \u2022 ${duration}` : type
+  }
+
+  /** the session's start date is today: the card gets the Today badge */
+  get isSessionToday(): boolean {
+    const s = this.batchSession
+    return !!s && isSessionOnDay(s.startDate, this.clock ? this.clock.now() : Date.now())
   }
 
   /** "10:00 AM – 12:00 PM" from the batch session; '' when neither time is stored */
@@ -301,7 +312,8 @@ export class AppTocSessionCardNewComponent implements OnInit, OnDestroy {
             return (
               // batch.status &&
               moment(startDate).isSameOrBefore(now)
-              && moment(endDate).isSameOrAfter(now)
+              // sessions belong to blended programs only
+              && (moment(endDate).isSameOrAfter(now) || ALLOW_BP_CONSUMPTION_AFTER_BATCH_END)
             )
       } return true
     }

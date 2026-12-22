@@ -192,6 +192,18 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
       expect(component.canLaunch()).toBe(false)
     })
 
+    it('hides the Stage View switch and Display QR in Stage View on another day', () => {
+      setupOn('2099-01-05')
+      expect(element.querySelector('.li-view-switch')).toBeNull()
+      expect(element.querySelector('.li-qr-stage-btn')).toBeNull()
+    })
+
+    it('shows the Stage View switch and Display QR in Stage View on the session day', () => {
+      setupOn(dayKey(0))
+      expect(element.querySelector('.li-view-switch')).not.toBeNull()
+      expect(element.querySelector('.li-qr-stage-btn')).not.toBeNull()
+    })
+
     it('hides Launch the day after the session too', () => {
       setupOn(dayKey(-1))
       expect(launchButton()).toBeNull()

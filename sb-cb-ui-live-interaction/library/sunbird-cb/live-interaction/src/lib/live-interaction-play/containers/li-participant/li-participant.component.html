@@ -1,6 +1,6 @@
 <div class="li-part" aria-live="polite">
 
-  <!-- not the offline session's day (server date): upcoming greys Join out, past is over -->
+  <!-- not the offline session's day (server date): upcoming says when it opens (no Join), past is over -->
   <ng-container *ngIf="dayGate() as gate; else onTheDay">
     <section *ngIf="gate === 'past'" class="li-part-screen li-part-status" data-screen="over">
       <span class="li-part-icon li-part-icon--warn" aria-hidden="true"><mat-icon svgIcon="li:info"></mat-icon></span>
@@ -10,12 +10,10 @@
               (click)="goBackToProgram()">{{ labels.learnerBackToProgram }}</button>
     </section>
     <section *ngIf="gate === 'upcoming'" class="li-part-screen li-part-status" data-screen="upcoming">
-      <span class="li-part-icon" aria-hidden="true"><mat-icon svgIcon="li:co_present"></mat-icon></span>
-      <h2 class="li-part-title">{{ labels.learnerJoinTitle }}</h2>
+      <span class="li-part-icon" aria-hidden="true"><mat-icon svgIcon="li:calendar_today"></mat-icon></span>
+      <h2 class="li-part-title">{{ labels.learnerUpcomingTitle }}</h2>
       <p class="li-part-body">{{ labels.learnerUpcomingBody }}</p>
-      <button type="button" class="li-btn li-btn-primary li-part-action li-part-join" disabled>
-        <mat-icon svgIcon="li:play_arrow" aria-hidden="true"></mat-icon>{{ labels.learnerJoin }}
-      </button>
+      <span class="li-part-pill li-part-pill--grey">{{ labels.learnerUpcomingPill }}</span>
     </section>
   </ng-container>
 
@@ -94,8 +92,21 @@
         </ng-template>
       </section>
 
+      <!-- connect said not live: the coordinator has not started it; Check again connects again -->
+      <ng-container *ngSwitchCase="'started'">
+      <section *ngIf="coordinatorNotStarted(); else startedScreen" class="li-part-screen li-part-status" data-screen="coordinator-not-started">
+        <span class="li-part-icon" aria-hidden="true"><mat-icon class="li-part-icon-glyph--tall" svgIcon="li:hourglass_top"></mat-icon></span>
+        <h2 class="li-part-title">{{ labels.learnerCoordinatorNotStartedTitle }}</h2>
+        <p class="li-part-body" role="status">{{ labels.learnerCoordinatorNotStartedBody }}</p>
+        <button type="button" class="li-btn li-btn-primary li-part-action li-part-join li-part-check-again" (click)="join()">
+          <mat-icon svgIcon="li:refresh" aria-hidden="true"></mat-icon>{{ labels.learnerCheckAgain }}
+        </button>
+      </section>
+      </ng-container>
+
       <!-- 02 · started: the code, Join -->
-      <section *ngSwitchCase="'started'" class="li-part-screen li-part-status" data-screen="started">
+      <ng-template #startedScreen>
+      <section class="li-part-screen li-part-status" data-screen="started">
         <span class="li-part-icon" aria-hidden="true"><mat-icon svgIcon="li:co_present"></mat-icon></span>
         <h2 class="li-part-title">{{ startedKnown() ? labels.learnerStartedTitle : labels.learnerJoinTitle }}</h2>
         <p class="li-part-body">{{ startedKnown() ? labels.learnerStartedBody : labels.learnerJoinBody }}</p>
@@ -115,6 +126,7 @@
         </form>
         <span *ngIf="startedKnown()" class="li-part-pill li-part-pill--green"><span class="li-part-dot" aria-hidden="true"></span>{{ labels.learnerStartedPill }}</span>
       </section>
+      </ng-template>
 
       <!-- 02 · in the room, no question yet -->
       <section *ngSwitchCase="'waiting'" class="li-part-screen li-part-status" data-screen="waiting">
@@ -192,8 +204,9 @@
       <!-- 07 · session complete -->
       <section *ngSwitchCase="'ended'" class="li-part-screen li-part-status" data-screen="ended">
         <span class="li-part-icon li-part-icon--warn" aria-hidden="true"><mat-icon svgIcon="li:emoji_events"></mat-icon></span>
-        <h2 class="li-part-title">{{ labels.learnerEndedTitle }}</h2>
-        <p class="li-part-body">{{ labels.learnerEndedBody }}</p>
+        <!-- in the run: thanks; connected only after it ended: the session is completed -->
+        <h2 class="li-part-title">{{ joined() ? labels.learnerEndedTitle : labels.learnerSessionCompletedTitle }}</h2>
+        <p class="li-part-body">{{ joined() ? labels.learnerEndedBody : labels.learnerSessionCompletedBody }}</p>
         <button *ngIf="listening(backToProgram)" type="button" class="li-btn li-btn-primary li-part-action li-part-wide"
           (click)="goBackToProgram()">{{ labels.learnerBackToProgram }}</button>
       </section>
