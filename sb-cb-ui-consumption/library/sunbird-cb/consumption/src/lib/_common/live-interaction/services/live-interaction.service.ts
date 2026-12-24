@@ -99,7 +99,7 @@ export function toApiQuestion(question: LiQuestion, sendMaxWords = false): LiQue
     }
     return withImage(apiQuestion)
   }
-  // MAX Character within the API's limit for the type (Open Ended 100, Word Cloud 20 per word)
+  // MAX Character within the API's limit for the type (Open Ended 300, Word Cloud 20 per word)
   const limit = liMaxCharsLimit(question.type)
   const apiQuestion: LiQuestion = {
     type: question.type,

@@ -102,8 +102,17 @@ describe('liLearnerScreen', () => {
       expect(liLearnerScreen(input({}, { push: closed, ...final }))).toBe('results')
       expect(liLearnerScreen(input({ submission: recorded() }, { push: { ...closed, type: 'WORD_CLOUD' }, ...final })))
         .toBe('results')
-      expect(liLearnerScreen(input({ submission: recorded() }, { push: { ...closed, type: 'TEXT' }, ...final })))
-        .toBe('results')
+    })
+
+    it('open-ended: its answers come with the Reveal (REVEAL_ANSWER), not with results shown', () => {
+      const text: LiPush = { ...PUSH, type: 'TEXT', answersOpen: false }
+      const final = { resultsShown: true, resultsFinal: true }
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: text, ...final }))).toBe('recorded')
+      expect(liLearnerScreen(input({}, { push: text, ...final }))).toBe('times-up')
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: text, ...final, revealed: true }))).toBe('revealed')
+      expect(liLearnerScreen(input({}, { push: text, ...final, revealed: true }))).toBe('revealed')
+      // live results off: the reveal stays hidden
+      expect(liLearnerScreen(input({ submission: recorded() }, { push: text, revealed: true }))).toBe('recorded')
     })
 
     it('results shown on a poll, word cloud or open-ended question, not revealed → Response recorded / Time\'s up', () => {
@@ -116,13 +125,13 @@ describe('liLearnerScreen', () => {
         .toBe('recorded')
     })
 
-    it('liAwaitsReveal: single / multiple choice that is not a poll', () => {
+    it('liAwaitsReveal: single / multiple choice that is not a poll, and open-ended', () => {
       expect(liAwaitsReveal(null)).toBe(false)
       expect(liAwaitsReveal({ ...PUSH, mode: 'GRADED' })).toBe(true)
       expect(liAwaitsReveal({ ...PUSH, type: 'MULTI' })).toBe(true)
       expect(liAwaitsReveal({ ...PUSH, mode: 'POLL' })).toBe(false)
       expect(liAwaitsReveal({ ...PUSH, type: 'WORD_CLOUD' })).toBe(false)
-      expect(liAwaitsReveal({ ...PUSH, type: 'TEXT' })).toBe(false)
+      expect(liAwaitsReveal({ ...PUSH, type: 'TEXT' })).toBe(true)
     })
 
     it('results shown on a question with a correct answer, not revealed → Response recorded / Time\'s up, no results', () => {
@@ -266,6 +275,12 @@ describe('liAnswerValid', () => {
     expect(liAnswerValid(text, { text: 'yes' })).toBe(true)
     expect(liAnswerValid(text, { text: '   ' })).toBe(false)
     expect(liAnswerValid(text, { text: 'too long' })).toBe(false)
+  })
+
+  it('TEXT with a 300-character limit takes 300 and refuses 301', () => {
+    const text = question({ type: 'TEXT', maxChars: 300 })
+    expect(liAnswerValid(text, { text: 'a'.repeat(300) })).toBe(true)
+    expect(liAnswerValid(text, { text: 'a'.repeat(301) })).toBe(false)
   })
 
   it('nothing without a question', () => {

@@ -156,6 +156,41 @@ describe('liPlayReducer: the Question Deck', () => {
     expect(state.textAnswers[0]).toEqual({ name: 'C', text: 'three', answeredAt: 7 })
   })
 
+  it('takes an open-ended question\'s answers from ANSWER_REVEALED for a learner, newest first and without names', () => {
+    const learner: RtsFrame = { ...live, data: { ...live.data, role: 'PARTICIPANT' } }
+    const state = reduce([
+      learner, pushed('p1', 'Q5'),
+      { event: 'ANSWER_REVEALED', data: { pushId: 'p1', answers: [{ text: 'one' }, { text: 'two' }] } },
+    ])
+    expect(state.revealed).toBe(true)
+    expect(state.textAnswers.map(answer => answer.text)).toEqual(['two', 'one'])
+    expect(state.textAnswers.some(answer => !!answer.name)).toBe(false)
+  })
+
+  it('keeps the coordinator\'s named open-ended answers on ANSWER_REVEALED', () => {
+    const state = reduce([
+      live, pushed('p1', 'Q5'),
+      { event: 'LIVE_TEXT_ANSWERS', data: { pushId: 'p1', items: [{ name: 'A', text: 'one' }] } },
+      { event: 'ANSWER_REVEALED', data: { pushId: 'p1', answers: [{ text: 'one' }] } },
+    ])
+    expect(state.revealed).toBe(true)
+    expect(state.textAnswers).toEqual([expect.objectContaining({ name: 'A', text: 'one' })])
+  })
+
+  it('restores a learner\'s revealed open-ended answers from SESSION_STATE currentPush.answers', () => {
+    const state = reduce([{
+      event: 'SESSION_STATE', roomId: 'r1',
+      data: {
+        role: 'PARTICIPANT', status: 'LIVE',
+        currentPush: {
+          pushId: 'p1', questionId: 'Q5', type: 'TEXT', text: 'Any comments?', answersOpen: false,
+          resultsShown: true, answerRevealed: true, answers: [{ text: 'one' }, { text: 'two' }],
+        },
+      },
+    }])
+    expect(state.textAnswers.map(answer => answer.text)).toEqual(['two', 'one'])
+  })
+
   it('puts a respondent at the top once on ANSWER_RECEIVED (B8)', () => {
     const state = reduce([
       live, pushed('p1', 'Q1'),

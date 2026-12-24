@@ -212,6 +212,16 @@ describe('LiAnswerInputComponent', () => {
       type(area, '   ')
       expect(submitButton().disabled).toBe(true)
     })
+
+    it('a 300-character limit: the textarea allows 300 and the counter reads /300', () => {
+      set({ question: question('TEXT', { maxChars: 300 }), pushId: 'push-300' })
+      area = one('textarea') as HTMLTextAreaElement
+      expect(area.getAttribute('maxlength')).toBe('300')
+      expect(text('.li-answer-count')).toBe('0/300')
+      type(area, 'a'.repeat(300))
+      expect(text('.li-answer-count')).toBe('300/300')
+      expect(submitButton().disabled).toBe(false)
+    })
   })
 
   describe('disabled and sending', () => {

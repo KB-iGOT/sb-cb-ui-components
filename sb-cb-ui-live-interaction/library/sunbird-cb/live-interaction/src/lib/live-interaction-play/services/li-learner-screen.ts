@@ -102,8 +102,8 @@ export function liLearnerScreen(input: LiLearnerScreenInput): LiLearnerScreen {
     return 'revealed'
   }
   // nothing of the room's results shows until the coordinator's Reveal: for a question with a correct answer the
-  // results and the answer come together (ANSWER_REVEALED); a poll, word cloud or open-ended question has no answer
-  // key (REVEAL_ANSWER is GRADED only), so its Reveal shows the results again once answers are closed (resultsFinal).
+  // results and the answer come together, and an open-ended question's answers come with it (ANSWER_REVEALED); a poll
+  // or word cloud has no REVEAL_ANSWER, so its Reveal shows the results again once answers are closed (resultsFinal).
   // Until then the learner stays on "response recorded" / "time's up" and the pill says the coordinator will reveal.
   if (state.resultsShown && state.resultsFinal && !liAwaitsReveal(push)) {
     return 'results'
@@ -112,12 +112,13 @@ export function liLearnerScreen(input: LiLearnerScreenInput): LiLearnerScreen {
 }
 
 /**
- * The push has a correct answer the coordinator can reveal (a single or multiple choice question that is not a poll):
- * its results reach learners with ANSWER_REVEALED. A poll, word cloud or open-ended question has no answer key: its
- * results reach learners when the coordinator's Reveal shows them again after answers close (resultsFinal).
+ * The coordinator's Reveal sends REVEAL_ANSWER for the push: a single or multiple choice question that is not a poll
+ * (its answer key), or an open-ended question (its answers, without names); either reaches learners with
+ * ANSWER_REVEALED. A poll or word cloud has no REVEAL_ANSWER: its results reach learners when the coordinator's Reveal
+ * shows them again after answers close (resultsFinal).
  */
 export function liAwaitsReveal(push: LiPush | null): boolean {
-  return !!push && (push.type === 'SINGLE' || push.type === 'MULTI') && push.mode !== 'POLL'
+  return !!push && (push.type === 'TEXT' || ((push.type === 'SINGLE' || push.type === 'MULTI') && push.mode !== 'POLL'))
 }
 
 /** The PiP's body for a stage screen (§3.4); null: no PiP for it */

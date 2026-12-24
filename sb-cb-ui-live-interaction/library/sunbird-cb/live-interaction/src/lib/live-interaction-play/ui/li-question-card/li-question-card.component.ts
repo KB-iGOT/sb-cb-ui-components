@@ -8,7 +8,7 @@ import { LiPlayQuestion } from '../../models/li-play.model'
 export type LiQuestionCardMode = 'present' | 'answer' | 'review'
 
 /**
- * One question (screens spec §3.3): the Q badge, a meta line ("Single choice · 34 answered · 30s timer"), a slot on
+ * One question (screens spec §3.3): the Q badge, a meta line ("Single choice · 34 answered · 120s timer"), a slot on
  * the right for the countdown ([liCardAside]), the question's rich text (sanitized) and, below it, the projected
  * results or answer area. The text fades in when the question changes.
  */

@@ -23,7 +23,7 @@ export interface LiQuestion {
   /** SINGLE and MULTI only */
   mode?: LiQuestionMode
   text: string
-  /** SINGLE and MULTI only, 2 to 8 */
+  /** SINGLE and MULTI only, 2 to 20 */
   options?: LiOption[]
   /** GRADED only: exactly 1 for SINGLE, at least 1 for MULTI */
   correctOptionIds?: string[]
