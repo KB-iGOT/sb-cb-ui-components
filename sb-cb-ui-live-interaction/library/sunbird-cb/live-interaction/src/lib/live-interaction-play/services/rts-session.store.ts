@@ -317,7 +317,8 @@ function fromSessionState(state: LiPlayState, frame: RtsFrame): LiPlayState {
     responded: push && isCount(push.answered) ? push.answered : 0,
     // newest first, as ANSWER_RECEIVED adds them
     respondents: push ? respondentsOfPush(push) : [],
-    textAnswers: push ? textAnswersFrom(push.textAnswers).reverse() : [],
+    // coordinators get textAnswers (with names); learners get the anonymous answers once revealed
+    textAnswers: push ? textAnswersFrom(Array.isArray(push.textAnswers) ? push.textAnswers : push.answers).reverse() : [],
     resultsShown: !!(push && push.resultsShown),
     // a rejoin cannot tell the toggle from the Reveal: results shown with answers closed count as revealed
     resultsFinal: !!(push && push.resultsShown && push.answersOpen === false),
@@ -440,7 +441,7 @@ function liveResults(state: LiPlayState, data: any, shown?: boolean): LiPlayStat
   }
   const results = liResultsFrom(data)
   const next: LiPlayState = { ...state, results: results || state.results }
-  // open-ended: the answers with names ride on RESULTS_SHOWN (oldest first) for learners, who get no LIVE_TEXT_ANSWERS
+  // open-ended: any answers listed with the results (oldest first); the server sends learners theirs on ANSWER_REVEALED
   const items = data && (Array.isArray(data.items) ? data.items : data.results && data.results.items)
   if (Array.isArray(items)) {
     next.textAnswers = textAnswersFrom(items).reverse()
@@ -464,7 +465,12 @@ function answerRevealed(state: LiPlayState, data: any): LiPlayState {
   if (!forLivePush(state, data)) {
     return state
   }
-  return { ...state, revealed: true, revealHidden: false, correct: keyFrom(data) || state.correct }
+  const next: LiPlayState = { ...state, revealed: true, revealHidden: false, correct: keyFrom(data) || state.correct }
+  // open-ended: the answers arrive on the reveal, oldest first and without names; the coordinator keeps its named list
+  if (data && Array.isArray(data.answers) && !(state.role === 'COORDINATOR' && state.textAnswers.length)) {
+    next.textAnswers = textAnswersFrom(data.answers).reverse()
+  }
+  return next
 }
 
 /** LIVE_TEXT_ANSWERS: the items arrive oldest first; the list keeps the newest first */

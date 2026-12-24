@@ -63,7 +63,7 @@ export class LiQuestionEditorComponent {
     this.showMaxWords = !!(config && config.maxWords)
   }
 
-  /** MAX Character's upper limit for the type: Open Ended 100, Word Cloud 20 per word */
+  /** MAX Character's upper limit for the type: Open Ended 300, Word Cloud 20 per word */
   get maxCharsLimit(): number {
     return liMaxCharsLimit(this.question.type)
   }

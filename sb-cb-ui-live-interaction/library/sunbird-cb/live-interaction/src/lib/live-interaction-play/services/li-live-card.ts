@@ -69,7 +69,7 @@ export function liTextAnswerItems(answers: LiTextAnswer[], now: number, labels: 
   }))
 }
 
-/** "Single choice · graded · 34 answered · 30s timer"; timerSec undefined leaves the timer out */
+/** "Single choice · graded · 34 answered · 120s timer"; timerSec undefined leaves the timer out */
 export function liCardMeta(question: LiPlayQuestion | null, responded: number, timerSec: number | null | undefined,
                            labels: LiPlayLabels): string {
   if (!question) {

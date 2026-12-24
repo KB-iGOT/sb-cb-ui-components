@@ -25,7 +25,7 @@ export interface LiQuestion {
   text: string
   /** the question's image; read and create return null when there is none */
   questionImageUrl?: string | null
-  /** SINGLE and MULTI only, 2 to 8 */
+  /** SINGLE and MULTI only, 2 to 20 */
   options?: LiOption[]
   /** GRADED only: exactly 1 for SINGLE, at least 1 for MULTI */
   correctOptionIds?: string[]

@@ -99,7 +99,7 @@ export interface LiPlayLabels {
   responded: string
   /** "34 answered" */
   answered: string
-  /** "30s timer"; {n} is the seconds */
+  /** "120s timer"; {n} is the seconds */
   timerMeta: string
   noTimeLimit: string
   endingSoon: string
@@ -727,9 +727,9 @@ export const LI_PLAY_DEFAULT_FEATURES: LiPlayFeatures = {
   questionProgress: false,
 }
 
-/** 30 s by default (R7), ± 10 s, 10 s to 10 min (D11) */
+/** 120 s once the coordinator turns the timer on (it starts off), ± 10 s, 10 s to 10 min (D11) */
 export const LI_PLAY_DEFAULT_TIMER: LiPlayTimerConfig = {
-  defaultSec: 30,
+  defaultSec: 120,
   stepSec: 10,
   minSec: 10,
   maxSec: 600,

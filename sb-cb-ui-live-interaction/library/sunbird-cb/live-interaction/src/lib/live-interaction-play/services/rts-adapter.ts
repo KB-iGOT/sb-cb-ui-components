@@ -24,11 +24,11 @@ export interface RtsPushQuestionBody {
     /** choice questions only */
     mode?: 'GRADED' | 'POLL'
     text: string
-    /** SINGLE / MULTI only: 2 to 8, unique non-blank ids, each with text or an imageUrl */
+    /** SINGLE / MULTI only: 2 to 20, unique non-blank ids, each with text or an imageUrl */
     options?: { id: string, text: string, imageUrl?: string }[]
     /** a graded choice question only; SINGLE has exactly one */
     correctOptionIds?: string[]
-    /** TEXT: 1–100; WORD_CLOUD: 1–20 per word */
+    /** TEXT: 1–300; WORD_CLOUD: 1–20 per word */
     maxChars?: number
     /** WORD_CLOUD: words per answer; the learner form takes one word */
     maxWords?: number
@@ -36,10 +36,10 @@ export interface RtsPushQuestionBody {
 }
 
 /**
- * maxChars per free-text type: the question-group API's limits (rtsapi.limits.max-chars-by-type: TEXT 100,
+ * maxChars per free-text type: the question-group API's limits (rtsapi.limits.max-chars-by-type: TEXT 300,
  * WORD_CLOUD 20 per word), also the push's default when a question has none
  */
-export const LI_MAX_CHARS_LIMIT: Partial<Record<LiQuestionType, number>> = { TEXT: 100, WORD_CLOUD: 20 }
+export const LI_MAX_CHARS_LIMIT: Partial<Record<LiQuestionType, number>> = { TEXT: 300, WORD_CLOUD: 20 }
 /** a word-cloud answer is one word, with no spaces (the server's MAX_WORDS is 3; one is within it) */
 export const LI_MAX_WORDS = 1
 
@@ -295,15 +295,30 @@ function wordEntry(raw: any): [string, number] | null {
   return null
 }
 
-/** {word: count} or a list of entries */
+/**
+ * {word: count} or a list of entries. A word shows as the learners wrote it: spellings that differ only in case
+ * ("Delhi", "delhi") are one word, counted together, shown as the first one given (the server lists most given first)
+ */
 function wordsFrom(raw: any): [string, number][] | null {
+  let entries: [string, number][]
   if (Array.isArray(raw)) {
-    return raw.map(wordEntry).filter((entry): entry is [string, number] => !!entry && !!entry[0])
+    entries = raw.map(wordEntry).filter((entry): entry is [string, number] => !!entry && !!entry[0])
+  } else if (raw && typeof raw === 'object') {
+    entries = Object.keys(raw).filter(word => isCount(Number(raw[word]))).map(word => [word, Number(raw[word])] as [string, number])
+  } else {
+    return null
   }
-  if (raw && typeof raw === 'object') {
-    return Object.keys(raw).filter(word => isCount(Number(raw[word]))).map(word => [word, Number(raw[word])] as [string, number])
-  }
-  return null
+  const merged = new Map<string, [string, number]>()
+  entries.forEach(([word, count]) => {
+    const key = word.toLocaleLowerCase()
+    const seen = merged.get(key)
+    if (seen) {
+      seen[1] += count
+    } else {
+      merged.set(key, [word, count])
+    }
+  })
+  return Array.from(merged.values())
 }
 
 /** LIVE_RESULTS / RESULTS_SHOWN / currentPush.results → LiResults: counts per option, or the top words */

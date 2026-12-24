@@ -405,9 +405,11 @@ export class FakeRtsConnection implements RtsConnection {
       choice.forEach(at => push.counts[at] += 1)
       kept.choice = choice
     } else if (push.type === 'WORD_CLOUD') {
-      const words = (answer.words || []).slice(0, 3).map(word => word.trim().toLowerCase()).filter(Boolean)
+      // kept as the learner wrote it; a spelling that differs only in case counts under the first one given
+      const words = (answer.words || []).slice(0, 3).map(word => word.trim()).filter(Boolean)
       words.forEach(word => {
-        push.words[word] = (push.words[word] || 0) + 1
+        const key = Object.keys(push.words).find(given => given.toLocaleLowerCase() === word.toLocaleLowerCase()) || word
+        push.words[key] = (push.words[key] || 0) + 1
       })
       kept.words = words
     } else {
@@ -555,6 +557,13 @@ export class FakeRtsConnection implements RtsConnection {
       // a participant gets result data only once results were shown (§6.1)
       delete state.results
     }
+    if (this.isParticipant) {
+      // the named answers are the coordinator's; a learner gets them without names once revealed
+      delete state.textAnswers
+      if (push.type === 'TEXT' && push.revealed) {
+        state.answers = push.textAnswers.map(item => ({ text: item.text }))
+      }
+    }
     if (this.features.respondents) {
       state.respondents = push.answered.map(item => ({ userId: item.userId, name: item.name, answeredAt: item.answeredAt }))
       if (push.type === 'SINGLE' || push.type === 'MULTI') {
@@ -675,7 +684,8 @@ export class FakeRtsConnection implements RtsConnection {
     if (push.type === 'WORD_CLOUD') {
       const top = Object.keys(push.words)
         .map(word => ({ word, count: push.words[word] }))
-        .sort((a, b) => (b.count - a.count) || (a.word < b.word ? -1 : 1))
+        // most given first; a tie in alphabetical order, whatever the case
+        .sort((a, b) => (b.count - a.count) || a.word.localeCompare(b.word, undefined, { sensitivity: 'base' }))
         .slice(0, 30)
       return { total: push.answered.length, top }
     }
@@ -735,6 +745,10 @@ export class FakeRtsConnection implements RtsConnection {
       if (!this.current || (data && data.pushId && data.pushId !== this.current.pushId)) {
         return 'NOT_CURRENT_QUESTION'
       }
+    }
+    if (event === 'REVEAL_ANSWER' && this.current && !this.current.correct && this.current.type !== 'TEXT') {
+      // a poll or word cloud: nothing to reveal (the server's reveal())
+      return 'NOT_GRADED'
     }
     return null
   }
@@ -825,10 +839,6 @@ export class FakeRtsConnection implements RtsConnection {
         const push = this.current as FakePush
         push.resultsShown = true
         const shown = this.resultsOf(push)
-        if (push.type === 'TEXT') {
-          // open-ended: the answers with names, oldest first, for learners (they get no LIVE_TEXT_ANSWERS)
-          shown.items = push.textAnswers.map(item => ({ name: item.name, text: item.text }))
-        }
         after.push(() => this.emit({ event: 'RESULTS_SHOWN', data: { pushId: push.pushId, results: shown } }))
         break
       }
@@ -841,7 +851,11 @@ export class FakeRtsConnection implements RtsConnection {
       case 'REVEAL_ANSWER': {
         const push = this.current as FakePush
         push.revealed = true
-        after.push(() => this.emit({ event: 'ANSWER_REVEALED', data: { pushId: push.pushId, correctOptionIds: this.keyIds(push) } }))
+        // open-ended: the answers, oldest first and without names (learners get no LIVE_TEXT_ANSWERS); else the key
+        const revealed: any = push.type === 'TEXT'
+          ? { pushId: push.pushId, answers: push.textAnswers.map(item => ({ text: item.text })) }
+          : { pushId: push.pushId, correctOptionIds: this.keyIds(push) }
+        after.push(() => this.emit({ event: 'ANSWER_REVEALED', data: revealed }))
         break
       }
       case 'SUBMIT_ANSWER': {

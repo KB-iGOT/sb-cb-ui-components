@@ -3,12 +3,12 @@ import { LiQuestionMode, LiQuestionType } from '../models/live-interaction.model
 
 export const LI_MAX_QUESTIONS = 10
 export const LI_MIN_OPTIONS = 2
-export const LI_MAX_OPTIONS = 8
+export const LI_MAX_OPTIONS = 20
 /**
  * MAX Character's upper limit per free-text type, as the RTS API allows it (rtsapi.limits.max-chars-by-type):
- * Open Ended 100 per answer, Word Cloud 20 per word. A new question starts at the limit.
+ * Open Ended 300 per answer, Word Cloud 20 per word. A new question starts at the limit.
  */
-export const LI_MAX_CHARS_LIMIT: Record<'TEXT' | 'WORD_CLOUD', number> = { TEXT: 100, WORD_CLOUD: 20 }
+export const LI_MAX_CHARS_LIMIT: Record<'TEXT' | 'WORD_CLOUD', number> = { TEXT: 300, WORD_CLOUD: 20 }
 /** MAX Character for Open Ended when none is given (Word Cloud: LI_MAX_CHARS_LIMIT.WORD_CLOUD) */
 export const LI_DEFAULT_MAX_CHARS = LI_MAX_CHARS_LIMIT.TEXT
 /** a Word Cloud answer is one word, with no spaces (the learner's play UI holds it to one as well) */

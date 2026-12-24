@@ -117,7 +117,7 @@ describe('FakeRtsConnection as a learner (role PARTICIPANT)', () => {
       fake.drive('PUSH_QUESTION', { questionId: 'Q2', question: { type: 'WORD_CLOUD', text: 'Words' } })
       await expect(submit({ words: ['Trust', 'care'] })).resolves.toEqual({ status: 'RECORDED' })
       const cloud = frames.filter(frame => frame.event === 'LIVE_RESULTS').pop() as RtsFrame
-      expect(cloud.data.top).toEqual([{ word: 'care', count: 1 }, { word: 'trust', count: 1 }])
+      expect(cloud.data.top).toEqual([{ word: 'care', count: 1 }, { word: 'Trust', count: 1 }])
       fake.drive('PUSH_QUESTION', { questionId: 'Q3', question: { type: 'TEXT', text: 'Say' } })
       await expect(submit({ text: 'More examples' })).resolves.toEqual({ status: 'RECORDED' })
     })
