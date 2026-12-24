@@ -116,11 +116,20 @@ describe('FakeRtsConnection: the Question Deck', () => {
     expect(last('ANSWER_REVEALED').data).toEqual({ pushId: 'push-1', correctOptionIds: ['oB'] })
   })
 
-  it('reveals a poll too, with no answer key', async () => {
+  it('refuses to reveal a poll or a word cloud: NOT_GRADED, as the server does', async () => {
     make()
     await fake.request('PUSH_QUESTION', { questionId: 'Q3', question: { type: 'SINGLE', text: 'Poll', options: ['A', 'B'] } })
+    await expect(fake.request('REVEAL_ANSWER', { pushId: 'push-1' })).rejects.toEqual(expect.objectContaining({ code: 'NOT_GRADED' }))
+    await fake.request('PUSH_QUESTION', { questionId: 'Q5', question: { type: 'WORD_CLOUD', text: 'One word' } })
+    await expect(fake.request('REVEAL_ANSWER', { pushId: 'push-2' })).rejects.toEqual(expect.objectContaining({ code: 'NOT_GRADED' }))
+    expect(events()).not.toContain('ANSWER_REVEALED')
+  })
+
+  it('reveals an open-ended question\'s answers, oldest first and without names', async () => {
+    make()
+    await fake.request('PUSH_QUESTION', { questionId: 'Q4', question: { type: 'TEXT', text: 'Any comments?' } })
     await fake.request('REVEAL_ANSWER', { pushId: 'push-1' })
-    expect(last('ANSWER_REVEALED').data).toEqual({ pushId: 'push-1', correctOptionIds: [] })
+    expect(last('ANSWER_REVEALED').data).toEqual({ pushId: 'push-1', answers: [] })
   })
 
   it('answers HIDE_RESULTS and UPDATE_TIMER only with their features (B12, B7)', async () => {
@@ -160,7 +169,8 @@ describe('FakeRtsConnection: the Question Deck', () => {
     await fake.request('PUSH_QUESTION', { questionId: 'Q4', question: { type: 'WORD_CLOUD', text: 'Words', options: [] } })
     fake.submitAnswer('u1', { words: ['Design', 'flow'] })
     fake.submitAnswer('u2', { words: ['design'] })
-    expect(last('LIVE_RESULTS').data).toEqual({ pushId: 'push-1', total: 2, top: [{ word: 'design', count: 2 }, { word: 'flow', count: 1 }] })
+    // shown as first written; a spelling that differs only in case counts with it
+    expect(last('LIVE_RESULTS').data).toEqual({ pushId: 'push-1', total: 2, top: [{ word: 'Design', count: 2 }, { word: 'flow', count: 1 }] })
 
     await fake.request('PUSH_QUESTION', { questionId: 'Q5', question: { type: 'TEXT', text: 'Why', options: [] } })
     fake.submitAnswer('u1', { text: '<b>bold</b>' })
@@ -236,7 +246,7 @@ describe('FakeRtsConnection: the Question Deck', () => {
     expect(last('ANSWER_RECEIVED').data).toEqual(expect.objectContaining({ choice: ['g'], isCorrect: null }))
     await fake.request('PUSH_QUESTION', { questionId: 'Q4', question: { type: 'WORD_CLOUD', text: 'Words', options: [] } })
     fake.submitAnswer('u1', { words: ['Agile'] })
-    expect(last('ANSWER_RECEIVED').data).toEqual(expect.objectContaining({ words: ['agile'] }))
+    expect(last('ANSWER_RECEIVED').data).toEqual(expect.objectContaining({ words: ['Agile'] }))
     await fake.request('PUSH_QUESTION', { questionId: 'Q5', question: { type: 'TEXT', text: 'Why', options: [] } })
     fake.submitAnswer('u1', { text: 'Because' })
     expect(last('ANSWER_RECEIVED').data).toEqual({ pushId: 'push-4', questionId: 'Q5', userId: 'u1', name: 'Anita', answeredOn: expect.any(Number) })

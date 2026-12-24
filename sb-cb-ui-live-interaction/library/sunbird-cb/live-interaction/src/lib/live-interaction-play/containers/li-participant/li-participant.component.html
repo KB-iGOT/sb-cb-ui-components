@@ -197,7 +197,7 @@
         <p class="li-part-note li-part-note--done" role="status">
           <mat-icon aria-hidden="true">done_all</mat-icon><strong>{{ labels.learnerRevealedTitle }}</strong>
         </p>
-        <ng-container *ngTemplateOutlet="questionView; context: { mode: 'review', results: !!results() }"></ng-container>
+        <ng-container *ngTemplateOutlet="questionView; context: { mode: 'review', results: !!results() || textItems().length > 0 }"></ng-container>
         <button type="button" class="li-btn li-part-leave" (click)="leave()">
           <mat-icon svgIcon="li:logout" aria-hidden="true"></mat-icon>{{ labels.learnerLeave }}
         </button>

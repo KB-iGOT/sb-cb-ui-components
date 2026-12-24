@@ -9,7 +9,7 @@ export interface LiLiveResultsCardState {
   /** "N responded" */
   responded: number
   status: { kind: LiStatusPillKind, label: string } | null
-  /** "Single choice · 34 answered · 30s timer" */
+  /** "Single choice · 34 answered · 120s timer" */
   meta: string
   /** the countdown shows for the live question */
   showCountdown: boolean

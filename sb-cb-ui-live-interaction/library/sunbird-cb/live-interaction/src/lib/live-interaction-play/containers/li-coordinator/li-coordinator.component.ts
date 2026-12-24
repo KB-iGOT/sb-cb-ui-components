@@ -81,6 +81,7 @@ import {
 } from '../../services/li-telemetry'
 import {
   LIVE_INTERACTION_PLAY_CONFIG,
+  LI_PLAY_DEFAULT_TIMER,
   LI_PLAY_HOST,
   LI_RTS_CONNECTION_FACTORY,
   LiPlayConfig,
@@ -179,6 +180,11 @@ function rememberedRespondent(person: LiPerson): LiPerson {
   return kept
 }
 
+/** its Reveal sends REVEAL_ANSWER: an answer key to reveal (graded), or an open-ended question's answers (TEXT) */
+function sendsReveal(question: LiPlayQuestion): boolean {
+  return !!question.graded || question.type === 'TEXT'
+}
+
 /** how often "1 min ago" is refreshed */
 const LI_RELATIVE_TIME_TICK_MS = 30000
 
@@ -256,8 +262,9 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   // Question Deck
   /** the selected question (0-based): "Question n of N", the filled badge */
   readonly cursor = signal(0)
-  readonly timerOn = signal(true)
-  readonly timerSec = signal(30)
+  /** off when the deck opens (no time limit); turning it on starts at the config's defaultSec (120 s unless the host sets one) */
+  readonly timerOn = signal(false)
+  readonly timerSec = signal(LI_PLAY_DEFAULT_TIMER.defaultSec)
   /** the deck request in flight (its button stays disabled until the reply) */
   readonly pending = signal<string | null>(null)
 
@@ -358,15 +365,16 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   /**
    * any question type (R9), live, not yet revealed, and no longer taking answers: the coordinator stopped them or the
    * time ran out (closeOnTimer stops them at 0), so the answer never shows while learners can still answer.
-   * A question without an answer key (poll, word cloud, open-ended) has no REVEAL_ANSWER (the server answers
-   * NOT_GRADED): its Reveal shows the results to learners, so it needs Show live results on and reveals once
+   * An open-ended question reveals like one with an answer key: REVEAL_ANSWER sends learners its answers.
+   * A poll or word cloud has no REVEAL_ANSWER (the server answers NOT_GRADED): its Reveal shows the results to
+   * learners, so it needs Show live results on and reveals once
    */
   readonly canReveal = computed(() => {
     const question = this.cursorQuestion()
     if (!this.store.isRunning() || !this.cursorIsLive() || !question || this.store.answersOpen() || this.pending()) {
       return false
     }
-    return question.graded ? !this.store.revealed() : this.store.resultsShown() && !this.store.resultsFinal()
+    return sendsReveal(question) ? !this.store.revealed() : this.store.resultsShown() && !this.store.resultsFinal()
   })
 
   /** Close Session shows on the last question (R14, frame 9) */
@@ -1018,8 +1026,9 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
 
   /**
    * Reveal Answer: the correct option turns green on the coordinator's screens; learners see the reveal only while
-   * Show live results on learners' device is on (R8, R9). A question without an answer key has nothing to reveal:
-   * showing the results again after answers closed is its Reveal, and learners see the results only then
+   * Show live results on learners' device is on (R8, R9). An open-ended question's Reveal sends learners its answers
+   * (ANSWER_REVEALED.answers). A poll or word cloud has nothing to reveal: showing the results again after answers
+   * closed is its Reveal, and learners see the results only then
    */
   reveal(): void {
     const push = this.store.push()
@@ -1027,7 +1036,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     if (this.canReveal() && push && question) {
       this.telemetry.interact('question-deck', LI_TELEMETRY_ACTIONS.revealAnswer)
       const pushId = push.pushId
-      if (!question.graded) {
+      if (!sendsReveal(question)) {
         this.deckRequest('SHOW_RESULTS', { pushId })
       } else if (this.store.resultsShown()) {
         // learners hold the counts of the moment Show results went on (often before anyone answered); answers are
@@ -1588,10 +1597,18 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
    * SESSION_STATE rebuilds the page (a reconnect or a refresh)
    */
   private followLivePush(frame: RtsFrame): void {
+    const push = this.store.push()
     if (frame.event === 'SESSION_STATE') {
       this.lastPushId = null
+      // a refresh or rejoin mid-push: the toggle follows the open push (currentPush carries endsAt, §6.1)
+      if (push && push.answersOpen) {
+        this.timerOn.set(!!push.endsAt)
+        if (push.timerSec && push.timerSec > 0) {
+          const { minSec, maxSec } = this.config.timer
+          this.timerSec.set(Math.min(maxSec, Math.max(minSec, push.timerSec)))
+        }
+      }
     }
-    const push = this.store.push()
     if (!push || push.pushId === this.lastPushId) {
       return
     }

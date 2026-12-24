@@ -460,8 +460,10 @@ describe('LiveInteractionService', () => {
 
     it('should default max characters to the type\'s limit, and keep them within it', () => {
       expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words' }).maxChars).toBe(20)
-      expect(toApiQuestion({ type: 'TEXT', text: 'Why?' }).maxChars).toBe(100)
-      expect(toApiQuestion({ type: 'TEXT', text: 'Why?', maxChars: 180 }).maxChars).toBe(100)
+      expect(toApiQuestion({ type: 'TEXT', text: 'Why?' }).maxChars).toBe(300)
+      expect(toApiQuestion({ type: 'TEXT', text: 'Why?', maxChars: 180 }).maxChars).toBe(180)
+      expect(toApiQuestion({ type: 'TEXT', text: 'Why?', maxChars: 300 }).maxChars).toBe(300)
+      expect(toApiQuestion({ type: 'TEXT', text: 'Why?', maxChars: 301 }).maxChars).toBe(300)
       expect(toApiQuestion({ type: 'WORD_CLOUD', text: 'Words', maxChars: 12 }).maxChars).toBe(12)
     })
 
@@ -495,7 +497,7 @@ describe('LiveInteractionService', () => {
 
     it('should pass on questionImageUrl and an option imageUrl the form already has', () => {
       expect(toApiQuestion({ type: 'TEXT', text: 'Why?', questionImageUrl: 'https://host/q2.jpg' }))
-        .toEqual({ type: 'TEXT', text: 'Why?', maxChars: 100, questionImageUrl: 'https://host/q2.jpg' })
+        .toEqual({ type: 'TEXT', text: 'Why?', maxChars: 300, questionImageUrl: 'https://host/q2.jpg' })
       const question: any = {
         ...poll,
         options: [{ id: 'o1', text: 'A', imageUrl: 'https://host/a.jpg' }, { id: 'o2', text: 'B', imageUrl: null }],

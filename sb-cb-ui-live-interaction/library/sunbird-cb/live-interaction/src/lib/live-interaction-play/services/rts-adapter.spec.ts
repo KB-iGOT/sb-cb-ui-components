@@ -91,16 +91,18 @@ describe('RtsAdapter', () => {
       expect(body).toEqual({ questionId: 'Q3', question: { questionId: 'Q3', type: 'SINGLE', mode: 'POLL', text: single.text, options } })
     })
 
-    it('word cloud and open-ended: no options or mode; maxChars within the API limits (100, 20), else the limit', () => {
+    it('word cloud and open-ended: no options or mode; maxChars within the API limits (300, 20), else the limit', () => {
       expect(liPushQuestionBody({ type: 'WORD_CLOUD', text: 'Words?', maxChars: 30 }, 3, 20)).toEqual({
         questionId: 'Q4', timerSec: 20, question: { questionId: 'Q4', type: 'WORD_CLOUD', text: 'Words?', maxChars: 20 },
       })
-      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?', maxChars: 250 }, 4).question).toEqual(
-        { questionId: 'Q5', type: 'TEXT', text: 'Why?', maxChars: 100 })
+      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?', maxChars: 301 }, 4).question).toEqual(
+        { questionId: 'Q5', type: 'TEXT', text: 'Why?', maxChars: 300 })
+      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?', maxChars: 500 }, 4).question.maxChars).toBe(300)
+      expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?', maxChars: 300 }, 4).question.maxChars).toBe(300)
       expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?', maxChars: 60 }, 4).question.maxChars).toBe(60)
-      // none set: the limit, not the server's higher default
+      // none set: the limit
       expect(liPushQuestionBody({ type: 'TEXT', text: 'Why?' }, 4).question).toEqual(
-        { questionId: 'Q5', type: 'TEXT', text: 'Why?', maxChars: 100 })
+        { questionId: 'Q5', type: 'TEXT', text: 'Why?', maxChars: 300 })
     })
 
     it('word cloud: maxWords is 1 when the form sets it (one word per answer); none otherwise', () => {
@@ -212,6 +214,12 @@ describe('RtsAdapter', () => {
         .toEqual({ total: 4, words: [['design', 3], ['सरल', 2], ['flow', 1]] })
       expect(liResultsFrom({ top: { a: 2, b: 1 } })).toEqual({ words: [['a', 2], ['b', 1]] })
       expect(liResultsFrom({ words: [['x', 1]] })).toEqual({ words: [['x', 1]] })
+    })
+
+    it('keeps a word as the learners wrote it, counting spellings that differ only in case under the first one', () => {
+      expect(liResultsFrom({ top: [{ word: 'Delhi', count: 3 }, { word: 'delhi', count: 2 }, { word: 'Pune', count: 1 }] }))
+        .toEqual({ words: [['Delhi', 5], ['Pune', 1]] })
+      expect(liResultsFrom({ top: { AI: 2, ai: 1, Ai: 1 } })).toEqual({ words: [['AI', 4]] })
     })
 
     it('is null when there is nothing to read', () => {

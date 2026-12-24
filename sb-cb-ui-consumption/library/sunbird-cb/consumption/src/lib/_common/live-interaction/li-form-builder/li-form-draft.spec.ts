@@ -8,6 +8,7 @@ import {
   hasRichContent,
   newQuestionDraft,
   nextOptionId,
+  questionIssueMessage,
   questionIssues,
   toQuestionDraft,
 } from './li-form-draft'
@@ -41,18 +42,21 @@ describe('li-form-draft', () => {
     expect(nextOptionId([{ id: 'o1', text: '' }, { id: 'o4', text: '' }])).toBe('o5')
   })
 
-  it('starts a question as Single Choice, Graded, with two empty options, 100 max characters and 3 words', () => {
+  it('starts a question as Single Choice, Graded, with two empty options, 300 max characters and 1 word', () => {
     const draft = newQuestionDraft()
     expect(draft.type).toBe('SINGLE')
     expect(draft.mode).toBe('GRADED')
     expect(draft.options).toEqual([{ id: 'o1', text: '' }, { id: 'o2', text: '' }])
     expect(draft.correctOptionIds).toEqual([])
-    expect(draft.maxChars).toBe(100)
+    expect(draft.maxChars).toBe(300)
     expect(draft.maxWords).toBe(1)
   })
 
   it('opens a saved question within its type\'s limit', () => {
-    expect(toQuestionDraft({ type: 'TEXT', text: 'Why?', maxChars: 180 }).maxChars).toBe(100)
+    expect(toQuestionDraft({ type: 'TEXT', text: 'Why?', maxChars: 180 }).maxChars).toBe(180)
+    expect(toQuestionDraft({ type: 'TEXT', text: 'Why?', maxChars: 300 }).maxChars).toBe(300)
+    expect(toQuestionDraft({ type: 'TEXT', text: 'Why?', maxChars: 500 }).maxChars).toBe(300)
+    expect(toQuestionDraft({ type: 'TEXT', text: 'Why?' }).maxChars).toBe(300)
     expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?', maxChars: 50 }).maxChars).toBe(20)
     expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?' }).maxChars).toBe(20)
     expect(toQuestionDraft({ type: 'WORD_CLOUD', text: 'W?', maxWords: 2 }).maxWords).toBe(1)
@@ -75,7 +79,7 @@ describe('li-form-draft', () => {
       options: [{ id: 'o1', text: 'A' }, { id: 'o2', text: 'B' }, { id: 'o3', text: 'C' }],
     })
     expect(choice.options.length).toBe(3)
-    expect(choice.maxChars).toBe(100)
+    expect(choice.maxChars).toBe(300)
   })
 
   it('keeps a saved question\'s rich text as it is, and its image fields, and sends them back unchanged', () => {
@@ -134,11 +138,11 @@ describe('li-form-draft', () => {
     it('moves MAX Character to the new type\'s limit when it was the old default or is over the new limit', () => {
       const draft = newQuestionDraft()
       changeQuestionType(draft, 'TEXT')
-      expect(draft.maxChars).toBe(100)
+      expect(draft.maxChars).toBe(300)
       changeQuestionType(draft, 'WORD_CLOUD')
       expect(draft.maxChars).toBe(20)
       changeQuestionType(draft, 'TEXT')
-      expect(draft.maxChars).toBe(100)
+      expect(draft.maxChars).toBe(300)
       draft.maxChars = 60
       changeQuestionType(draft, 'WORD_CLOUD')
       expect(draft.maxChars).toBe(20)
@@ -193,12 +197,15 @@ describe('li-form-draft', () => {
       expect(questionIssues(draft)).toEqual([])
     })
 
-    it('needs 2 to 8 options', () => {
+    it('needs 2 to 20 options', () => {
       const draft = readySingle()
       draft.options = [{ id: 'o1', text: 'A' }]
       expect(questionIssues(draft)).toContain('optionCount')
-      draft.options = Array.from({ length: 9 }, (_, i) => ({ id: `o${i + 1}`, text: 'X' }))
-      expect(questionIssues(draft)).toContain('optionCount')
+      draft.options = Array.from({ length: 20 }, (_, i) => ({ id: `o${i + 1}`, text: `X${i + 1}` }))
+      expect(questionIssues(draft)).toEqual([])
+      draft.options = Array.from({ length: 21 }, (_, i) => ({ id: `o${i + 1}`, text: `X${i + 1}` }))
+      expect(questionIssues(draft)).toEqual(['optionCount'])
+      expect(questionIssueMessage('optionCount', draft)).toBe('Add 2 to 20 options')
     })
 
     it('needs exactly one correct option for graded single choice', () => {
@@ -236,10 +243,11 @@ describe('li-form-draft', () => {
         expect(questionIssues(draft)).toEqual(['maxChars'])
       }
       draft.type = 'TEXT'
-      draft.maxChars = 100
+      draft.maxChars = 300
       expect(questionIssues(draft)).toEqual([])
-      draft.maxChars = 101
+      draft.maxChars = 301
       expect(questionIssues(draft)).toEqual(['maxChars'])
+      expect(questionIssueMessage('maxChars', draft)).toBe('Enter a character limit from 1 to 300')
     })
 
     it('needs exactly 1 word for word cloud only', () => {

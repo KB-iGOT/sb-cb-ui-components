@@ -40,6 +40,8 @@ const QUESTIONS: LiQuestion[] = [
 ]
 
 const ALL_FEATURES: LiPlayFeatures = { updateTimer: true, hideResults: true, respondents: true, questionProgress: true }
+/** a host's own defaultSec still wins; the timer tests use 30 s and turn the timer on, as it starts off */
+const TIMER_30: LiPlayConfigInput = { timer: { defaultSec: 30 } }
 
 const PEOPLE = ['Anita Sharma', 'Rahul Verma', 'Priya Nair'].map((name, index) => ({ userId: `u${index + 1}`, name, connected: true }))
 
@@ -123,6 +125,12 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     await settle()
   }
 
+  /** the timer starts off when the deck opens */
+  async function turnTimerOn(): Promise<void> {
+    expect(button('.li-switch[aria-label="Timer"]').getAttribute('aria-checked')).toBe('false')
+    await click('.li-switch[aria-label="Timer"]')
+  }
+
   function row(index: number): HTMLElement {
     return element.querySelector(`.li-qrow[data-index="${index}"]`) as HTMLElement
   }
@@ -192,8 +200,10 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       expect(all('.li-deck-card .li-bar--empty').length).toBe(3)
       expect(text('.li-live-responded')).toBe('0 responded')
       expect(text('.li-live-footer-text')).toBe('0 learners joined · 0 responses received')
-      expect(text('.li-qcard-meta')).toBe('Single choice · graded · 0 answered · 30s timer')
-      expect(text('.li-stepper-seconds')).toBe('30')
+      // the timer starts off: no time limit and no stepper
+      expect(button('.li-switch[aria-label="Timer"]').getAttribute('aria-checked')).toBe('false')
+      expect(text('.li-qcard-meta')).toBe('Single choice · graded · 0 answered · No time limit')
+      expect(element.querySelector('.li-stepper')).toBeNull()
       expect(button('.li-deck-show-toggle').disabled).toBe(true)
       expect(text('.li-deck-show-title')).toBe('Show live results on learners\' device')
       expect(text('.li-deck-show-hint')).toBe('Learners see how everyone is responding in real time')
@@ -215,7 +225,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
 
   describe('Start', () => {
     it('pushes the cursor question with the timer: Q1 Currently Showing, the countdown, and empty bars', async () => {
-      setup()
+      setup({}, TIMER_30)
+      await turnTimerOn()
       await click('.li-deck-primary')
       // protocol §5.2: option objects with the form's ids, the answer key as ids
       expect(sent('PUSH_QUESTION')).toEqual([{
@@ -295,22 +306,47 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       expect(chips()).toEqual(['Completed', 'Currently Showing', '', '', ''])
     })
 
-    it('pushes with no time limit when the timer is off', async () => {
+    it('pushes with no time limit at first: the timer starts off', async () => {
       setup()
-      await click('.li-switch[aria-label="Timer"]')
       expect(element.querySelector('.li-stepper')).toBeNull()
       await click('.li-deck-primary')
-      expect(sent('PUSH_QUESTION')[0].timerSec).toBeUndefined()
+      expect(sent('PUSH_QUESTION')[0]).not.toHaveProperty('timerSec')
       expect(text('.li-deck-card .li-countdown-text')).toBe('No time limit')
       expect(text('.li-qcard-meta')).toContain('No time limit')
     })
 
+    it('starts at 120 s when the timer is turned on, and pushes with it', async () => {
+      setup()
+      await turnTimerOn()
+      expect(text('.li-stepper-seconds')).toBe('120')
+      expect(text('.li-qcard-meta')).toBe('Single choice · graded · 0 answered · 120s timer')
+      await click('.li-deck-primary')
+      expect(sent('PUSH_QUESTION')[0].timerSec).toBe(120)
+      expect(text('.li-deck-card .li-countdown-text')).toBe('2:00')
+    })
+
+    it('pushes with no time limit when the timer is turned off again', async () => {
+      setup()
+      await turnTimerOn()
+      await click('.li-switch[aria-label="Timer"]')
+      expect(element.querySelector('.li-stepper')).toBeNull()
+      await click('.li-deck-primary')
+      expect(sent('PUSH_QUESTION')[0]).not.toHaveProperty('timerSec')
+    })
+
+    it('starts at the host\'s defaultSec when the host sets one, clamped to the bounds', async () => {
+      setup({}, { timer: { defaultSec: 5 } })
+      await turnTimerOn()
+      expect(text('.li-stepper-seconds')).toBe('10')
+    })
+
     it('uses the stepper value for the next push', async () => {
       setup()
+      await turnTimerOn()
       await click('.li-stepper-plus')
       await click('.li-stepper-plus')
       await click('.li-deck-primary')
-      expect(sent('PUSH_QUESTION')[0].timerSec).toBe(50)
+      expect(sent('PUSH_QUESTION')[0].timerSec).toBe(140)
     })
 
     it('toasts and enables Start again when PUSH_QUESTION fails', async () => {
@@ -338,7 +374,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
   })
 
   it('shows live answers: "N responded", the leader dark blue, "41% (14)", and the footer', async () => {
-    setup()
+    setup({}, TIMER_30)
+    await turnTimerOn()
     await click('.li-deck-primary')
     fake.emit({ event: 'LIVE_STATS', data: { pushId: 'push-1', connected: 34, answered: 34 } })
     fake.emit({ event: 'LIVE_RESULTS', data: { pushId: 'push-1', total: 34, counts: [14, 20, 0] } })
@@ -384,7 +421,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
 
   it('says "Ending soon" under the configured endingSoonSec', async () => {
     jest.useFakeTimers()
-    setup({}, { endingSoonSec: 20 })
+    setup({}, { ...TIMER_30, endingSoonSec: 20 })
+    await turnTimerOn()
     primary().click()
     await settle()
     const countdown = () => element.querySelector('.li-deck-card .li-countdown') as HTMLElement
@@ -398,7 +436,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
   })
 
   it('stops and resumes answers on the same button, resuming with the current timer', async () => {
-    setup()
+    setup({}, TIMER_30)
+    await turnTimerOn()
     await click('.li-deck-primary')
     await click('.li-deck-primary')
     expect(sent('STOP_ANSWERS')).toEqual([{ pushId: 'push-1', reason: 'BY_COORDINATOR' }])
@@ -425,7 +464,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
 
   it('closes answers itself with STOP_ANSWERS reason TIMER at 0, as the server keeps no timer (protocol §8)', async () => {
     jest.useFakeTimers()
-    setup({ runTimer: false })
+    setup({ runTimer: false }, TIMER_30)
+    await turnTimerOn()
     primary().click()
     await settle()
     jest.advanceTimersByTime(29000)
@@ -448,7 +488,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
 
   it('shows 0:00, Results closed and Resume when the timer runs out', async () => {
     jest.useFakeTimers()
-    setup()
+    setup({}, TIMER_30)
+    await turnTimerOn()
     primary().click()
     await settle()
     jest.advanceTimersByTime(30000)
@@ -529,7 +570,7 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       expect(all('.li-deck-card .li-bar--correct').map(bar => bar.getAttribute('data-option-id'))).toEqual(['o1', 'o3'])
     })
 
-    it.each([[2, 'poll'], [3, 'word cloud'], [4, 'open-ended']])('reveals question %i (%s) once answers close', async index => {
+    it.each([[2, 'poll'], [3, 'word cloud']])('reveals question %i (%s) once answers close', async index => {
       setup()
       await selectRow(index)
       await click('.li-deck-primary')
@@ -546,6 +587,37 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       expect(sent('SHOW_RESULTS')).toEqual([{ pushId: 'push-1' }, { pushId: 'push-1' }])
       expect(sent('REVEAL_ANSWER')).toEqual([])
       expect(component.store.resultsFinal()).toBe(true)
+      expect(button('.li-deck-reveal').disabled).toBe(true)
+    })
+
+    it('reveals an open-ended question with REVEAL_ANSWER once answers close: learners get the answers', async () => {
+      setup()
+      await selectRow(4)
+      await click('.li-deck-primary')
+      expect(button('.li-deck-reveal').disabled).toBe(true)
+      await click('.li-deck-primary')
+      // no live results needed: the answers ride on ANSWER_REVEALED
+      expect(button('.li-deck-reveal').disabled).toBe(false)
+      await click('.li-deck-reveal')
+      expect(sent('SHOW_RESULTS')).toEqual([])
+      expect(sent('REVEAL_ANSWER')).toEqual([{ pushId: 'push-1' }])
+      expect(component.store.revealed()).toBe(true)
+      expect(button('.li-deck-reveal').disabled).toBe(true)
+    })
+
+    it('with live results on, reveals an open-ended question: final results, then REVEAL_ANSWER', async () => {
+      setup()
+      await selectRow(4)
+      await click('.li-deck-primary')
+      fake.submitAnswer('u1', { text: 'My idea' })
+      render()
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      await click('.li-deck-reveal')
+      expect(sent('SHOW_RESULTS')).toEqual([{ pushId: 'push-1' }, { pushId: 'push-1' }])
+      expect(sent('REVEAL_ANSWER')).toEqual([{ pushId: 'push-1' }])
+      // the coordinator keeps its list with names
+      expect(component.store.textAnswers().map(answer => answer.name)).toEqual(['Anita Sharma'])
       expect(button('.li-deck-reveal').disabled).toBe(true)
     })
 
@@ -576,7 +648,7 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     await click('.li-deck-primary')
     // maxChars capped at the protocol's 20 per word (§5.2)
     expect(sent('PUSH_QUESTION')[0]).toEqual({
-      questionId: 'Q4', timerSec: 30, questionCount: 5, question: { questionId: 'Q4', type: 'WORD_CLOUD', text: 'In a word?', maxChars: 20 },
+      questionId: 'Q4', questionCount: 5, question: { questionId: 'Q4', type: 'WORD_CLOUD', text: 'In a word?', maxChars: 20 },
     })
     fake.submitAnswer('u1', { words: ['design', 'flow'] })
     fake.submitAnswer('u2', { words: ['design'] })
@@ -651,7 +723,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
 
   describe('Timer while answers are open', () => {
     it('sends UPDATE_TIMER with updateTimer (B7), null for no limit', async () => {
-      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      setup({ features: ALL_FEATURES }, { ...TIMER_30, features: ALL_FEATURES })
+      await turnTimerOn()
       await click('.li-deck-primary')
       await click('.li-stepper-plus')
       expect(sent('UPDATE_TIMER')).toEqual([{ pushId: 'push-1', timerSec: 40 }])
@@ -665,7 +738,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     })
 
     it('changes the live question at once without updateTimer, by RESUME_ANSWERS on the open push (protocol §8)', async () => {
-      setup()
+      setup({}, TIMER_30)
+      await turnTimerOn()
       await click('.li-deck-primary')
       await click('.li-stepper-minus')
       expect(fake.sent.map(item => item.event)).not.toContain('UPDATE_TIMER')
@@ -680,7 +754,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
 
     it('adds +10s to the time left: 5s left becomes 15s', async () => {
       jest.useFakeTimers()
-      setup()
+      setup({}, TIMER_30)
+      await turnTimerOn()
       await click('.li-deck-primary')
       jest.advanceTimersByTime(25000)
       await click('.li-stepper-plus')
@@ -695,7 +770,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
 
     it('adds quick clicks up before the reply: two +10s with 5s left give 25s', async () => {
       jest.useFakeTimers()
-      setup()
+      setup({}, TIMER_30)
+      await turnTimerOn()
       await click('.li-deck-primary')
       jest.advanceTimersByTime(25000)
       // the page re-renders after each click, before the first reply
@@ -709,7 +785,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     })
 
     it('turns the limit off and on again for the live question', async () => {
-      setup()
+      setup({}, TIMER_30)
+      await turnTimerOn()
       await click('.li-deck-primary')
       await click('.li-switch[aria-label="Timer"]')
       expect(sent('RESUME_ANSWERS')).toEqual([{ pushId: 'push-1' }])
@@ -722,7 +799,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
 
     it('stops the running countdown when the timer goes off mid-question: no limit, never closed by the timer', async () => {
       jest.useFakeTimers()
-      setup()
+      setup({}, TIMER_30)
+      await turnTimerOn()
       await click('.li-deck-primary')
       jest.advanceTimersByTime(25000)
       render()
@@ -737,7 +815,8 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
     })
 
     it('sends nothing when no question is live', async () => {
-      setup()
+      setup({}, TIMER_30)
+      await turnTimerOn()
       await click('.li-stepper-plus')
       expect(sent('RESUME_ANSWERS')).toEqual([])
       expect(element.querySelector('.li-deck-hint')).toBeNull()
@@ -1144,7 +1223,7 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       expect(element.querySelector('.li-deck-respondent-groups')).toBeNull()
       const lines = all('.li-deck-word-line')
       expect(lines.map(item => item.getAttribute('data-user-id'))).toEqual(['u3', 'u1'])
-      expect(lines.map(item => item.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Priya Nair: scrum', 'Anita Sharma: agile, lean'])
+      expect(lines.map(item => item.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Priya Nair: scrum', 'Anita Sharma: Agile, lean'])
       expect(element.querySelector('.li-person-time, .li-person-avatar')).toBeNull()
     })
 
@@ -1219,6 +1298,34 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       expect(chips()).toEqual(['Completed', 'Completed', 'Currently Showing', '', ''])
       expect(barValues()).toEqual(['100%(2)', '0%(0)'])
       expect(text('.li-deck-card .li-countdown-text')).toBe('No time limit')
+    })
+
+    function emitOpenPush(endsAt: number | null): void {
+      fake.emit({
+        event: 'SESSION_STATE',
+        data: {
+          status: 'LIVE', connected: 3, participants: [],
+          currentPush: {
+            pushId: 'p1', questionId: 'Q1', questionIndex: 0, type: 'SINGLE', text: 'How do you feel?', options: ['Good', 'Meh'],
+            answersOpen: true, endsAt, answered: 0, results: { total: 0, counts: [0, 0] },
+          },
+        },
+      })
+      render()
+    }
+
+    it('turns the Timer switch on after a refresh during a timed push, and sends nothing', () => {
+      setup()
+      const before = fake.sent.length
+      emitOpenPush(Date.now() + 60000)
+      expect(button('.li-switch[aria-label="Timer"]').getAttribute('aria-checked')).toBe('true')
+      expect(fake.sent.length).toBe(before)
+    })
+
+    it('leaves the Timer switch off after a refresh during an untimed push', () => {
+      setup()
+      emitOpenPush(null)
+      expect(button('.li-switch[aria-label="Timer"]').getAttribute('aria-checked')).toBe('false')
     })
   })
 

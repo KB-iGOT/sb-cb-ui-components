@@ -63,7 +63,7 @@ describe('FakeRtsConnection: report and respondents', () => {
         // MULTI is correct only with exactly the key: u1 and u3 (whose repeat of option 3 counts once)
         { questionIndex: 1, total: 3, counts: [3, 0, 2], correctCount: 2 },
         { questionIndex: 2, total: 1, counts: [0, 1] },
-        { questionIndex: 3, total: 2, words: [['design', 2], ['users', 1]] },
+        { questionIndex: 3, total: 2, words: [['Design', 2], ['users', 1]] },
         { questionIndex: 4, total: 1, textAnswers: [{ text: 'More examples', answeredAt: 1000000 }] },
       ],
     })

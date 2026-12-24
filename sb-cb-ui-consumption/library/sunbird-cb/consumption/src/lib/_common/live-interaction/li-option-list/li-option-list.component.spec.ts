@@ -15,14 +15,20 @@ describe('LiOptionListComponent', () => {
     component.changed.subscribe(() => changes++)
   })
 
-  it('adds options up to 8, each with a new id', () => {
-    for (let i = 0; i < 10; i++) {
+  it('adds options up to 20, each with a new id', () => {
+    // a new question starts with 2: 17 more make 19, and "Add option" is still on
+    for (let i = 0; i < 17; i++) {
       component.addOption()
     }
-    expect(component.question.options.length).toBe(8)
-    expect(new Set(component.question.options.map(o => o.id)).size).toBe(8)
+    expect(component.question.options.length).toBe(19)
+    expect(component.canAdd).toBe(true)
+    component.addOption()
+    expect(component.question.options.length).toBe(20)
     expect(component.canAdd).toBe(false)
-    expect(changes).toBe(6)
+    component.addOption()
+    expect(component.question.options.length).toBe(20)
+    expect(new Set(component.question.options.map(o => o.id)).size).toBe(20)
+    expect(changes).toBe(18)
   })
 
   it('marks an option that repeats an earlier one, once errors are shown', () => {

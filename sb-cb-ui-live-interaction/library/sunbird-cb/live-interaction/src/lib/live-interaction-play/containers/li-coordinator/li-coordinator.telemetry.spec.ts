@@ -243,7 +243,8 @@ describe('LiCoordinatorComponent: interact telemetry', () => {
 
     it('raises nothing when the timer state or a clamped value does not change', () => {
       setup({ tab: 'deck' })
-      component.onTimerEnabled(true)
+      // the timer starts off
+      component.onTimerEnabled(false)
       expect(raised()).toEqual([])
       component.onTimerSeconds(10)
       expect(raised()).toEqual([{ subType: 'question-deck', id: 'li-timer-change', pageid: '10' }])
@@ -283,12 +284,15 @@ describe('LiCoordinatorComponent: interact telemetry', () => {
       setup({ tab: 'deck' })
       await click('.li-deck-primary')
       raised()
+      // the timer starts off
+      await click('.li-switch[aria-label="Timer"]')
+      expect(raised()).toEqual([{ subType: 'question-deck', id: 'li-timer-on' }])
       await click('.li-switch[aria-label="Timer"]')
       expect(raised()).toEqual([{ subType: 'question-deck', id: 'li-timer-off' }])
       await click('.li-switch[aria-label="Timer"]')
       expect(raised()).toEqual([{ subType: 'question-deck', id: 'li-timer-on' }])
       await click('.li-stepper-plus')
-      expect(raised()).toEqual([{ subType: 'question-deck', id: 'li-timer-change', pageid: '40' }])
+      expect(raised()).toEqual([{ subType: 'question-deck', id: 'li-timer-change', pageid: '130' }])
     })
 
     it('raises li-close-session once Close Session is confirmed', async () => {
