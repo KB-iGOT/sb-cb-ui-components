@@ -65,8 +65,8 @@ const LI_PLAY_PIECES = [
 
 /**
  * Live Interaction run time (screens spec §3): the shared presentational pieces, the socket state layer and the
- * containers, for the Program Coordinator page and the learner player. Independent of the consumption library: the
- * authoring question types it reads are copied into models/li-question.model.ts.
+ * containers, for the Program Coordinator page and the learner player. Independent of the consumption library; the
+ * question types in models/li-question.model.ts are the one copy, shared with live-interaction-authoring.
  * The host provides LI_PLAY_HOST, and may provide LIVE_INTERACTION_PLAY_CONFIG and LI_RTS_CONNECTION_FACTORY.
  */
 @NgModule({

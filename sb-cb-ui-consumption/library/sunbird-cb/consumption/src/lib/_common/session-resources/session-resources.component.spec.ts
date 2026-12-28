@@ -1,5 +1,5 @@
 import { Subject } from 'rxjs'
-import { LiFormViewDialogComponent } from '../live-interaction/li-form-view-dialog/li-form-view-dialog.component'
+import { LiFormViewDialogComponent } from '@sunbird-cb/live-interaction'
 import { SessionResource } from './models/session-resource.model'
 import { SessionResourcesComponent } from './session-resources.component'
 import { SessionResourceDataSource } from './tokens/session-resource.tokens'

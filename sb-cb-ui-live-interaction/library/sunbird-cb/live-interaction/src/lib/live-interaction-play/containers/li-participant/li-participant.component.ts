@@ -20,7 +20,7 @@ import { Subscription } from 'rxjs'
 import { LiAnswerValue, LiLearnerScreen, LiProgramInfo, LiSessionDay } from '../../models/li-learner.model'
 import { LiContext, LiPlayQuestion, LiTextAnswerItem } from '../../models/li-play.model'
 import { LiIcons } from '../../services/li-icons'
-import { LiPlayImageZoomService } from '../../services/li-image-zoom.service'
+import { LiImageZoomService } from '../../services/li-image-zoom.service'
 import { liAwaitsReveal, liHasAnswered } from '../../services/li-learner-screen'
 import { LiLearnerSession } from '../../services/li-learner-session'
 import { LI_TELEMETRY_ACTIONS, LiTelemetry, liQuestionTarget } from '../../services/li-telemetry'
@@ -404,7 +404,7 @@ export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
     private readonly dialog: MatDialog,
     private readonly host: ElementRef<HTMLElement>,
     private readonly telemetry: LiTelemetry,
-    private readonly zoom: LiPlayImageZoomService,
+    private readonly zoom: LiImageZoomService,
     // registers the li: Material icons the screens use
     _icons: LiIcons,
   ) { }

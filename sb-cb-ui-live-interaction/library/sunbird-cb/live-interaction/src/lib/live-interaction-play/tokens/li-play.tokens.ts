@@ -1,6 +1,6 @@
 import { InjectionToken } from '@angular/core'
 import { Observable } from 'rxjs'
-import { LI_DEFAULT_API_BASE } from '../constants/li-play.constants'
+import { LI_DEFAULT_API_BASE } from '../../live-interaction-authoring/constants/live-interaction.constants'
 import { LiContext, LiPerson, LiQuestionGroupDetail, LiReport, LiRole, RtsJoinResult } from '../models/li-play.model'
 import type { LiReportDownloadType } from '../services/li-report-api'
 import type { RtsConnection } from '../services/rts-connection'

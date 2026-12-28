@@ -1,6 +1,6 @@
 // Compact native controls for the Live Interaction play screens, sized to the Figma (Audience Connect).
-// The rules the play pieces use from consumption's live-interaction/_li-controls.scss, copied so this package does
-// not depend on consumption. Native buttons, so the host portal's global Material overrides do not reach them.
+// The rules the play pieces use from live-interaction-authoring/_li-controls.scss (the authoring set is larger).
+// Native buttons, so the host portal's global Material overrides do not reach them.
 
 $li-primary: #1b4ca1;
 $li-primary-disabled: #b3c2df;

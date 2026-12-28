@@ -18,7 +18,7 @@ const Z_INDEX = '2000'
 @Injectable({
   providedIn: 'root',
 })
-export class LiPlayImageZoomService implements OnDestroy {
+export class LiImageZoomService implements OnDestroy {
   private hover: HTMLElement | null = null
   private lightbox: HTMLElement | null = null
   private source: HTMLImageElement | null = null

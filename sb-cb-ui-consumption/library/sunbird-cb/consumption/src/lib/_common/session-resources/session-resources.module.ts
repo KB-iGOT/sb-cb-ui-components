@@ -6,7 +6,7 @@ import { MatMenuModule } from '@angular/material/menu'
 import { MatProgressBarModule } from '@angular/material/progress-bar'
 import { MatTooltipModule } from '@angular/material/tooltip'
 import { DialogComponentsModule } from '../dialog-components/dialog-components.module'
-import { LiveInteractionModule } from '../live-interaction/live-interaction.module'
+import { LiveInteractionAuthoringModule } from '@sunbird-cb/live-interaction'
 import { FileDropZoneComponent } from './file-drop-zone/file-drop-zone.component'
 import { FileResourceEditorComponent } from './file-resource-editor/file-resource-editor.component'
 import { LinkResourceEditorComponent } from './link-resource-editor/link-resource-editor.component'
@@ -34,7 +34,7 @@ import { SessionResourcesComponent } from './session-resources.component'
     MatProgressBarModule,
     MatTooltipModule,
     DialogComponentsModule,
-    LiveInteractionModule,
+    LiveInteractionAuthoringModule,
   ],
   exports: [SessionResourcesComponent],
 })

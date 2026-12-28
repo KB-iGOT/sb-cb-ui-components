@@ -27,14 +27,14 @@
         (saved)="onLinkSaved($event)" (cancelled)="onEditorCancelled()">
       </sb-uic-link-resource-editor>
 
-      <sb-uic-live-interaction-resource *ngIf="selectedType.editor === 'liveInteraction'" [programId]="programId"
+      <sb-uic-li-resource *ngIf="selectedType.editor === 'liveInteraction'" [programId]="programId"
         [sessionId]="sessionId" [batchId]="batchId" [remainingSlots]="remainingSlots"
         [attachedGroupIds]="attachedGroupIds" [discardLabel]="discardLabel" [titleMinLength]="titleMinLength"
         [titleMaxLength]="titleMaxLength" [titlePattern]="liveInteractionTitlePattern"
         [titlePatternError]="liveInteractionTitlePatternError" [disabled]="saving" [editGroupId]="editingGroupId"
         [editSessionId]="editingSessionId" [creatorForms]="creatorForms"
         (formSaved)="onFormSaved($event)" (formsPicked)="onFormsPicked($event)" (cancelled)="onEditorCancelled()">
-      </sb-uic-live-interaction-resource>
+      </sb-uic-li-resource>
     </div>
 
     <mat-progress-bar *ngIf="saving" mode="indeterminate" class="sr-saving"></mat-progress-bar>

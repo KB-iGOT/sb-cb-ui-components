@@ -43,7 +43,7 @@ export const LEARNER_RESOURCE_KIND_LABELS: Record<LearnerSessionResourceKind, st
   html: 'HTML',
   link: 'Link',
   youtube: 'YouTube',
-  liveInteraction: 'Live',
+  liveInteraction: 'Live Interaction',
   unknown: 'Resource',
 }
 
