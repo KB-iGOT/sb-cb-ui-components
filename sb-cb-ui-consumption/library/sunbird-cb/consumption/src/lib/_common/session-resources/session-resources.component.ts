@@ -2,8 +2,9 @@ import { Component, EventEmitter, HostBinding, Inject, Input, OnChanges, OnDestr
 import { MatDialog } from '@angular/material/dialog'
 import { Subscription } from 'rxjs'
 import { ConfirmationDialogComponent } from '../dialog-components/confirmation-dialog/confirmation-dialog.component'
-import { LiFormViewDialogComponent, LiFormViewDialogData } from '../live-interaction/li-form-view-dialog/li-form-view-dialog.component'
-import { LiFormSaved, LiveInteractionFormSummary } from '../live-interaction/models/live-interaction.model'
+import {
+  LiFormSaved, LiFormViewDialogComponent, LiFormViewDialogData, LiveInteractionFormSummary,
+} from '@sunbird-cb/live-interaction'
 import {
   SESSION_RESOURCE_DEFAULT_MAX,
   SESSION_RESOURCE_DEFAULT_TYPES,

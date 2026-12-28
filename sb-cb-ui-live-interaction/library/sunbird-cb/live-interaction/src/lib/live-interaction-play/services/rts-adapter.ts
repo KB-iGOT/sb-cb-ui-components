@@ -3,8 +3,13 @@
 // only this file.
 import { LiOption, LiQuestion, LiQuestionType } from '../models/li-question.model'
 import { LiPlayQuestion, LiPush, LiResults, LiTextAnswer } from '../models/li-play.model'
+// the question-group API's limits, the one copy shared with authoring (TEXT 300, WORD_CLOUD 20 per word; a word-cloud
+// answer is one word, within the server's MAX_WORDS of 3)
+import { LI_MAX_CHARS_LIMIT, LI_MAX_WORDS } from '../../live-interaction-authoring/constants/live-interaction.constants'
 
 const QUESTION_TYPES: LiQuestionType[] = ['SINGLE', 'MULTI', 'TEXT', 'WORD_CLOUD']
+/** maxChars per free-text type, also the push's default when a question has none; undefined for the choice types */
+const MAX_CHARS_BY_TYPE: Partial<Record<LiQuestionType, number>> = LI_MAX_CHARS_LIMIT
 
 /**
  * The body of PUSH_QUESTION (cb-ext-rts-service docs/RTS-WebSocket-Protocol.md §5.2): the question snapshot with
@@ -34,14 +39,6 @@ export interface RtsPushQuestionBody {
     maxWords?: number
   }
 }
-
-/**
- * maxChars per free-text type: the question-group API's limits (rtsapi.limits.max-chars-by-type: TEXT 300,
- * WORD_CLOUD 20 per word), also the push's default when a question has none
- */
-export const LI_MAX_CHARS_LIMIT: Partial<Record<LiQuestionType, number>> = { TEXT: 300, WORD_CLOUD: 20 }
-/** a word-cloud answer is one word, with no spaces (the server's MAX_WORDS is 3; one is within it) */
-export const LI_MAX_WORDS = 1
 
 /** a question's words per answer: its maxWords within 1 – LI_MAX_WORDS, else LI_MAX_WORDS */
 export function liMaxWords(question: { maxWords?: number | null } | null | undefined): number {
@@ -143,7 +140,7 @@ export function liPushQuestionBody(question: LiQuestion, index: number, timerSec
     }
   } else {
     // the creator's limit, within the type's; without one, the type's (the server's own default is higher)
-    const limit = LI_MAX_CHARS_LIMIT[question.type]
+    const limit = MAX_CHARS_BY_TYPE[question.type]
     const given = isCount(question.maxChars) && question.maxChars > 0 ? Math.round(question.maxChars) : null
     const maxChars = limit ? Math.min(limit, given || limit) : given
     if (maxChars) {

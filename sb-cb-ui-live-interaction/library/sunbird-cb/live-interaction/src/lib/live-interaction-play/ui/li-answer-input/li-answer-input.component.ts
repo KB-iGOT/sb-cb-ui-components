@@ -4,9 +4,10 @@ import {
 import { LiAnswerValue } from '../../models/li-learner.model'
 import { LiPlayQuestion } from '../../models/li-play.model'
 import { LiOption } from '../../models/li-question.model'
-import { LiPlayImageZoomService } from '../../services/li-image-zoom.service'
+import { LiImageZoomService } from '../../services/li-image-zoom.service'
 import { liAnswerValid } from '../../services/li-learner-screen'
-import { LI_MAX_CHARS_LIMIT, liOptionImageAlt } from '../../services/rts-adapter'
+import { liOptionImageAlt } from '../../services/rts-adapter'
+import { LI_MAX_CHARS_LIMIT } from '../../../live-interaction-authoring/constants/live-interaction.constants'
 import { LI_PLAY_DEFAULT_LABELS, LiPlayLabels } from '../../tokens/li-play.tokens'
 
 export type LiAnswerInputLabels = Pick<LiPlayLabels,
@@ -78,7 +79,7 @@ export class LiAnswerInputComponent implements OnChanges, OnDestroy {
 
   private formKey = ''
 
-  constructor(private readonly zoom: LiPlayImageZoomService) { }
+  constructor(private readonly zoom: LiImageZoomService) { }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['question'] || changes['pushId']) {

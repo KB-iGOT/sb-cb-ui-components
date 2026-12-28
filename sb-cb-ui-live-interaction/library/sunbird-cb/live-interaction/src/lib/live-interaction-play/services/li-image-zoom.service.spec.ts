@@ -1,7 +1,7 @@
-import { LiPlayImageZoomService } from './li-image-zoom.service'
+import { LiImageZoomService } from './li-image-zoom.service'
 
-describe('LiPlayImageZoomService', () => {
-  let service: LiPlayImageZoomService
+describe('LiImageZoomService', () => {
+  let service: LiImageZoomService
 
   function image(natural: [number, number], shown: [number, number], src = 'https://portal/a.png') {
     const img = document.createElement('img')
@@ -22,7 +22,7 @@ describe('LiPlayImageZoomService', () => {
 
   beforeEach(() => {
     document.body.innerHTML = ''
-    service = new LiPlayImageZoomService(document)
+    service = new LiImageZoomService(document)
   })
 
   afterEach(() => service.ngOnDestroy())

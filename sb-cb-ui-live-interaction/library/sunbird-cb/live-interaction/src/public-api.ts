@@ -1,8 +1,27 @@
 /*
- * Public API Surface of @sunbird-cb/live-interaction: the Live Interaction run time (PC lobby / deck / stage,
+ * Public API Surface of @sunbird-cb/live-interaction: Live Interaction question authoring (the RTS question group
+ * forms, used by the creation portal and consumption's session resources) and the run time (PC lobby / deck / stage,
  * learner player) over the RTS socket
  */
 
+// Authoring (RTS question groups)
+export * from './lib/live-interaction-authoring/live-interaction-authoring.module'
+export * from './lib/live-interaction-authoring/models/live-interaction.model'
+export * from './lib/live-interaction-authoring/constants/live-interaction.constants'
+export * from './lib/live-interaction-authoring/services/live-interaction.service'
+export * from './lib/live-interaction-authoring/services/li-image-upload.service'
+export * from './lib/live-interaction-authoring/li-form-builder/li-form-builder.component'
+export * from './lib/live-interaction-authoring/li-form-builder/li-form-draft'
+export * from './lib/live-interaction-authoring/li-question-editor/li-question-editor.component'
+export * from './lib/live-interaction-authoring/li-option-list/li-option-list.component'
+export * from './lib/live-interaction-authoring/li-rich-text/li-rich-text.component'
+export * from './lib/live-interaction-authoring/li-forms-picker-dialog/li-forms-picker-dialog.component'
+export * from './lib/live-interaction-authoring/li-copy-title-dialog/li-copy-title-dialog.component'
+export * from './lib/live-interaction-authoring/li-form-questions/li-form-questions.component'
+export * from './lib/live-interaction-authoring/li-form-view-dialog/li-form-view-dialog.component'
+export * from './lib/live-interaction-authoring/li-resource/li-resource.component'
+
+// Run time (play)
 export * from './lib/live-interaction-play/live-interaction-play.module'
 export * from './lib/live-interaction-play/models/li-question.model'
 export * from './lib/live-interaction-play/models/li-play.model'

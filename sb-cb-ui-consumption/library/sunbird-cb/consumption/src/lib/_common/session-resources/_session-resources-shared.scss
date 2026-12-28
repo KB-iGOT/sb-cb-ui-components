@@ -1,2 +1,4 @@
-// The Session Resources components use the same compact controls as Live Interaction
-@forward '../live-interaction/li-controls';
+// The Session Resources components use the same compact controls as Live Interaction.
+// _li-controls.scss is a copy of @sunbird-cb/live-interaction's live-interaction-authoring/_li-controls.scss
+// (the LI package ships no scss); keep the two in step.
+@forward 'li-controls';

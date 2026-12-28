@@ -1,6 +1,6 @@
 {
   "name": "sb-cb-ui-consumption",
-  "version": "0.3.2-cbrelease-4.8.43",
+  "version": "0.3.3-cbrelease-4.8.43",
   "scripts": {
     "ng": "ng",
     "build": "node --max_old_space_size=8000 ./node_modules/@angular/cli/bin/ng build --configuration production",
@@ -79,6 +79,7 @@
     "@angular/cli": "^20.3.15",
     "@angular/compiler-cli": "^20.3.16",
     "@angular/language-service": "^20.3.16",
+    "@sunbird-cb/live-interaction": "0.0.5-cbrelease-4.8.43",
     "@types/jasmine": "~3.6.0",
     "@types/jasminewd2": "~2.0.6",
     "@types/jest": "^29.5.14",

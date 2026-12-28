@@ -1,10 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { By } from '@angular/platform-browser'
 import { NoopAnimationsModule } from '@angular/platform-browser/animations'
-import { LiFormBuilderComponent } from '../live-interaction/li-form-builder/li-form-builder.component'
-import { LiveInteractionResourceComponent } from '../live-interaction/live-interaction-resource/live-interaction-resource.component'
-import { LiImageUploadService } from '../live-interaction/services/li-image-upload.service'
-import { LiveInteractionService } from '../live-interaction/services/live-interaction.service'
+import { LiFormBuilderComponent, LiImageUploadService, LiResourceComponent, LiveInteractionService } from '@sunbird-cb/live-interaction'
 import { FileResourceEditorComponent } from './file-resource-editor/file-resource-editor.component'
 import { LinkResourceEditorComponent } from './link-resource-editor/link-resource-editor.component'
 import { SessionResourcesComponent } from './session-resources.component'
@@ -65,7 +62,7 @@ describe('SessionResourcesComponent rendered', () => {
   it('hands them through the Live Interaction editor to the form builder', () => {
     component.onType('liveInteraction')
     fixture.detectChanges()
-    const resource = child(LiveInteractionResourceComponent)
+    const resource = child(LiResourceComponent)
     expect([resource.titleMinLength, resource.titleMaxLength, resource.discardLabel]).toEqual([10, 100, 'Clear'])
 
     resource.createNew()
@@ -81,7 +78,7 @@ describe('SessionResourcesComponent rendered', () => {
     component.liveInteractionTitlePatternError = 'HTML or Js is not allowed'
     component.onType('liveInteraction')
     fixture.detectChanges()
-    const resource = child(LiveInteractionResourceComponent)
+    const resource = child(LiResourceComponent)
     expect([resource.titlePattern, resource.titlePatternError]).toEqual([pattern, 'HTML or Js is not allowed'])
 
     resource.createNew()
@@ -95,7 +92,7 @@ describe('SessionResourcesComponent rendered', () => {
     component.titlePatternError = 'Only letters'
     component.onType('liveInteraction')
     fixture.detectChanges()
-    child(LiveInteractionResourceComponent).createNew()
+    child(LiResourceComponent).createNew()
     fixture.detectChanges()
     const builder = child(LiFormBuilderComponent)
     expect([builder.titlePattern, builder.titlePatternError]).toEqual([null, null])
