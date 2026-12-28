@@ -51,7 +51,7 @@
                                     alt="">
                                 <div>
                                     <div class="counter">
-                                      {{ objectData?.bkLearningHoursFormatted || '0m' }}
+                                      {{ objectData?.bkLearningHoursFormatted || formatLearningHours(userProgress?.total_learning_hours) || '0m' }}
                                     </div>
                                     <div class="counter-title pt-1">Learning Hours</div>
                                 </div>
