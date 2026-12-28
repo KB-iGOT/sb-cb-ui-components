@@ -32,7 +32,8 @@ export class MatchTheFollowingComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['options'] && !changes['options'].firstChange && this.options && this.options.length > 0) {
+    if (changes['options'] && !changes['options'].firstChange && this.options && this.options.length > 0
+      && this.options !== this.pairsList) {
       this.initializePairs()
     }
   }
