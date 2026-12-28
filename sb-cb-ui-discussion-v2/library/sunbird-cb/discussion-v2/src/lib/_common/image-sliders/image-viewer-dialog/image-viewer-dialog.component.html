@@ -1,0 +1,25 @@
+<div class="d-v2-image-viewer" (swipeleft)="next()" (swiperight)="prev()">
+  <div class="d-v2-image-viewer__toolbar">
+    <span class="d-v2-image-viewer__counter" *ngIf="hasMultiple">{{ currentIndex + 1 }} / {{ images.length }}</span>
+    <button type="button" class="d-v2-image-viewer__btn d-v2-image-viewer__close" (click)="close()"
+      aria-label="Close" i18n-aria-label title="Close" i18n-title>
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <div class="d-v2-image-viewer__stage" (click)="close()">
+    <img class="d-v2-image-viewer__img" [src]="images[currentIndex]" alt="Image {{ currentIndex + 1 }}"
+      i18n-alt (click)="$event.stopPropagation()" />
+  </div>
+
+  <ng-container *ngIf="hasMultiple">
+    <button type="button" class="d-v2-image-viewer__btn d-v2-image-viewer__nav d-v2-image-viewer__nav--prev"
+      (click)="prev()" aria-label="Previous image" i18n-aria-label>
+      <mat-icon>chevron_left</mat-icon>
+    </button>
+    <button type="button" class="d-v2-image-viewer__btn d-v2-image-viewer__nav d-v2-image-viewer__nav--next"
+      (click)="next()" aria-label="Next image" i18n-aria-label>
+      <mat-icon>chevron_right</mat-icon>
+    </button>
+  </ng-container>
+</div>

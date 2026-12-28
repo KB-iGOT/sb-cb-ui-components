@@ -2,6 +2,8 @@ import { Component, EventEmitter, HostBinding, Input, OnDestroy, OnInit, Output 
 import { IImageCarouselStyle } from './image-sliders.model'
 import { Subscription, interval } from 'rxjs'
 import { EventService, WsEvents, ValueService } from '@sunbird-cb/utils-v2'
+import { MatDialog } from '@angular/material/dialog'
+import { ImageViewerDialogComponent } from './image-viewer-dialog/image-viewer-dialog.component'
 
 @Component({
     selector: 'd-v2-image-sliders',
@@ -26,7 +28,8 @@ export class ImageSlidersComponent implements OnInit, OnDestroy{
 
   constructor(
     private events: EventService,
-    private valueSvc: ValueService
+    private valueSvc: ValueService,
+    private dialog: MatDialog,
   ) {
   }
 
@@ -160,5 +163,27 @@ export class ImageSlidersComponent implements OnInit, OnDestroy{
 
   imageClick(slideData: any) {
     this.imageClickEmit.emit(slideData)
+  }
+
+  openImageViewer(index: number = this.currentIndex, event?: Event) {
+    if (event) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    const images = (this.imageUrls || []).filter((url: any) => typeof url === 'string' && url)
+    if (!images.length) {
+      return
+    }
+    this.dialog.open(ImageViewerDialogComponent, {
+      data: { images, index },
+      width: '100vw',
+      height: '100vh',
+      maxWidth: '100vw',
+      maxHeight: '100vh',
+      panelClass: 'd-v2-image-viewer-panel',
+      backdropClass: 'd-v2-image-viewer-backdrop',
+      autoFocus: false,
+      restoreFocus: true,
+    })
   }
 }

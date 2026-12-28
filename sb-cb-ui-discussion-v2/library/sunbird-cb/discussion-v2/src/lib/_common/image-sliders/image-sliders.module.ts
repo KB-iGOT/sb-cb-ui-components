@@ -2,6 +2,9 @@ import { NgModule, Injectable } from '@angular/core'
 import { CommonModule } from '@angular/common'
 import { ImageSlidersComponent } from './image-sliders.component'
 import { RouterModule } from '@angular/router'
+import { MatDialogModule } from '@angular/material/dialog'
+import { MatIconModule } from '@angular/material/icon'
+import { ImageViewerDialogComponent } from './image-viewer-dialog/image-viewer-dialog.component'
 import {  ImageResponsiveModule } from '../../_directives/image-responsive/image-responsive.module'
 // import { HAMMER_GESTURE_CONFIG, HammerGestureConfig } from '@angular/platform-browser'
 /* tslint:disable */
@@ -20,12 +23,14 @@ import { NavigationModule } from '../../_directives/navigation/navigation.module
 
 // tslint:disable-next-line: max-classes-per-file
 @NgModule({
-    declarations: [ImageSlidersComponent],
+    declarations: [ImageSlidersComponent, ImageViewerDialogComponent],
     imports: [
         CommonModule,
         RouterModule,
         NavigationModule,
         ImageResponsiveModule,
+        MatDialogModule,
+        MatIconModule,
     ],
     exports: [ImageSlidersComponent],
     providers: [
