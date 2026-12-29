@@ -225,6 +225,59 @@ describe('LiCoordinatorComponent with FakeRtsConnection', () => {
     })
   })
 
+  describe('a batch with no learners', () => {
+    function setupWith(batchLearnerCount: number | undefined, extra: any = {}): void {
+      launched = false
+      setup({}, { getQuestionGroup: jest.fn(() => of({
+        groupId: 'group-1', title: 'Design Understanding', questionCount: 14, batchLearnerCount, ...extra,
+      })) })
+    }
+
+    it('shows why instead of Launch, and hides Stage View', () => {
+      setupWith(0)
+      expect(launchButton()).toBeNull()
+      expect(component.canLaunch()).toBe(false)
+      expect(text('.li-qr-message')).toBe('No learners have joined this batch yet')
+      expect(element.querySelector('.li-view-switch')).toBeNull()
+      expect(element.querySelector('.li-qr-stage-btn')).toBeNull()
+    })
+
+    it.each([1, undefined])('offers Launch and Stage View when the count is %s', count => {
+      setupWith(count)
+      expect(launchButton()!.disabled).toBe(false)
+      expect(element.querySelector('.li-qr-message')).toBeNull()
+      expect(element.querySelector('.li-view-switch')).not.toBeNull()
+      expect(element.querySelector('.li-qr-stage-btn')).not.toBeNull()
+    })
+
+    it('offers neither while the form loads, then goes by its learner count', () => {
+      const group$ = new Subject<any>()
+      launched = false
+      setup({}, { getQuestionGroup: jest.fn(() => group$) })
+      expect(launchButton()).toBeNull()
+      expect(component.canLaunch()).toBe(false)
+      expect(element.querySelector('.li-view-switch')).toBeNull()
+      expect(element.querySelector('.li-qr-stage-btn')).toBeNull()
+      group$.next({ groupId: 'group-1', title: 'Design Understanding', questionCount: 14, batchLearnerCount: 2 })
+      render()
+      expect(launchButton()!.disabled).toBe(false)
+      expect(element.querySelector('.li-view-switch')).not.toBeNull()
+      expect(element.querySelector('.li-qr-stage-btn')).not.toBeNull()
+    })
+
+    it('offers Launch when the form cannot be read', () => {
+      launched = false
+      setup({}, { getQuestionGroup: jest.fn(() => throwError(new Error('403'))) })
+      expect(launchButton()!.disabled).toBe(false)
+    })
+
+    it('shows only the session day message on another day', () => {
+      setupWith(0, { sessionDate: '2099-01-05' })
+      expect(launchButton()).toBeNull()
+      expect(text('.li-qr-message')).toContain('only on the session day')
+    })
+  })
+
   it('launches after confirming: validate (LAUNCH, DECK), the socket with its pass, START_SESSION, then the sharp QR and join code', async () => {
     launched = false
     const qrImage = 'data:image/png;base64,iVBORw0KGgo='

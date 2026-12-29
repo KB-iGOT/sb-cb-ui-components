@@ -273,6 +273,8 @@ export interface LiQuestionGroupDetail {
   sessionStartTime?: string
   /** the session's end time, e.g. '12:00' */
   sessionEndTime?: string
+  /** active learners of the batch, from the host: with 0, Launch and Stage View are not shown; unknown when absent */
+  batchLearnerCount?: number
   questionCount?: number
   questions?: LiQuestion[]
   /**

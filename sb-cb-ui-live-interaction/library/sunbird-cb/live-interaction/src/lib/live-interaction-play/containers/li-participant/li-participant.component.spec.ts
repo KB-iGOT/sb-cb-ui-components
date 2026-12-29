@@ -677,7 +677,7 @@ describe('LiParticipantComponent', () => {
       button('Minimize').click()
       expect(screen()).toBe('minimized')
       expect(session.pipVisible()).toBe(true)
-      expect(text('.li-part-mini-text')).toBe('This live interaction is playing in the mini player.')
+      expect(text('.li-part-mini-text')).toBe('The live interaction is currently minimized. Click \'Restore\' to return to the full-screen view and continue.')
       expect(interact).toHaveBeenCalledWith('learner', 'li-learner-minimize')
       button('Restore').click()
       expect(screen()).toBe('question')
