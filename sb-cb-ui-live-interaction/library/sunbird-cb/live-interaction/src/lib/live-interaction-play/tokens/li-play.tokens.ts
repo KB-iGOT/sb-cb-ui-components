@@ -48,6 +48,8 @@ export interface LiPlayLabels {
   sessionCompleted: string
   /** lobby, over the QR, on any day but the session's: {date} is the session day */
   notSessionDay: string
+  /** lobby, under the disabled Launch, while the batch has no learners */
+  noBatchLearners: string
   viewReport: string
   connecting: string
   reconnecting: string
@@ -491,6 +493,7 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   sessionEnded: 'Session has ended',
   sessionCompleted: 'Session already completed',
   notSessionDay: 'Live Interaction can be launched only on the session day ({date})',
+  noBatchLearners: 'No learners have joined this batch yet',
   viewReport: 'View report',
   connecting: 'Connecting…',
   reconnecting: 'Reconnecting…',
@@ -666,7 +669,7 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   learnerMinimize: 'Minimize',
   learnerFullscreen: 'Full screen',
   learnerExitFullscreen: 'Exit full screen',
-  learnerMinimized: 'This live interaction is playing in the mini player.',
+  learnerMinimized: 'The live interaction is currently minimized. Click \'Restore\' to return to the full-screen view and continue.',
   learnerRestore: 'Restore',
   learnerWaitingStartTitle: 'Waiting for the session to start',
   learnerWaitingStartBody: 'Your program coordinator will start the session shortly. The first question will appear here automatically — please keep this screen open.',

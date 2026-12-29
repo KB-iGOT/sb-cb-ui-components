@@ -236,6 +236,8 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
 
   readonly activeTab = signal<LiCoordinatorTab>('lobby')
   readonly group = signal<LiQuestionGroupDetail | null>(null)
+  /** the host has answered with the form (or that it has none); until then, whether Launch applies is not known */
+  readonly groupSettled = signal(false)
   /** the read says this form's run in this batch session has ended */
   readonly groupEnded = computed(() => {
     const group = this.group()
@@ -600,8 +602,22 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     return day ? this.labels.notSessionDay.replace('{date}', formatDate(day, 'MMM dd, yyyy', 'en-US')) : null
   })
 
+  /**
+   * The batch has no learners, so nobody could join: Launch and Stage View are not shown. false when the host
+   * gives no count, once the run has ended, and while it runs.
+   */
+  readonly noBatchLearners = computed(() =>
+    (this.group() || {} as LiQuestionGroupDetail).batchLearnerCount === 0 && !this.ended() && !this.store.isRunning())
+
+  /**
+   * Launch and Stage View (the header's switch, Display QR in Stage View) are of use: the run can be launched, or is
+   * running. Not while the form loads: its session day and learner count decide.
+   */
+  readonly stageOffered = computed(() => (this.groupSettled() || this.store.isRunning())
+    && !this.notSessionDayMessage() && !this.noBatchLearners())
+
   readonly canLaunch = computed(() => {
-    if (!this.rtsCode() || this.launching() || this.ended() || this.notSessionDayMessage()) {
+    if (!this.rtsCode() || this.launching() || this.ended() || !this.stageOffered()) {
       return false
     }
     const connection = this.store.connection()
@@ -1138,10 +1154,14 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     }
     this.started = true
     this.telemetry.setContext(context)
-    if (!this.group()) {
+    if (this.group()) {
+      this.groupSettled.set(true)
+    } else {
       this.runSubs.add(this.host.getQuestionGroup(context.programId, context.groupId).pipe(take(1)).subscribe({
         next: group => this.onGroup(group || null),
-        error: () => this.group.set(null),
+        error: () => this.onGroup(null),
+        // completed without a form
+        complete: () => this.groupSettled.set(true),
       }))
     }
     this.runSubs.add(this.host.getRtsCode(context).pipe(take(1)).subscribe({
@@ -1153,6 +1173,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   /** the form from the read; a run it says has ended opens on Reports, unless a tab was asked for */
   private onGroup(group: LiQuestionGroupDetail | null): void {
     this.group.set(group)
+    this.groupSettled.set(true)
     if (this.groupEnded() && this.ended() && !this.tabGiven && this.activeTab() === 'lobby') {
       this.activeTab.set('reports')
       this.tabChange.emit('reports')
@@ -1332,6 +1353,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.connection.leave()
     this.stageChannel.close()
     this.group.set(null)
+    this.groupSettled.set(false)
     this.rtsCode.set(null)
     this.joinCode.set(null)
     this.qrUrl.set(null)
