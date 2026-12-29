@@ -21,6 +21,7 @@ dayjs.extend(isSameOrBefore)
 import { NsContent } from '../../_services/widget-content.model'
 import { WidgetContentService } from '../../_services/widget-content.service'
 import { viewerRouteGenerator } from '../../_services/viewer-route-util'
+import { learnerSessionResources } from '../../_services/learner-session-resources'
 import { NsWidgetResolver } from '@sunbird-cb/resolver-v2'
 import {
   APP_DB_STORES, ConfigurationsService, DataTransferService, EventService,
@@ -79,6 +80,14 @@ const flattenItems = (items: any[], key: string | number) => {
   }, [])
 }
 const SNACKBAR_DURATION = 3000
+/** why a live interaction link left the learner on this page */
+const LIVE_INTERACTION_NOTICE = {
+  notEnrolled: 'You are not enrolled in this program, so you cannot join this live interaction.',
+  otherBatch: 'This live interaction is for a different batch. You are enrolled in another batch of this program.',
+  notStarted: 'Your batch has not started yet. You can join the live interaction once it starts.',
+  sessionNotFound: 'The session for this live interaction was not found in this program.',
+}
+
 @Component({
   selector: 'ws-app-app-toc-home-v2',
   templateUrl: './app-toc-home-v2.component.html',
@@ -278,6 +287,12 @@ export class AppTocHomeV2Component implements OnInit, OnDestroy, AfterViewChecke
   private lastProgressRefreshTime: number = 0
   private isRefreshingProgress: boolean = false
   isUnEnrolled: boolean = false
+  /** true once the enrolment API has answered: an empty list then means "not enrolled", not "could not check" */
+  private enrollmentChecked = false
+  /** the live interaction link as it was opened; batchId in the url is later overwritten with the learner's own */
+  private openedLiveInteractionLink: { sessionId: string, groupId: string, batchId: string | null } | null = null
+  /** last reason shown for not opening the link: checkIfUserEnrolled runs several times per page */
+  private liveInteractionNotice = ''
   // Below TOC_DESKTOP_MIN_WIDTH the page switches to the mobile layout (bottom enroll bar, no right card)
   readonly tocDesktopMinWidth = TOC_DESKTOP_MIN_WIDTH
 
@@ -1881,9 +1896,14 @@ export class AppTocHomeV2Component implements OnInit, OnDestroy, AfterViewChecke
         this.tocSvc.setBatchData(this.batchData)
         this.tocSvc.getSelectedBatchData(this.batchData)
         this.tocSvc.mapSessionCompletionPercentage(this.batchData, this.resumeData)
-        this.routerChangeHandler(true)
+        if (!this.openLiveInteractionFromUrl(enrolledCourse)) {
+          this.routerChangeHandler(true)
+        }
         this.tocSvc.contentLoader.next(false)
       } else {
+        if (this.enrollmentChecked && this.liveInteractionLink) {
+          this.notifyLiveInteractionNotOpened(LIVE_INTERACTION_NOTICE.notEnrolled)
+        }
         this.tocSvc.checkModuleWiseData(this.content)
         this.tocSvc.mapModuleCount(this.content)
         // It's understood that user is not already enrolled
@@ -2807,6 +2827,7 @@ export class AppTocHomeV2Component implements OnInit, OnDestroy, AfterViewChecke
     this.enrollSvc.fetchEnrollContentData(request).pipe(
       takeUntil(this.destroySubject$),
       switchMap((res: any) => {
+        this.enrollmentChecked = Array.isArray(res?.result?.courses)
         if (res?.result?.courses?.length) {
           this.userEnrollmentList = res.result.courses
           // Check for completed content
@@ -2861,7 +2882,8 @@ export class AppTocHomeV2Component implements OnInit, OnDestroy, AfterViewChecke
       })
     ).subscribe({
       next: () => {
-        if (this.userEnrollmentList?.length && this.contentLibSvc?.oneStepResumeEnable) {
+        // a live interaction link opens its own session, not the last played resource
+        if (this.userEnrollmentList?.length && this.contentLibSvc?.oneStepResumeEnable && !this.liveInteractionLink) {
           this.handleOneStepResume()
           this.checkIfUserEnrolled()
         } else {
@@ -3272,6 +3294,102 @@ export class AppTocHomeV2Component implements OnInit, OnDestroy, AfterViewChecke
         }
       })
     })
+  }
+
+  /**
+   * set when a blended program was opened from a live interaction link: ?batchId=&sessionId=&rtsQuestionGroupId=
+   * (only blended programs have offline sessions)
+   */
+  private get liveInteractionLink(): { sessionId: string, groupId: string, batchId: string | null } | null {
+    if (this.baseContentReadData?.courseCategory !== NsContent.ECourseCategory.BLENDED_PROGRAM) {
+      return null
+    }
+    const params = this.route.snapshot.queryParamMap
+    const sessionId = params.get('sessionId')
+    const groupId = params.get('rtsQuestionGroupId')
+    if (this.forPreview || !sessionId || !groupId) {
+      return null
+    }
+    const opened = this.openedLiveInteractionLink
+    if (opened?.sessionId !== sessionId || opened?.groupId !== groupId) {
+      this.openedLiveInteractionLink = { sessionId, groupId, batchId: params.get('batchId') }
+    }
+    return this.openedLiveInteractionLink
+  }
+
+  private notifyLiveInteractionNotOpened(message: string) {
+    if (this.liveInteractionNotice !== message) {
+      this.liveInteractionNotice = message
+      this.openSnackbar(message)
+    }
+  }
+
+  /**
+   * Takes an enrolled learner who came from a live interaction link to the offline session player,
+   * with that live interaction selected. Returns false when the learner should stay on this page:
+   * no link, or - with a message saying so - not actively enrolled, a different batch, a batch that
+   * has not started, or a session that is not part of this program.
+   */
+  private openLiveInteractionFromUrl(enrolledCourse: any): boolean {
+    const link = this.liveInteractionLink
+    const batch = enrolledCourse?.batch
+    if (!link || !this.content) {
+      return false
+    }
+    if (!enrolledCourse.active) {
+      this.notifyLiveInteractionNotOpened(LIVE_INTERACTION_NOTICE.notEnrolled)
+      return false
+    }
+    if (link.batchId && link.batchId !== String(enrolledCourse.batchId)) {
+      this.notifyLiveInteractionNotOpened(LIVE_INTERACTION_NOTICE.otherBatch)
+      return false
+    }
+    // same rule as the session cards: resources open once the batch has started
+    if (batch?.startDate && moment(batch.startDate).isAfter(moment())) {
+      this.notifyLiveInteractionNotOpened(LIVE_INTERACTION_NOTICE.notStarted)
+      return false
+    }
+    const session = this.findOfflineSession(this.content.children, link.sessionId)
+    if (!session) {
+      this.notifyLiveInteractionNotOpened(LIVE_INTERACTION_NOTICE.sessionNotFound)
+      return false
+    }
+
+    const batchSession = (batch?.batchAttributes?.sessionDetails_v2 || [])
+      .find((item: any) => item?.sessionId === link.sessionId)
+    const resource = learnerSessionResources(batchSession, session)
+      .find(item => item.kind === 'liveInteraction' && item.groupId === link.groupId)
+    const route = viewerRouteGenerator(
+      session.identifier,
+      session.mimeType,
+      this.content.identifier,
+      this.content.primaryCategory,
+      false,
+      session.primaryCategory,
+      enrolledCourse.batchId,
+      this.baseContentReadData?.name || this.content.name,
+      undefined,
+      undefined,
+      resource?.key || link.groupId,
+    )
+    // an older push of the legacy HTML must not cover the live interaction
+    this.contentSvc.sessionContentData.next({})
+    // replaceUrl: Back must not return to the link, which would open the player again
+    this.router.navigate([route.url], { queryParams: route.queryParams, replaceUrl: true })
+    return true
+  }
+
+  private findOfflineSession(nodes: NsContent.IContent[] | undefined, sessionId: string): NsContent.IContent | null {
+    for (const node of nodes || []) {
+      if (node.identifier === sessionId && node.mimeType === NsContent.EMimeTypes.OFFLINE_SESSION) {
+        return node
+      }
+      const found = this.findOfflineSession(node.children, sessionId)
+      if (found) {
+        return found
+      }
+    }
+    return null
   }
 
   routerChangeHandler(appendBatchId: boolean) {

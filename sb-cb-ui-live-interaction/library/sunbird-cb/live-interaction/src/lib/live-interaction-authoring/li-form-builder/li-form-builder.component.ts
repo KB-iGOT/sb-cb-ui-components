@@ -1,4 +1,7 @@
-import { Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges } from '@angular/core'
+import {
+  Component, EventEmitter, Input, OnChanges, OnDestroy, Output, QueryList, SimpleChanges, ViewChildren,
+} from '@angular/core'
+import { moveItemInArray } from '@angular/cdk/drag-drop'
 import { Observable, Subscription } from 'rxjs'
 import { map } from 'rxjs/operators'
 import {
@@ -9,6 +12,7 @@ import {
 } from '../constants/live-interaction.constants'
 import { LiFormSaved, LiFormValue } from '../models/live-interaction.model'
 import { LiveInteractionApiError, LiveInteractionService } from '../services/live-interaction.service'
+import { LiQuestionEditorComponent } from '../li-question-editor/li-question-editor.component'
 import {
   LiQuestionDraft,
   fromQuestionDraft,
@@ -22,6 +26,8 @@ const COPY_SUFFIX = ' (Copy)'
 
 /**
  * Builds a Live Interaction form: Resource Title, 1 to 10 question cards, + Add Questions, and Delete / Add.
+ * The cards are an accordion with one open at a time, numbered in the order they are saved and shown to learners;
+ * dragging a card, or the arrow keys on its handle, changes that order.
  * Add saves the whole form in one call (create); with groupId set it reads Update and replaces the form's
  * questions (update). Spec §3.5.
  *
@@ -80,6 +86,8 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
   /** shows the title's error once the field has been left */
   titleTouched = false
   questions: LiQuestionDraft[] = [newQuestionDraft()]
+  /** key of the open question card; null when all are collapsed */
+  openKey: number | null = this.questions[0].key
   /** the form being edited; null for a new form */
   editingGroupId: string | null = null
   saving = false
@@ -87,6 +95,8 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
   locked = false
   saveError = ''
   loadError = ''
+
+  @ViewChildren(LiQuestionEditorComponent) private editors!: QueryList<LiQuestionEditorComponent>
 
   private description = ''
   private updatedOn: string | undefined
@@ -140,6 +150,10 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
     return !this.formDisabled && this.questions.length < LI_MAX_QUESTIONS
   }
 
+  get canReorder(): boolean {
+    return !this.formDisabled && this.questions.length > 1
+  }
+
   get canSubmit(): boolean {
     return !this.formDisabled
       && !this.locked
@@ -153,13 +167,36 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
 
   addQuestion(): void {
     if (this.canAddQuestion) {
-      this.questions.push(newQuestionDraft())
+      const question = newQuestionDraft()
+      this.questions.push(question)
+      this.open(question)
+    }
+  }
+
+  /** Opens the card and collapses the others, or collapses it when open; works in a read-only form too */
+  toggleQuestion(question: LiQuestionDraft): void {
+    if (this.openKey === question.key) {
+      this.openKey = null
+    } else {
+      this.open(question)
+    }
+  }
+
+  moveQuestion(from: number, to: number): void {
+    if (this.canReorder && from !== to && to >= 0 && to < this.questions.length) {
+      moveItemInArray(this.questions, from, to)
+      // it names questions by number
+      this.saveError = ''
     }
   }
 
   removeQuestion(index: number): void {
     if (!this.formDisabled && this.questions.length > 1) {
-      this.questions.splice(index, 1)
+      const [removed] = this.questions.splice(index, 1)
+      if (removed.key === this.openKey) {
+        this.openKey = this.questions[Math.min(index, this.questions.length - 1)].key
+      }
+      this.saveError = ''
     }
   }
 
@@ -266,6 +303,13 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
     this.questions = form && form.questions && form.questions.length
       ? form.questions.map(toQuestionDraft)
       : [newQuestionDraft()]
+    this.openKey = this.questions[0].key
+  }
+
+  private open(question: LiQuestionDraft): void {
+    this.openKey = question.key
+    // once rendered: collapsing the card above can leave this one out of view
+    setTimeout(() => this.editors?.find(editor => editor.question === question)?.reveal())
   }
 
   private cancelSave(): void {

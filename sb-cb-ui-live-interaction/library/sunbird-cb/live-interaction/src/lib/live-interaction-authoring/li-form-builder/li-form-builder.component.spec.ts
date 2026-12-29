@@ -1,6 +1,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { NoopAnimationsModule } from '@angular/platform-browser/animations'
+import { By } from '@angular/platform-browser'
 import { SimpleChange } from '@angular/core'
+import { CdkDropList } from '@angular/cdk/drag-drop'
 import { Observable, Subject, of } from 'rxjs'
 import { LiveInteractionAuthoringModule } from '../live-interaction-authoring.module'
 import { LiFormSaved, LiFormValue } from '../models/live-interaction.model'
@@ -108,6 +110,120 @@ describe('LiFormBuilderComponent', () => {
     }
     component.removeQuestion(0)
     expect(component.questions.length).toBe(1)
+  })
+
+  describe('question accordion', () => {
+    const toggles = () => Array.from(fixture.nativeElement.querySelectorAll('.li-question-toggle')) as HTMLButtonElement[]
+    const openStates = () => toggles().map(toggle => toggle.getAttribute('aria-expanded'))
+    const texts = () => component.questions.map(question => question.text)
+    const handles = () => Array.from(fixture.nativeElement.querySelectorAll('.li-question-handle')) as HTMLButtonElement[]
+
+    function addQuestions(...questionTexts: string[]) {
+      component.questions[0].text = questionTexts[0]
+      questionTexts.slice(1).forEach(text => {
+        component.addQuestion()
+        component.questions[component.questions.length - 1].text = text
+      })
+      fixture.detectChanges()
+    }
+
+    it('opens the added question with its elements and collapses the one above', () => {
+      expect(openStates()).toEqual(['true'])
+      button('Add Questions').click()
+      fixture.detectChanges()
+
+      expect(openStates()).toEqual(['false', 'true'])
+      const bodies = fixture.nativeElement.querySelectorAll('.li-question-body')
+      expect(bodies[0].hidden).toBe(true)
+      expect(bodies[1].hidden).toBe(false)
+      expect(bodies[1].querySelector('.li-question-type')).toBeTruthy()
+      expect(bodies[1].querySelector('sb-uic-li-option-list')).toBeTruthy()
+    })
+
+    it('numbers the cards and shows type and text on a collapsed one', () => {
+      addQuestions('First', 'Second')
+      expect(toggles()[0].textContent).toContain('Question 1')
+      expect(toggles()[0].textContent).toContain('Single Choice')
+      expect(toggles()[0].textContent).toContain('First')
+      expect(toggles()[0].textContent).toContain('Incomplete')
+      expect(toggles()[1].textContent).toContain('Question 2')
+      expect(toggles()[1].textContent).not.toContain('Second')
+    })
+
+    it('opens one card at a time, and keeps a collapsed body in the page', () => {
+      addQuestions('First', 'Second')
+      const secondBody = fixture.nativeElement.querySelectorAll('.li-question-type')[1]
+      toggles()[0].click()
+      fixture.detectChanges()
+      expect(openStates()).toEqual(['true', 'false'])
+      expect(fixture.nativeElement.querySelectorAll('.li-question-type')[1]).toBe(secondBody)
+      toggles()[0].click()
+      fixture.detectChanges()
+      expect(openStates()).toEqual(['false', 'false'])
+    })
+
+    it('reorders on drop, keeping the open question open, and saves in the new order', () => {
+      service.createGroup.mockReturnValue(of({ groupId: 'g1', questionCount: 3 }))
+      addQuestions('First', 'Second', 'Third')
+      const openKey = component.openKey
+      component.saveError = 'Question 3: wrong'
+      const list = fixture.debugElement.query(By.directive(CdkDropList))
+      list.triggerEventHandler('cdkDropListDropped', { previousIndex: 2, currentIndex: 0 })
+      fixture.detectChanges()
+
+      expect(texts()).toEqual(['Third', 'First', 'Second'])
+      expect(component.openKey).toBe(openKey)
+      expect(openStates()).toEqual(['true', 'false', 'false'])
+      expect(component.saveError).toBe('')
+
+      component.title = 'Quiz'
+      component.questions.forEach(question => {
+        question.options[0].text = 'A'
+        question.options[1].text = 'B'
+        question.correctOptionIds = [question.options[0].id]
+      })
+      component.submit()
+      expect(service.createGroup.mock.calls[0][0].questions.map((q: any) => q.text)).toEqual(['Third', 'First', 'Second'])
+    })
+
+    it('moves a question with the arrow keys on its handle, within the list', () => {
+      addQuestions('First', 'Second')
+      handles()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }))
+      expect(texts()).toEqual(['First', 'Second'])
+      handles()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }))
+      expect(texts()).toEqual(['Second', 'First'])
+    })
+
+    it('opens a neighbour when the open question is deleted', () => {
+      addQuestions('First', 'Second', 'Third')
+      component.removeQuestion(2)
+      expect(component.openKey).toBe(component.questions[1].key)
+      component.removeQuestion(0)
+      expect(component.openKey).toBe(component.questions[0].key)
+    })
+
+    it('makes the elements of a saved question only when it is first opened', () => {
+      setInputs({ groupId: 'g1', form: savedForm })
+      const bodies = fixture.nativeElement.querySelectorAll('.li-question-body')
+      expect(bodies[0].children.length).toBeGreaterThan(0)
+      expect(bodies[1].children.length).toBe(0)
+      toggles()[1].click()
+      fixture.detectChanges()
+      expect(bodies[1].children.length).toBeGreaterThan(0)
+      expect(bodies[0].children.length).toBeGreaterThan(0)
+    })
+
+    it('has no handle for a single question or a read-only form, whose cards still open', () => {
+      expect(handles().length).toBe(0)
+      setInputs({ groupId: 'g1', form: savedForm, disabled: true })
+      expect(handles().length).toBe(0)
+      component.moveQuestion(0, 1)
+      expect(texts()).toEqual(['Q1', 'One word'])
+      expect(openStates()).toEqual(['true', 'false'])
+      toggles()[1].click()
+      fixture.detectChanges()
+      expect(openStates()).toEqual(['false', 'true'])
+    })
   })
 
   it('creates the whole form in one call, emits saved and resets', () => {

@@ -6,7 +6,7 @@
     <button type="button" class="li-pip-handle" [attr.aria-label]="labels.pipMove"
       (pointerdown)="onPointerDown($event)" (pointermove)="onPointerMove($event)" (pointerup)="onPointerUp($event)"
       (pointercancel)="onPointerUp($event)" (keydown)="onHandleKey($event)">
-      <mat-icon aria-hidden="true">drag_handle</mat-icon>
+      <mat-icon aria-hidden="true">drag_indicator</mat-icon>
     </button>
     <span class="li-pip-pill" [ngClass]="'li-pip-pill--' + pill">
       <span class="li-pip-pill-dot" aria-hidden="true"></span>{{ pillText }}

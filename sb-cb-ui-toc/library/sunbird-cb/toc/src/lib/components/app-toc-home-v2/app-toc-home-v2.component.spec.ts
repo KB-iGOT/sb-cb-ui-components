@@ -291,6 +291,129 @@ describe('AppTocHomeV2Component', () => {
     })
   })
 
+  describe('live interaction link', () => {
+    const LINK = { batchId: 'batch-1', sessionId: 'session-1', rtsQuestionGroupId: 'group-2' }
+
+    function setup(params: Record<string, string> = LINK, overrides: Record<string, any> = {}) {
+      return createComponent({
+        forPreview: false,
+        route: { snapshot: { queryParamMap: convertToParamMap(params) } },
+        router: { navigate: jest.fn() },
+        snackBar: { open: jest.fn() },
+        contentSvc: { sessionContentData: { next: jest.fn() } },
+        baseContentReadData: { name: 'My program', courseCategory: 'Blended Program' },
+        content: {
+          identifier: 'program-1',
+          primaryCategory: 'Blended Program',
+          children: [{
+            identifier: 'module-1',
+            children: [{
+              identifier: 'session-1', mimeType: 'application/offline', primaryCategory: 'Offline Session',
+            }],
+          }],
+        },
+        ...overrides,
+      })
+    }
+
+    function enrolment(overrides: Record<string, any> = {}) {
+      return {
+        active: true,
+        batchId: 'batch-1',
+        batch: {
+          startDate: '2020-01-01',
+          batchAttributes: {
+            sessionDetails_v2: [{
+              sessionId: 'session-1',
+              resources: [
+                { resourceType: 'Live Interaction', resourceTitle: 'One', identifier: 'li-1', rtsQuestionGroupId: 'group-1' },
+                { resourceType: 'Live Interaction', resourceTitle: 'Two', identifier: 'li-2', rtsQuestionGroupId: 'group-2' },
+              ],
+            }],
+          },
+        },
+        ...overrides,
+      }
+    }
+
+    it('opens the offline session player on the live interaction from the url', () => {
+      const component = setup()
+
+      expect(component.openLiveInteractionFromUrl(enrolment())).toBe(true)
+
+      const [commands, extras] = component.router.navigate.mock.calls[0]
+      expect(commands).toEqual(['/viewer/offline-session/session-1'])
+      expect(extras.replaceUrl).toBe(true)
+      expect(extras.queryParams).toEqual(expect.objectContaining({
+        batchId: 'batch-1', collectionId: 'program-1', collectionType: 'Blended Program', courseName: 'My program', resource: 'li-2',
+      }))
+      expect(component.contentSvc.sessionContentData.next).toHaveBeenCalledWith({})
+    })
+
+    it('falls back to the group id when the interaction is not in the batch data', () => {
+      const component = setup()
+
+      component.openLiveInteractionFromUrl(enrolment({ batch: {} }))
+
+      expect(component.router.navigate.mock.calls[0][1].queryParams.resource).toBe('group-2')
+    })
+
+    it.each([
+      ['there is no link in the url', { batchId: 'batch-1' }, {}, {}, null],
+      ['the course is not a blended program', LINK, { baseContentReadData: { courseCategory: 'Course' } }, {}, null],
+      ['the page is a preview', LINK, { forPreview: true }, {}, null],
+      ['the learner has unenrolled', LINK, {}, { active: false }, 'not enrolled'],
+      ['the learner is in another batch', LINK, {}, { batchId: 'batch-2' }, 'different batch'],
+      ['the batch has not started', LINK, {}, { batch: { startDate: '2999-01-01' } }, 'not started'],
+      ['the session is not in the program', { ...LINK, sessionId: 'other' }, {}, {}, 'not found'],
+    ])('stays on the page when %s', (_reason, params: any, componentOverrides, enrolmentOverrides, message) => {
+      const component = setup(params, componentOverrides)
+
+      expect(component.openLiveInteractionFromUrl(enrolment(enrolmentOverrides))).toBe(false)
+      expect(component.router.navigate).not.toHaveBeenCalled()
+      if (message) {
+        expect(component.snackBar.open).toHaveBeenCalledWith(expect.stringContaining(message), 'X', expect.anything())
+      } else {
+        expect(component.snackBar.open).not.toHaveBeenCalled()
+      }
+    })
+
+    it('still refuses another batch, without repeating the message, after the url gets the own batch id', () => {
+      const component = setup()
+      component.openLiveInteractionFromUrl(enrolment({ batchId: 'batch-2' }))
+      component.route = { snapshot: { queryParamMap: convertToParamMap({ ...LINK, batchId: 'batch-2' }) } }
+
+      expect(component.openLiveInteractionFromUrl(enrolment({ batchId: 'batch-2' }))).toBe(false)
+      expect(component.snackBar.open).toHaveBeenCalledTimes(1)
+    })
+
+    it.each([
+      ['says so once when the learner is not enrolled', LINK, true, 1],
+      ['says nothing when enrolment could not be checked', LINK, false, 0],
+      ['says nothing when the page was not opened from a link', { batchId: 'batch-1' }, true, 0],
+    ])('%s', async (_name, params: any, enrollmentChecked, times) => {
+      const component = setup(params, {
+        enrollmentChecked,
+        userEnrollmentList: [],
+        contentLibSvc: {},
+        primaryCategory: { BLENDED_PROGRAM: 'Blended Program' },
+        baseContentReadData: { identifier: 'program-1', primaryCategory: 'Blended Program', courseCategory: 'Blended Program' },
+        fetchBlendedProgramBatchDetails: jest.fn(),
+        tocSvc: {
+          contentLoader: { next: jest.fn() },
+          checkModuleWiseData: jest.fn(),
+          mapModuleCount: jest.fn(),
+          callHirarchyProgressHashmap: jest.fn(),
+        },
+      })
+
+      await component.checkIfUserEnrolled()
+      await component.checkIfUserEnrolled()
+
+      expect(component.snackBar.open).toHaveBeenCalledTimes(times)
+    })
+  })
+
   describe('routerChangeHandler', () => {
     it('adds the batch id to the url without raising another page impression', () => {
       const component = createComponent({

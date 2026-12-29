@@ -10,11 +10,20 @@
     <span class="li-counter">{{ title.length }} / {{ titleMaxLength }}</span>
   </div>
 
-  <div class="li-question-list">
-    <sb-uic-li-question-editor *ngFor="let question of questions; let i = index; trackBy: trackByKey"
-      [question]="question" [index]="i" [canDelete]="questions.length > 1" [disabled]="formDisabled"
-      (changed)="onQuestionChanged()" (remove)="removeQuestion(i)">
-    </sb-uic-li-question-editor>
+  <div class="li-question-list" cdkDropList cdkDropListLockAxis="y" [cdkDropListDisabled]="!canReorder"
+    (cdkDropListDropped)="moveQuestion($event.previousIndex, $event.currentIndex)">
+    <div class="li-question-item" *ngFor="let question of questions; let i = index; trackBy: trackByKey" cdkDrag
+      [cdkDragDisabled]="!canReorder">
+      <sb-uic-li-question-editor [question]="question" [index]="i" [canDelete]="questions.length > 1"
+        [disabled]="formDisabled" [canReorder]="canReorder" [expanded]="question.key === openKey"
+        (changed)="onQuestionChanged()" (remove)="removeQuestion(i)" (toggle)="toggleQuestion(question)"
+        (move)="moveQuestion(i, i + $event)">
+      </sb-uic-li-question-editor>
+      <div class="li-drag-preview" *cdkDragPreview matchSize>
+        <mat-icon>drag_indicator</mat-icon> Question {{ i + 1 }}
+      </div>
+      <div class="li-drag-placeholder" *cdkDragPlaceholder></div>
+    </div>
   </div>
 
   <div class="li-add-question" *ngIf="!disabled">
