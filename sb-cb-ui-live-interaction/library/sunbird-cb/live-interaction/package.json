@@ -1,10 +1,11 @@
 {
   "name": "@sunbird-cb/live-interaction",
-  "version": "0.0.6-cbrelease-4.8.43",
+  "version": "0.0.7-cbrelease-4.8.43",
   "dependencies": {
     "tslib": "^2.0.0"
   },
   "peerDependencies": {
+    "@angular/cdk": "^20.2.14",
     "@angular/common": "^20.3.16",
     "@angular/core": "^20.3.16",
     "@angular/material": "^20.2.14",

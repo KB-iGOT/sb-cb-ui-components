@@ -22,6 +22,15 @@
     max-height: 48px;
 }
 
+// the portal's global 24px icon button keeps a 12px padding, which leaves the icon no width
+.helper-close {
+    padding: 0 !important;
+
+    mat-icon {
+        flex-shrink: 0;
+    }
+}
+
 // the subtitle sits right under the title
 .helper-title {
     margin-bottom: 4px;

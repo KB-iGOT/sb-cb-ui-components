@@ -91,4 +91,14 @@ describe('LiQuestionEditorComponent', () => {
     expect(component.question.touched).toBe(true)
     expect(changes).toBe(1)
   })
+
+  it('sums the question up for its collapsed card', () => {
+    expect(component.summary).toBe('No question yet')
+    expect(component.incomplete).toBe(true)
+    expect(component.issueMessages).toEqual([])
+    component.question.text = '<p>Who is <b>Don</b> Norman?</p>'
+    expect(component.summary).toBe('Who is Don Norman?')
+    component.question.text = '<p><img src="https://host/a.png"></p>'
+    expect(component.summary).toBe('Image question')
+  })
 })
