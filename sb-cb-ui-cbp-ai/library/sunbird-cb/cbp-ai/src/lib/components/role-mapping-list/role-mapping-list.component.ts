@@ -896,7 +896,7 @@ export class RoleMappingListComponent {
       ...this.sharedService.countMarketplaceCourses(row?.cbp_plans?.at(-1)?.selected_courses)
     }))
     if (!rows.some(row => row.marketplace > 0)) {
-      this.openApprovalRequestForm()
+      this.openApprovalRequestForm(false)
       return
     }
     const alertRef = this.dialog.open(MarketplaceCoursesAlertComponent, {
@@ -908,18 +908,19 @@ export class RoleMappingListComponent {
       disableClose: true
     });
     alertRef.afterClosed().subscribe(confirmed => {
+      // The alert closes with true only when the acknowledgement checkbox is ticked
       if (confirmed) {
-        this.openApprovalRequestForm()
+        this.openApprovalRequestForm(true)
       }
     });
   }
 
-  openApprovalRequestForm() {
+  openApprovalRequestForm(marketplaceAcknowledged: boolean) {
     console.log('this.selection--', this.selection.selected)
     if (this.selection.selected.length) {
       const dialogRef = this.dialog.open(ApprovalRequestFormComponent, {
         width: '600px',
-        data: this.selection.selected,
+        data: { roleMappings: this.selection.selected, marketplaceAcknowledged },
         panelClass: 'view-cbp-plan-popup',
         minHeight: '300px',          // Set minimum height
         maxHeight: '80vh',           // Prevent it from going beyond viewport

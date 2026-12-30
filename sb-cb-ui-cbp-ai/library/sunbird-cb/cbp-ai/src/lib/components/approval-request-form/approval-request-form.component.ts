@@ -30,14 +30,16 @@ export class ApprovalRequestFormComponent {
   scrollListenerAttached = false
   masterData: any = {}
   role_mapping_ids = []
+  marketplaceAcknowledged = false
   constructor(public dialogRef: MatDialogRef<ApprovalRequestFormComponent>,
-    @Inject(MAT_DIALOG_DATA) public data: any,
+    @Inject(MAT_DIALOG_DATA) public data: { roleMappings: any[], marketplaceAcknowledged: boolean },
     private fb: FormBuilder,
     private cdRef: ChangeDetectorRef,
     private sharedService: SharedService,
     private snackBar: MatSnackBar,
   public router: Router) {
-      this.role_mapping_ids = data
+      this.role_mapping_ids = data.roleMappings
+      this.marketplaceAcknowledged = data.marketplaceAcknowledged
     this.masterData = {
       mdoBackup: [],
       mdoFiltered: [], // filtered search results
@@ -134,6 +136,7 @@ export class ApprovalRequestFormComponent {
       // state_center_name: this.sharedService.cbpPlanFinalObj.ministry.orgName,
       role_mapping_ids: this.role_mapping_ids.map((item: any) => item.id),
       request_name:requestName,
+      marketplace_acknowledged: this.marketplaceAcknowledged,
     };
 
     if (this.sharedService.cbpPlanFinalObj?.ministry?.sbOrgType === 'state' && this.sharedService.cbpPlanFinalObj.department_name) {
