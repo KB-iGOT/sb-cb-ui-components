@@ -200,7 +200,7 @@ export class GenerateCourseRecommendationComponent implements OnDestroy {
       return this.sharedService.isMarketplaceCourse(course)
     })
     if (!selectedMarketplaceCourses.length) {
-      this.persistCourses()
+      this.persistCourses(false)
       return
     }
     const dialogRef = this.dialog.open(MarketplaceCoursesAlertComponent, {
@@ -216,18 +216,19 @@ export class GenerateCourseRecommendationComponent implements OnDestroy {
     });
     dialogRef.afterClosed().subscribe(confirmed => {
       if (confirmed) {
-        this.persistCourses()
+        this.persistCourses(true)
       }
     });
   }
 
-  persistCourses() {
+  persistCourses(marketplaceAcknowledged: boolean) {
     this.loading = true
     console.log('this.planData', this.planData)
     let reqBody = {
       "role_mapping_id": this.planData.id,
       "recommended_course_id": this.recommended_course_id,
-      "course_identifiers": this.selectFilterCourses
+      "course_identifiers": this.selectFilterCourses,
+      "marketplace_acknowledged": marketplaceAcknowledged
     }
     console.log('reqBody, ', reqBody)
     if (this.mode === 'add') {
