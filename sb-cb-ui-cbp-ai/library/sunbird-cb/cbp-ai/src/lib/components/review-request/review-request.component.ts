@@ -377,7 +377,7 @@ export class ReviewRequestComponent {
       ...this.sharedService.countMarketplaceCourses(item?.cbp_plan_data?.[0]?.selected_courses)
     }))
     if (!rows.some(row => row.marketplace > 0)) {
-      this.openPublishApproveRequestForm()
+      this.openPublishApproveRequestForm(false)
       return
     }
     const alertRef = this.dialog.open(MarketplaceCoursesAlertComponent, {
@@ -390,17 +390,17 @@ export class ReviewRequestComponent {
     });
     alertRef.afterClosed().subscribe(confirmed => {
       if (confirmed) {
-        this.openPublishApproveRequestForm()
+        this.openPublishApproveRequestForm(true)
       }
     });
   }
 
-  openPublishApproveRequestForm() {
+  openPublishApproveRequestForm(marketplaceAcknowledged: boolean) {
     console.log('approveAndPublish clicked', this.requestData);
     const dialogRef = this.dialog.open(PublishApproveRequestFormComponent, {
       width: '750px',
       maxWidth: '90vw',
-      data: this.requestData,
+      data: { requestData: this.requestData, marketplaceAcknowledged },
       panelClass: 'publish-request-popup',
       minHeight: '400px',          // Set minimum height
       maxHeight: '90vh',           // Prevent it from going beyond viewport

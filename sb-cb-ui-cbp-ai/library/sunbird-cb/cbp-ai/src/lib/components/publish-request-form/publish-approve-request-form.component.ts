@@ -24,7 +24,7 @@ export class PublishApproveRequestFormComponent implements OnInit {
   selectedAparYear = ''
   constructor(
     public dialogRef: MatDialogRef<PublishApproveRequestFormComponent>,
-    @Inject(MAT_DIALOG_DATA) public data: any,
+    @Inject(MAT_DIALOG_DATA) public data: { requestData: any, marketplaceAcknowledged: boolean },
     private fb: FormBuilder,
     private sharedService: SharedService,
     private snackBar: MatSnackBar
@@ -75,10 +75,11 @@ approveAndPublish() {
     const formValue = this.approvalRequestForm.value;
 
     const payload = {
-      request_id:  this.data?.demand_id || this.data?.id,
+      request_id:  this.data?.requestData?.demand_id || this.data?.requestData?.id,
       plan_name: formValue.request_name,
       due_date: formValue.due_date ? new Date(formValue.due_date).toISOString().split('T')[0] : null,
-      plan_year: formValue.plan_year
+      plan_year: formValue.plan_year,
+      marketplace_acknowledged: this.data?.marketplaceAcknowledged ?? false
     };
 
     console.log('payload', payload);
