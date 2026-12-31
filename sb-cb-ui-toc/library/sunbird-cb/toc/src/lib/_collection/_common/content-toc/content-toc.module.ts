@@ -10,7 +10,7 @@ import { HttpLoaderFactory } from '../../../_shared/translate-loader.factory'
 import { SbUiResolverModule } from '@sunbird-cb/resolver-v2'
 import {
   PipeDurationTransformModule, HorizontalScrollerV2Module,
-  PipeRelativeTimeModule, PipeSafeSanitizerModule
+  PipeRelativeTimeModule, PipeSafeSanitizerModule, PipePublicURLModule
 } from '@sunbird-cb/utils-v2'
 import { WidgetCommentModule } from '@sunbird-cb/discussion-v2'
 import { AvatarPhotoModule } from '../avatar-photo/avatar-photo.module'
@@ -111,6 +111,7 @@ import { BreadcrumbComponent } from '@sunbird-cb/consumption'
         deps: [HttpClient],
       },
     }),
+    PipePublicURLModule,
     PipeSafeSanitizerModule,
     WidgetCommentModule,
     MatSelectModule,

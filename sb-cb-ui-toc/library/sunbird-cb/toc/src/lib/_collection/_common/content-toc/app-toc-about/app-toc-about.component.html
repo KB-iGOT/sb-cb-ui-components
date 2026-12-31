@@ -725,7 +725,7 @@
             <div class="text-base font-bold">{{ 'apptocsinglepage.provider' | translate }}</div>
             <div class="flex flex-row gap-4 items-center">
                 <div class="provider-logo-div">
-                    <img *ngIf="content?.creatorLogo" [src]="content?.creatorLogo" alt="{{ 'apptocsinglepage.provider' | translate }}" class="provider-logo" />
+                    <img *ngIf="content?.creatorLogo" [src]="content?.creatorLogo | pipePublicURL" alt="{{ 'apptocsinglepage.provider' | translate }}" class="provider-logo" />
                     <img *ngIf="!content?.creatorLogo" src="/assets/instances/eagle/app_logos/KarmayogiBharat_Logo.svg"
                         alt="{{ 'apptocsinglepage.provider' | translate }}" />
                 </div>
@@ -738,7 +738,7 @@
             <div class="flex flex-row gap-4 items-center">
                 <div class="provider-logo-div">
                     <img *ngIf="(content?.result?.content?.creatorLogo)" height="36px" width="36px"
-                        [src]="content?.result?.content?.creatorLogo"
+                        [src]="content?.result?.content?.creatorLogo | pipePublicURL"
                         alt="{{ 'apptocsinglepage.provider' | translate }}" />
                     <img *ngIf="!(content?.result?.content?.creatorLogo)" height="36px" width="36px"
                         src="/assets/instances/eagle/app_logos/KarmayogiBharat_Logo.svg"
