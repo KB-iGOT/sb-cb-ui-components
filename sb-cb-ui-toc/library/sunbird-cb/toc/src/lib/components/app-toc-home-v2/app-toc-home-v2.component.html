@@ -733,7 +733,7 @@
           <ng-container *ngIf="!skeletonLoader && tocConfig?.uiVisibility?.rightPanel?.posterImage !== false">
             <div class="flex flex-col image-div"
               [ngStyle]="{
-        'background-image': 'url(' + contentReadData?.posterImage + ')', 'background-repeat': 'no-repeat', 'background-size': 'cover'}"
+        'background-image': 'url(' + (contentReadData?.posterImage | pipePublicURL) + ')', 'background-repeat': 'no-repeat', 'background-size': 'cover'}"
               [ngClass]="{'image-backdrop': scrolled}">
               <div class="flex flex-col justify-between text-container">
                 <div class="flex items-center gap-4 justify-between" [ngClass]="{'justify-between': scrolled, 'justify-end': !scrolled}">
@@ -1046,7 +1046,7 @@
                 <div class="text-base font-bold">{{ 'apptocsinglepage.provider' | translate }}</div>
                 <div class="flex flex-row gap-4 items-center" *ngFor="let creator of contentCreatorData">
                   <div class="flex provider-logo-div">
-                    <img *ngIf="contentReadData?.creatorLogo" [src]="contentReadData?.creatorLogo"
+                    <img *ngIf="contentReadData?.creatorLogo" [src]="contentReadData?.creatorLogo | pipePublicURL"
                       alt="{{ 'apptocsinglepage.provider' | translate }}" />
                     <img *ngIf="!contentReadData?.creatorLogo" class="mat-icon" src="/assets/instances/eagle/app_logos/KarmayogiBharat_Logo.svg"
                       alt="{{ 'apptocsinglepage.provider' | translate }}" />

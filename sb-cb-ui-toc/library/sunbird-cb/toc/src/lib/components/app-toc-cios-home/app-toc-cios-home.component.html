@@ -299,9 +299,9 @@
                     <div class="flex flex-col image-div"
                         [ngClass]="{'image-backdrop': scrolled}">
                         <div class="image-div__blur"
-                            [ngStyle]="{'background-image': 'url(' + extContentReadData?.appIcon + ')'}"></div>
+                            [ngStyle]="{'background-image': 'url(' + (extContentReadData?.appIcon | pipePublicURL) + ')'}"></div>
                         <div class="image-div__img"
-                            [ngStyle]="{'background-image': 'url(' + extContentReadData?.appIcon + ')'}"></div>
+                            [ngStyle]="{'background-image': 'url(' + (extContentReadData?.appIcon | pipePublicURL) + ')'}"></div>
                         <div class="flex flex-col justify-between text-container">
                             <div class="flex items-center gap-4 justify-end">
                                 <div (click)="onClickOfShare()"
