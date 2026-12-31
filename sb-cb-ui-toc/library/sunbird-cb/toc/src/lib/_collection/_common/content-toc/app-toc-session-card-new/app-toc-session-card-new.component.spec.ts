@@ -115,6 +115,15 @@ describe('AppTocSessionCardNewComponent', () => {
       expect(fixture.nativeElement.querySelector('.session-block')!.classList).toContain('session-block--today')
     })
 
+    it('sits beside the session name, in the header', () => {
+      clockNow = new Date(2026, 11, 4, 18, 30).getTime()
+      render(batchSession(1), inProgressBatch())
+      const title = fixture.nativeElement.querySelector('.session-title') as HTMLElement
+      expect(title.compareDocumentPosition(badge()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(badge()!.parentElement!.classList).toContain('session-head-tip')
+      expect(fixture.nativeElement.querySelector('.session-meta .session-today')).toBeNull()
+    })
+
     it('has no badge on another day', () => {
       render(batchSession(1), inProgressBatch())
       expect(component.isSessionToday).toBe(false)
@@ -163,6 +172,13 @@ describe('AppTocSessionCardNewComponent', () => {
     expect(rows()[0].querySelector('.res-title')!.textContent!.trim()).toBe('Video 1')
     expect(rows()[0].querySelector('.res-meta')!.textContent!.trim()).toBe('Video')
     expect(rows()[0].querySelector('mat-icon')!.textContent!.trim()).toBe('videocam')
+  })
+
+  it('gives the full session and resource names as tooltips', () => {
+    render(batchSession(1), inProgressBatch())
+    const title = fixture.nativeElement.querySelector('.session-head-tip') as any
+    expect(title.matTooltip).toBe('Session 1 Training')
+    expect((rows()[0].querySelector('.res-title') as any).matTooltip).toBe('Video 1')
   })
 
   it('adds the duration to the meta line when it is known', () => {

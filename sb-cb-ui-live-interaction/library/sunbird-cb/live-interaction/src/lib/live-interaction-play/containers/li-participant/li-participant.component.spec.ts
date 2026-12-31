@@ -10,6 +10,7 @@ import { FakeRtsConnection } from '../../services/fake-rts-connection'
 import { LiLearnerSession } from '../../services/li-learner-session'
 import { LiTelemetry } from '../../services/li-telemetry'
 import { RtsRequestError, liSocketConnectionFactory } from '../../services/rts-connection'
+import { LiPlayFeatures } from '../../tokens/li-play.tokens'
 import { LiParticipantComponent } from './li-participant.component'
 
 const CTX: LiContext = { programId: 'do_p', batchId: 'b1', sessionId: 's1', groupId: 'g1' }
@@ -47,8 +48,9 @@ describe('LiParticipantComponent', () => {
   let overlay: HTMLElement
 
   function setUp(options: { fakeStatus?: LiRunStatus, host?: LiLearnerHost, real?: boolean, config?: object,
-    day?: LiSessionDay } = {}): void {
-    fake = new FakeRtsConnection({ role: 'PARTICIPANT', selfUserId: 'me', status: options.fakeStatus || 'WAITING' })
+    day?: LiSessionDay, features?: LiPlayFeatures } = {}): void {
+    fake = new FakeRtsConnection({ role: 'PARTICIPANT', selfUserId: 'me', status: options.fakeStatus || 'WAITING',
+      ...(options.features ? { features: options.features } : {}) })
     status = fake.status
     const host: LiLearnerHost = options.host || {
       getStatus: () => of(status),
@@ -421,6 +423,28 @@ describe('LiParticipantComponent', () => {
       expect(one('.li-part-answer').textContent).toContain('Green')
     })
 
+    it('"waiting for the reveal" follows the coordinator\'s switch: gone when off, back when on, also after answers close', async () => {
+      setUp({ features: { updateTimer: true, hideResults: true, respondents: true, questionProgress: true } })
+      startAndJoin()
+      fake.drive('PUSH_QUESTION', { ...SINGLE, question: { ...SINGLE.question, correct: undefined } })
+      fake.drive('SHOW_RESULTS')
+      await session.submit({ choice: ['1'] })
+      render()
+      expect(one('[data-note="reveal-pending"]')).toBeTruthy()
+      fake.drive('HIDE_RESULTS')
+      render()
+      expect(screen()).toBe('recorded')
+      expect(one('[data-note="reveal-pending"]')).toBeNull()
+      fake.drive('STOP_ANSWERS')
+      fake.drive('SHOW_RESULTS')
+      render()
+      expect(screen()).toBe('recorded')
+      expect(one('[data-note="reveal-pending"]')).toBeTruthy()
+      fake.drive('HIDE_RESULTS')
+      render()
+      expect(one('[data-note="reveal-pending"]')).toBeNull()
+    })
+
     it('Results shown on a graded question nobody here answered: time\'s up and "waiting for the reveal"', () => {
       setUp()
       startAndJoin()
@@ -665,6 +689,33 @@ describe('LiParticipantComponent', () => {
       render()
       expect(screen()).not.toBe('over')
       expect(session.joined()).toBe(true)
+    })
+  })
+
+  describe('the header', () => {
+    const tool = (name: string) => one(`.li-part-${name}`) as HTMLElement
+
+    it('shows the name, then the status, then Minimize as an icon with its text as a tooltip', () => {
+      setUp()
+      startAndJoin()
+      const bar = one('.li-part-bar') as HTMLElement
+      expect(Array.from(bar.children).map(el => el.classList[0])).toEqual(['li-part-name', 'li-part-chip', 'li-part-tools'])
+      expect(text('.li-part-name')).toBe('Quick poll')
+      expect(tool('minimize').getAttribute('aria-label')).toBe('Minimize')
+      expect(tool('minimize').querySelector('.li-part-tip')!.textContent).toBe('Minimize')
+    })
+
+    it('puts Full screen after Minimize, also as an icon with a tooltip', () => {
+      Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true })
+      try {
+        setUp()
+        startAndJoin()
+        expect(tool('minimize').nextElementSibling).toBe(tool('fullscreen'))
+        expect(tool('fullscreen').getAttribute('aria-label')).toBe('Full screen')
+        expect(tool('fullscreen').querySelector('.li-part-tip')!.textContent).toBe('Full screen')
+      } finally {
+        delete (document as any).fullscreenEnabled
+      }
     })
   })
 

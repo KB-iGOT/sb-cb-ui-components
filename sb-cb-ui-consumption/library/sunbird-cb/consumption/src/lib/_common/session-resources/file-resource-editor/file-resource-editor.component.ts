@@ -133,7 +133,8 @@ export class FileResourceEditorComponent implements OnChanges {
 
   private reset(): void {
     this.title = this.resource ? this.resource.name : ''
-    this.titleTouched = false
+    // a saved title that breaks the rules says so at once, as Update stays disabled
+    this.titleTouched = !!this.title && !!this.titleError
     this.file = null
     this.keepSavedFile = !!this.resource
     this.fileError = ''

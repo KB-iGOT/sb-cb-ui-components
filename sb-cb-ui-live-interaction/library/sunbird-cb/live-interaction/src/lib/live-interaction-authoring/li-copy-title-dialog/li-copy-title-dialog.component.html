@@ -5,7 +5,7 @@
     <label class="li-label" for="li-copy-title-input">Resource Title <span class="li-required">*</span></label>
     <input class="li-input" id="li-copy-title-input" type="text" placeholder="Type Here" cdkFocusInitial
       [attr.maxlength]="titleMaxLength" [value]="title" [disabled]="saving" [class.invalid]="touched && !titleValid"
-      (input)="title = $any($event.target).value" (blur)="touched = true">
+      (input)="title = $any($event.target).value; touched = true" (blur)="touched = true">
     <div class="li-copy-meta">
       <span class="li-error" *ngIf="touched && !titleValid">{{ titleError }}</span>
       <span class="li-counter">{{ title.length }} / {{ titleMaxLength }}</span>

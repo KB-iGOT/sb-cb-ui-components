@@ -92,6 +92,16 @@ describe('Reports API helpers (RTS – Reports API Contract)', () => {
     expect(liRespondentsFrom({})).toEqual([])
   })
 
+  it('a word cloud: each respondent keeps the words they sent', () => {
+    expect(liRespondentsFrom({ result: { type: 'WORD_CLOUD', respondents: [
+      { userId: 'u1', name: 'Asha', answeredOn: '2026-12-29T10:00:00Z', words: ['good'] },
+      { userId: 'u2', name: 'Ravi', words: [' ', 'calm', 'clear'] },
+    ] } })).toEqual([
+      { userId: 'u1', name: 'Asha', connected: true, words: ['good'] },
+      { userId: 'u2', name: 'Ravi', connected: true, words: ['calm', 'clear'] },
+    ])
+  })
+
   it('a graded multiple choice: everyone in responderGroups, with their choice and verdict', () => {
     const body = { result: { type: 'MULTI', mode: 'GRADED', optionId: 'o1', responderGroups: [
       { outcome: 'CORRECT', count: 0, respondents: [] },

@@ -640,6 +640,48 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       await click('.li-deck-next')
       expect(button('.li-deck-reveal').disabled).toBe(true)
     })
+
+    it.each([[0, 'graded'], [2, 'poll'], [3, 'word cloud'], [4, 'open-ended']])(
+      'removes Resume once question %i (%s) is revealed', async index => {
+        setup()
+        await selectRow(index)
+        await click('.li-deck-primary')
+        await click('.li-deck-primary')
+        await click('.li-deck-show-toggle')
+        expect(text('.li-deck-primary')).toBe('Resume')
+        await click('.li-deck-reveal')
+        expect(element.querySelector('.li-deck-primary')).toBeNull()
+      })
+
+    it('brings Start back on the next question, and stays without Resume on the revealed one', async () => {
+      setup()
+      await click('.li-deck-primary')
+      await click('.li-deck-primary')
+      await click('.li-deck-reveal')
+      await click('.li-deck-next')
+      expect(text('.li-deck-primary')).toBe('Start')
+      expect(button('.li-deck-primary').disabled).toBe(false)
+      await click('.li-deck-prev')
+      expect(element.querySelector('.li-deck-primary')).toBeNull()
+      await click('.li-deck-next')
+      await click('.li-deck-primary')
+      expect(text('.li-deck-primary')).toBe('Stop')
+      await click('.li-deck-primary')
+      expect(text('.li-deck-primary')).toBe('Resume')
+    })
+
+    it('has no Resume after a rejoin on a revealed question (SESSION_STATE)', async () => {
+      setup()
+      await click('.li-deck-primary')
+      await click('.li-deck-primary')
+      await click('.li-deck-reveal')
+      fake.simulateClose(1006)
+      await fixture.whenStable()
+      render()
+      expect(fake.passCount).toBe(2)
+      expect(component.store.revealed()).toBe(true)
+      expect(element.querySelector('.li-deck-primary')).toBeNull()
+    })
   })
 
   it('shows a word cloud sized by count', async () => {
@@ -674,17 +716,68 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
   })
 
   describe('Show live results', () => {
-    it('sends SHOW_RESULTS; without hideResults it then stays on and disabled', async () => {
+    it('sends SHOW_RESULTS and stays usable; a server without HIDE_RESULTS: off holds from the next question, no error', async () => {
       setup()
       await click('.li-deck-primary')
       await click('.li-deck-show-toggle')
       expect(sent('SHOW_RESULTS')).toEqual([{ pushId: 'push-1' }])
       const toggle = button('.li-deck-show-toggle')
       expect(toggle.getAttribute('aria-checked')).toBe('true')
-      expect(toggle.disabled).toBe(true)
-      expect(text('.li-deck-show-hint')).toBe('Results stay on learners\' devices for this question.')
-      component.toggleResults()
-      expect(sent('HIDE_RESULTS')).toEqual([])
+      expect(toggle.disabled).toBe(false)
+      expect(text('.li-deck-show-hint')).toBe('Learners see how everyone is responding in real time')
+      await click('.li-deck-show-toggle')
+      expect(sent('HIDE_RESULTS')).toEqual([{ pushId: 'push-1' }])
+      expect(snackBar.open).not.toHaveBeenCalled()
+      expect(toggle.getAttribute('aria-checked')).toBe('false')
+      expect(toggle.disabled).toBe(false)
+      expect(text('.li-deck-show-hint')).toContain('Off from the next question.')
+      await click('.li-deck-next')
+      await click('.li-deck-primary')
+      expect(toggle.getAttribute('aria-checked')).toBe('false')
+      expect(sent('SHOW_RESULTS')).toEqual([{ pushId: 'push-1' }])
+    })
+
+    it('is disabled by Reveal Answer, and usable again for the next question before it starts', async () => {
+      setup()
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      await click('.li-deck-primary')
+      expect(button('.li-deck-show-toggle').disabled).toBe(false)
+      await click('.li-deck-reveal')
+      expect(button('.li-deck-show-toggle').disabled).toBe(true)
+      expect(button('.li-deck-show-toggle').getAttribute('aria-checked')).toBe('true')
+      await click('.li-deck-next')
+      expect(button('.li-deck-show-toggle').disabled).toBe(false)
+      const before = sent('SHOW_RESULTS').length
+      await click('.li-deck-show-toggle')
+      await click('.li-deck-primary')
+      expect(button('.li-deck-show-toggle').getAttribute('aria-checked')).toBe('false')
+      expect(sent('SHOW_RESULTS').length).toBe(before)
+    })
+
+    it('keeps a poll from being revealed while it is off', async () => {
+      setup()
+      await selectRow(2)
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      expect(button('.li-deck-reveal').disabled).toBe(true)
+      await click('.li-deck-show-toggle')
+      expect(sent('SHOW_RESULTS')).toEqual([{ pushId: 'push-1' }])
+      await click('.li-deck-reveal')
+      expect(component.store.resultsFinal()).toBe(true)
+      expect(button('.li-deck-show-toggle').disabled).toBe(true)
+    })
+
+    it('remembers the choice for a page refresh', async () => {
+      setup()
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      const saved = () => JSON.parse(sessionStorage.getItem('li-run:ABC123') || 'null').showResults
+      expect(saved()).toBe(true)
+      await click('.li-deck-show-toggle')
+      expect(saved()).toBe(false)
     })
 
     it('sends HIDE_RESULTS to turn it off with hideResults (B12)', async () => {
@@ -695,6 +788,34 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       await click('.li-deck-show-toggle')
       expect(sent('HIDE_RESULTS')).toEqual([{ pushId: 'push-1' }])
       expect(button('.li-deck-show-toggle').getAttribute('aria-checked')).toBe('false')
+    })
+
+    it('takes a carried-over choice back from learners when off, and shows it to them again when on', async () => {
+      setup({ features: ALL_FEATURES }, { features: ALL_FEATURES })
+      await selectRow(1)
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      await click('.li-deck-next')
+      await click('.li-deck-primary')
+      expect(component.store.resultsShown()).toBe(true)
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      expect(sent('HIDE_RESULTS')).toEqual([{ pushId: 'push-2' }])
+      expect(component.store.resultsShown()).toBe(false)
+      expect(text('.li-deck-show-hint')).not.toContain('Off from the next question.')
+      await click('.li-deck-show-toggle')
+      // answers are closed, but this is the switch, not the Reveal
+      expect(component.store.resultsShown()).toBe(true)
+      expect(component.store.resultsFinal()).toBe(false)
+    })
+
+    it('leaves the switch on and says so when HIDE_RESULTS fails', async () => {
+      setup({ features: ALL_FEATURES, failWith: { HIDE_RESULTS: 'INTERNAL' } }, { features: ALL_FEATURES })
+      await click('.li-deck-primary')
+      await click('.li-deck-show-toggle')
+      await click('.li-deck-show-toggle')
+      expect(button('.li-deck-show-toggle').getAttribute('aria-checked')).toBe('true')
+      expect(snackBar.open).toHaveBeenCalledTimes(1)
     })
 
     it('re-sends SHOW_RESULTS before REVEAL_ANSWER, so learners get the final counts with the answer', async () => {
@@ -710,14 +831,16 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       expect(button('.li-deck-reveal').disabled).toBe(true)
     })
 
-    it('resets for the next question', async () => {
+    it('carries over to the next question', async () => {
       setup()
       await click('.li-deck-primary')
       await click('.li-deck-show-toggle')
       await click('.li-deck-next')
       await click('.li-deck-primary')
-      expect(button('.li-deck-show-toggle').getAttribute('aria-checked')).toBe('false')
+      expect(button('.li-deck-show-toggle').getAttribute('aria-checked')).toBe('true')
       expect(button('.li-deck-show-toggle').disabled).toBe(false)
+      expect(sent('SHOW_RESULTS')).toEqual([{ pushId: 'push-1' }, { pushId: 'push-2' }])
+      expect(component.store.resultsShown()).toBe(true)
     })
   })
 
@@ -1098,9 +1221,7 @@ describe('LiCoordinatorComponent: Question Deck on FakeRtsConnection', () => {
       await click('.li-deck-primary')
       await click('.li-deck-reveal')
       expect(cards().map(item => item.getAttribute('data-group-id'))).toEqual(['correct', 'incorrect'])
-
-      await click('.li-deck-show-toggle')
-      expect(sent('HIDE_RESULTS')).toEqual([{ pushId: 'push-1' }])
+      expect(button('.li-deck-show-toggle').disabled).toBe(true)
       expect(text('.li-rg-key')).toBe('Correct answer: A + C')
       expect(cardRows('correct')).toEqual(['u1'])
       expect(cardRows('incorrect')).toEqual(['u3', 'u2'])

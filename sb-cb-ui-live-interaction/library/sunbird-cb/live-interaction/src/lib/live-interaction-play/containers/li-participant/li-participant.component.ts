@@ -69,7 +69,7 @@ const LIVE_SCREENS: LiLearnerScreen[] = ['waiting', 'question', 'recorded', 'tim
 export class LiParticipantComponent implements OnInit, OnChanges, OnDestroy {
   /** which Live Interaction of which batch session */
   @Input() context: LiContext | null = null
-  /** the form's (resource's) title, for the PiP */
+  /** the form's (resource's) title, for the header and the PiP */
   @Input() title = ''
   /** handed back on the PiP's Expand, e.g. the player URL at this resource */
   @Input() returnTo: any = null

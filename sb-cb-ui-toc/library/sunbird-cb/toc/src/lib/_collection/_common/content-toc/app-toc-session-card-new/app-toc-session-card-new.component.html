@@ -12,6 +12,8 @@
    <div *ngIf="isResource" class="resource-container session-block mt-4"
       [class.session-block--today]="isSessionToday">
       <div class="resource flex flex-col flex-start width-expand w-100 sm:w-auto">
+         <!-- the tooltip is on a wrapper: the link itself takes no hover while it is disabled -->
+         <div class="session-head-tip" [matTooltip]="content?.name">
          <a class="w-full session-head" [class.disabled]="(forPreview || !isEnabled || !isBatchInProgess) ? true : null"
             (click)="redirectToPage()">
             <div class="text-truncate1 " [ngClass]="{'cursor-pointer': !isEnabled}"
@@ -28,12 +30,15 @@
                      [ngClass]="{'offline': batchSession?.sessionType?.toLowerCase() === 'offline', 'online': batchSession?.sessionType?.toLowerCase() !== 'offline'}">{{ batchSession?.sessionType }}</span>
                   <span class="session-meta__part" *ngIf="batchSession?.startDate">{{ batchSession?.startDate | date: 'MMM d, y' }}</span>
                   <span class="session-meta__part" *ngIf="sessionTimeRange">{{ sessionTimeRange }}</span>
-                  <span class="session-today" *ngIf="isSessionToday">
-                     <span class="session-today__dot" aria-hidden="true"></span>{{ label('today') }}
-                  </span>
                </div>
             </div>
          </a>
+         <!-- beside the name: a blinking dot that slides open to "Today" on hover -->
+         <span class="session-today" *ngIf="isSessionToday">
+            <span class="session-today__dot" aria-hidden="true"></span>
+            <span class="session-today__label">{{ label('today') }}</span>
+         </span>
+         </div>
 
          <div class="session-resources">
             <ng-container *ngIf="sessionResources.length; else noSessionResources">
@@ -71,7 +76,7 @@
       <mat-icon>{{ resourceIcon(resource) }}</mat-icon>
    </span>
    <span class="res-text">
-      <span class="res-title" [attr.title]="resource.title">{{ resource.title }}</span>
+      <span class="res-title" [matTooltip]="resource.title">{{ resource.title }}</span>
       <span class="res-meta">{{ resourceMeta(resource) }}</span>
    </span>
 </ng-template>

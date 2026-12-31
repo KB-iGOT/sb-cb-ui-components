@@ -73,7 +73,7 @@
             <button type="button" class="li-btn li-deck-next" [disabled]="!canNext()" (click)="next()">
               {{ labels.next }}<mat-icon aria-hidden="true">chevron_right</mat-icon>
             </button>
-            <button type="button" class="li-btn li-btn-primary li-deck-primary" [attr.data-action]="primary().action"
+            <button *ngIf="showPrimary()" type="button" class="li-btn li-btn-primary li-deck-primary" [attr.data-action]="primary().action"
               [disabled]="primary().disabled" (click)="onPrimary()">
               {{ primary().label }}
             </button>
@@ -98,7 +98,7 @@
               <p class="li-deck-show-hint">{{ resultsOneWay() ? labels.showResultsOneWay : labels.showResultsHint }}</p>
             </div>
             <button type="button" class="li-switch li-deck-show-toggle" role="switch" [attr.aria-label]="labels.showResults"
-              [attr.aria-checked]="store.resultsShown()" [class.li-switch--on]="store.resultsShown()"
+              [attr.aria-checked]="showResults()" [class.li-switch--on]="showResults()"
               [disabled]="resultsToggleDisabled()" (click)="toggleResults()">
               <span class="li-switch-knob" aria-hidden="true"></span>
             </button>

@@ -4,8 +4,11 @@
     [class.li-switch--on]="enabled" [disabled]="disabled" (click)="toggle()">
     <span class="li-switch-knob" aria-hidden="true"></span>
   </button>
-  <mat-icon *ngIf="labels.timerInfo" class="li-timer-info" [attr.title]="labels.timerInfo"
-    [attr.aria-label]="labels.timerInfo" role="img">info_outline</mat-icon>
+  <!-- not a title attribute: the browser shows that one only after a delay -->
+  <span *ngIf="labels.timerInfo" class="li-timer-info" role="img" tabindex="0" [attr.aria-label]="labels.timerInfo">
+    <mat-icon aria-hidden="true">info_outline</mat-icon>
+    <span class="li-timer-tip" aria-hidden="true">{{ labels.timerInfo }}</span>
+  </span>
   <span *ngIf="enabled" class="li-stepper">
     <button type="button" class="li-icon-btn li-stepper-btn li-stepper-minus" [attr.aria-label]="labels.timerDecrease"
       [disabled]="!canDecrease" (click)="change(-1)">

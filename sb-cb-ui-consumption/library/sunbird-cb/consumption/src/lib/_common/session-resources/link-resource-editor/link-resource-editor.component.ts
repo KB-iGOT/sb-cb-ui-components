@@ -91,7 +91,8 @@ export class LinkResourceEditorComponent implements OnChanges {
   private reset(): void {
     this.title = this.resource ? this.resource.name : ''
     this.url = this.resource ? this.resource.artifactUrl || '' : ''
-    this.titleTouched = false
+    // a saved title that breaks the rules says so at once, as Update stays disabled
+    this.titleTouched = !!this.title && !!this.titleError
     this.urlTouched = false
   }
 }

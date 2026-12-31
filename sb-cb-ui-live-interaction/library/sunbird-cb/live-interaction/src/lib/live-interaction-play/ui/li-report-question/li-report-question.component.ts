@@ -222,6 +222,11 @@ export class LiReportQuestionComponent implements OnChanges, OnDestroy {
     return !!this.question && this.question.type === 'TEXT'
   }
 
+  /** a word cloud: each person in Who responded shows the words they sent */
+  get isWordCloud(): boolean {
+    return !!this.question && this.question.type === 'WORD_CLOUD'
+  }
+
   get number(): number {
     return this.question ? this.question.index + 1 : 0
   }

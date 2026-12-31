@@ -93,7 +93,7 @@ export interface LiPlayLabels {
   timerNextHint: string
   showResults: string
   showResultsHint: string
-  /** results cannot be hidden again (no HIDE_RESULTS, B12) */
+  /** switched off after this question's results were sent: they cannot be taken back (no HIDE_RESULTS, B12) */
   showResultsOneWay: string
   liveResults: string
   liveResultsHint: string
@@ -379,7 +379,10 @@ export interface LiPlayLabels {
 export interface LiPlayFeatures {
   /** B7: UPDATE_TIMER → TIMER_UPDATED, so the timer changes while answers are open */
   updateTimer: boolean
-  /** B12: HIDE_RESULTS → RESULTS_HIDDEN, so Show results can be turned off again */
+  /**
+   * B12: HIDE_RESULTS → RESULTS_HIDDEN, so Show results can be turned off again. Only the fake connection reads this: the
+   * coordinator page always sends HIDE_RESULTS and copes with a server that does not know it
+   */
   hideResults: boolean
   /** B8: ANSWER_RECEIVED and currentPush.respondents, so the panel lists who responded */
   respondents: boolean
@@ -529,7 +532,7 @@ export const LI_PLAY_DEFAULT_LABELS: LiPlayLabels = {
   timerNextHint: 'The new time applies to the next question.',
   showResults: 'Show live results on learners\' device',
   showResultsHint: 'Learners see how everyone is responding in real time',
-  showResultsOneWay: 'Results stay on learners\' devices for this question.',
+  showResultsOneWay: 'Off from the next question. This question\'s results were already sent to learners.',
   liveResults: 'Live results',
   liveResultsHint: 'Share this tab with learners and keep the facilitator controls on the right',
   responded: 'responded',

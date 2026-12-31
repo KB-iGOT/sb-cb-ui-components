@@ -71,6 +71,9 @@
                   <sb-uic-li-person-row [name]="person.name" [avatarUrl]="person.avatarUrl || null"
                     [idText]="person.code || null">
                   </sb-uic-li-person-row>
+                  <span *ngIf="isWordCloud && person.words?.length" class="li-rq-words">
+                    <span *ngFor="let word of person.words" class="li-rq-word">{{ word }}</span>
+                  </span>
                 </li>
               </ul>
             </ng-container>

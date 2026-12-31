@@ -421,6 +421,23 @@ describe('LiReportQuestionComponent', () => {
     expect(actions.pop()).toEqual({ action: 'retry', questionIndex: 3 })
   })
 
+  it('shows each person\'s words, as text, in a word cloud\'s Who responded', () => {
+    loader.mockImplementation(() => of([{ ...anita, words: ['good', '<b>calm</b>'] }, rahul]))
+    render(cloud, { questionIndex: 3, total: 2, words: [['good', 1]] })
+    click('.li-rq-toggle')
+    const rows = all('.li-rq-person')
+    expect(Array.from(rows[0].querySelectorAll('.li-rq-word')).map(word => word.textContent)).toEqual(['good', '<b>calm</b>'])
+    expect(rows[1].querySelector('.li-rq-words')).toBeNull()
+  })
+
+  it('shows no words on a choice question\'s people', () => {
+    loader.mockImplementation(() => of([{ ...anita, words: ['good'] }]))
+    render(single, { questionIndex: 0, total: 1, counts: [1, 0, 0] })
+    click('.li-rq-toggle')
+    expect(names()).toEqual(['Anita Sharma'])
+    expect(element.querySelector('.li-rq-words')).toBeNull()
+  })
+
   it('drops a pending request when destroyed', () => {
     const reply = new Subject<LiPerson[]>()
     loader.mockImplementation(() => reply)

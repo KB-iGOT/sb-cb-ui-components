@@ -21,6 +21,7 @@
 
 .li-tabs-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -36,8 +37,9 @@
 
 .li-tabs {
   display: flex;
+  // Wraps, never scrolls: the active underline hangs 1px below, which would show a scrollbar
+  flex-wrap: wrap;
   gap: 4px;
-  overflow-x: auto;
 }
 
 .li-tab {
@@ -289,6 +291,14 @@ button.li-switch {
   background: li('surface');
 }
 
+.li-deck-chip,
+.li-deck-panel-heading,
+.li-deck-panel-question,
+.li-deck-responded-count {
+  // the list of answers scrolls; these never shrink to make room for it
+  flex: 0 0 auto;
+}
+
 .li-deck-chip {
   align-self: flex-start;
   padding: 4px 10px;
@@ -303,7 +313,10 @@ button.li-switch {
   font-size: 14px;
   font-weight: 600;
   line-height: 20px;
-  @include li-clamp(4);
+  // only a very long question scrolls, so the answers below keep their room
+  max-height: 40vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   @include li-rich-text(80px);
 }
 

@@ -2,7 +2,7 @@
   <label class="li-label" for="sr-link-title">Resource Title <span class="li-required">*</span></label>
   <input class="li-input" type="text" placeholder="Type Here" id="sr-link-title" [attr.maxlength]="titleMaxLength"
     [value]="title" [disabled]="disabled" [class.invalid]="titleTouched && !!titleError"
-    (input)="title = $any($event.target).value" (blur)="titleTouched = true">
+    (input)="title = $any($event.target).value; titleTouched = true" (blur)="titleTouched = true">
   <div class="sr-field-meta">
     <span class="li-error" *ngIf="titleTouched && titleError">{{ titleError }}</span>
     <span class="li-counter">{{ title.length }} / {{ titleMaxLength }}</span>
