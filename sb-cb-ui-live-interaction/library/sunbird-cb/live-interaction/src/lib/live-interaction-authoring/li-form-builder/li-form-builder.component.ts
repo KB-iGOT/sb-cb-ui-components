@@ -295,7 +295,8 @@ export class LiFormBuilderComponent implements OnChanges, OnDestroy {
     this.loadError = groupId && !form ? 'This interaction couldn\'t be loaded for editing.' : ''
     this.editingGroupId = groupId || null
     this.title = (form && form.title) || ''
-    this.titleTouched = false
+    // a saved title that breaks the rules says so at once, as Update stays disabled
+    this.titleTouched = !!this.title && !this.titleValid
     this.description = (form && form.description) || ''
     this.updatedOn = groupId && form ? form.updatedOn : undefined
     // known from read, so the user is told before changing anything, not after Update is refused

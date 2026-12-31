@@ -265,12 +265,43 @@
 }
 
 .li-rq-person {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   border-bottom: 1px solid li('border');
   @include li-slide-in;
 
   &:last-child {
     border-bottom: 0;
   }
+}
+
+.li-rq-person > sb-uic-li-person-row {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+// a word cloud respondent's own words, at the right of the row
+.li-rq-words {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  max-width: 60%;
+  padding: 8px 0;
+}
+
+.li-rq-word {
+  max-width: 100%;
+  padding: 2px 10px;
+  border-radius: li('radius-pill');
+  background: li('primary-soft');
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: li('primary');
+  overflow-wrap: anywhere;
 }
 
 .li-rq-people-loading,

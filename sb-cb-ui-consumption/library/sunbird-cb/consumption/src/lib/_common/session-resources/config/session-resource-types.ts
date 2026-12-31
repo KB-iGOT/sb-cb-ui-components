@@ -20,7 +20,7 @@ export const SESSION_RESOURCE_DEFAULT_MAX = 3
 export const SESSION_RESOURCE_DEFAULT_TYPES: SessionResourceTypeKey[] = ['html', 'liveInteraction']
 /** same limit and rule as the portal's other resource names */
 export const SESSION_RESOURCE_TITLE_MAX_LENGTH = 70
-export const SESSION_RESOURCE_TITLE_MIN_LENGTH = 1
+export const SESSION_RESOURCE_TITLE_MIN_LENGTH = 5
 /** what a url resource's link must look like */
 export const SESSION_RESOURCE_LINK_PATTERN = /^https?:\/\/.+/
 /** shown when a title does not match the host's titlePattern and the host gives no message of its own */
@@ -48,7 +48,7 @@ export function enabledSessionResourceTypes(
   return types
 }
 
-/** The resource's title rules (spec Q8: creator ≤ 70; the Program Coordinator 10–100 and no HTML/JS) */
+/** The resource's title rules: 5 to 70 characters by default; the Program Coordinator also allows no HTML/JS */
 export function resourceTitleError(
   title: string,
   rules: { minLength: number, maxLength: number, pattern?: RegExp | string | null, patternError?: string | null },

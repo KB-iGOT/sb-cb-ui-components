@@ -49,6 +49,8 @@ export class LiCopyTitleDialogComponent implements OnDestroy {
     this.titleMinLength = data.titleMinLength || LI_TITLE_MIN_LENGTH
     this.titleMaxLength = data.titleMaxLength || LI_TITLE_MAX_LENGTH
     this.title = (data.title || '').slice(0, this.titleMaxLength)
+    // a source title that breaks the rules says so at once, as Create stays disabled
+    this.touched = !!this.title && !this.titleValid
   }
 
   ngOnDestroy(): void {

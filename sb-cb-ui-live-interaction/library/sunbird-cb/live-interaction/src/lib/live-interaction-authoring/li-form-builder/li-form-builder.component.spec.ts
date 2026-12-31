@@ -42,7 +42,7 @@ describe('LiFormBuilderComponent', () => {
 
   /** fills the empty new form so it can be added */
   function fillNewForm() {
-    component.title = 'Quiz'
+    component.title = 'Day quiz'
     const question = component.questions[0]
     question.text = '<p>Pick one</p>'
     question.options[0].text = '<p>A</p>'
@@ -176,7 +176,7 @@ describe('LiFormBuilderComponent', () => {
       expect(openStates()).toEqual(['true', 'false', 'false'])
       expect(component.saveError).toBe('')
 
-      component.title = 'Quiz'
+      component.title = 'Day quiz'
       component.questions.forEach(question => {
         question.options[0].text = 'A'
         question.options[1].text = 'B'
@@ -240,7 +240,7 @@ describe('LiFormBuilderComponent', () => {
       programId: 'do_program',
       sessionId: 'do_session',
       batchId: 'batch_1',
-      title: 'Quiz',
+      title: 'Day quiz',
       description: '',
       questions: [expect.objectContaining({
         type: 'SINGLE', mode: 'GRADED', text: '<p>Pick one</p>', correctOptionIds: ['o1'],
@@ -249,7 +249,7 @@ describe('LiFormBuilderComponent', () => {
     })
     expect(saved).toEqual({
       action: 'created', groupId: 'g1', programId: 'do_program', sessionId: 'do_session', batchId: 'batch_1',
-      title: 'Quiz', questionCount: 1, updatedOn: 'T1',
+      title: 'Day quiz', questionCount: 1, updatedOn: 'T1',
     })
     expect(component.title).toBe('')
     expect(component.questions.length).toBe(1)
@@ -362,7 +362,7 @@ describe('LiFormBuilderComponent', () => {
     fixture.detectChanges()
     expect(component.saveError).toContain('Couldn\'t save')
     expect(component.locked).toBe(false)
-    expect(component.title).toBe('Quiz')
+    expect(component.title).toBe('Day quiz')
     expect(component.canSubmit).toBe(true)
   })
 
@@ -375,6 +375,28 @@ describe('LiFormBuilderComponent', () => {
     expect(cancelled).toBe(1)
     expect(component.title).toBe('')
     expect(component.questions.length).toBe(1)
+  })
+
+  it('needs 5 characters in the title by default, and says so while typing', () => {
+    fillNewForm()
+    const input = fixture.nativeElement.querySelector('input[type="text"]') as HTMLInputElement
+    const type = (value: string) => {
+      input.value = value
+      input.dispatchEvent(new Event('input'))
+      fixture.detectChanges()
+    }
+    type('Quiz')
+    expect(fixture.nativeElement.querySelector('.li-error').textContent.trim()).toBe('Use at least 5 characters')
+    expect(button('Add').disabled).toBe(true)
+    type('Quiz1')
+    expect(fixture.nativeElement.querySelector('.li-error')).toBeNull()
+    expect(button('Add').disabled).toBe(false)
+  })
+
+  it('shows the error at once for a saved title that is too short', () => {
+    setInputs({ groupId: 'g7', form: { ...savedForm, title: 'Quiz' } })
+    expect(fixture.nativeElement.querySelector('.li-error').textContent.trim()).toBe('Use at least 5 characters')
+    expect(component.canSubmit).toBe(false)
   })
 
   it('takes the host title lengths and discard label', () => {
@@ -413,7 +435,7 @@ describe('LiFormBuilderComponent', () => {
     fillNewForm()
     component.title = 'Quiz 1'
     expect(component.titleError).toBe('The title has characters that are not allowed')
-    component.title = 'quiz'
+    component.title = 'day quiz'
     expect(component.titleValid).toBe(true)
   })
 

@@ -191,6 +191,9 @@ const LI_RELATIVE_TIME_TICK_MS = 30000
 /** how often the deck's "00:12 ago" times are refreshed while a question runs */
 const LI_DECK_TICK_MS = 1000
 
+/** how a server answers an event it does not know */
+const UNKNOWN_EVENT_CODES = ['BAD_MESSAGE', 'UNKNOWN_EVENT']
+
 /**
  * The Program Coordinator's run-time page (screens spec §2, §3.4): header with the Coordinator | Stage View
  * switch, the View Lobby | Question Deck | Reports tabs, the View Lobby (QR panel, launch, people joining) and the
@@ -365,6 +368,18 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
   })
 
   /**
+   * No Resume once the live question's Reveal Answer is done: learners have the answer, so answers stay closed. A poll
+   * or word cloud has no key, so its Reveal is the final results; on the others those alone are not a reveal
+   */
+  readonly showPrimary = computed(() => {
+    const question = this.cursorQuestion()
+    if (this.primary().action !== 'resume' || !question) {
+      return true
+    }
+    return sendsReveal(question) ? !this.store.revealed() : !this.store.resultsFinal()
+  })
+
+  /**
    * any question type (R9), live, not yet revealed, and no longer taking answers: the coordinator stopped them or the
    * time ran out (closeOnTimer stops them at 0), so the answer never shows while learners can still answer.
    * An open-ended question reveals like one with an answer key: REVEAL_ANSWER sends learners its answers.
@@ -376,22 +391,40 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     if (!this.store.isRunning() || !this.cursorIsLive() || !question || this.store.answersOpen() || this.pending()) {
       return false
     }
-    return sendsReveal(question) ? !this.store.revealed() : this.store.resultsShown() && !this.store.resultsFinal()
+    if (sendsReveal(question)) {
+      return !this.store.revealed()
+    }
+    return this.showResults() && this.store.resultsShown() && !this.store.resultsFinal()
   })
 
   /** Close Session shows on the last question (R14, frame 9) */
   readonly showCloseSession = computed(() => this.launched() && this.cursor() >= this.questions().length - 1)
 
-  /** Show live results applies to the live question */
+  /** what the coordinator last set Show live results to; it carries over to the next questions. null: never set here */
+  private readonly resultsChoice = signal<boolean | null>(null)
+
+  /** Show live results is on: the coordinator's choice, or what the room says until there is one */
+  readonly showResults = computed(() => {
+    const choice = this.resultsChoice()
+    return choice === null ? this.store.resultsShown() : choice
+  })
+
+  /** the live question's Reveal Answer is done, so Show live results no longer changes anything for it */
+  private readonly resultsSettled = computed(() => this.store.revealed() || this.store.resultsFinal())
+
+  /**
+   * Show live results stays usable until Reveal Answer. After it, it is usable again once the coordinator moves to
+   * another question: the change is then for the next one
+   */
   readonly resultsToggleDisabled = computed(() => {
     if (!this.store.isRunning() || !this.store.push() || !!this.pending()) {
       return true
     }
-    return this.store.resultsShown() && !this.config.features.hideResults
+    return this.resultsSettled() && this.cursorIsLive()
   })
 
-  /** once shown, results cannot be hidden again without B12 */
-  readonly resultsOneWay = computed(() => this.store.resultsShown() && !this.config.features.hideResults)
+  /** switched off, but the server still shows this question's results to learners: it does not know HIDE_RESULTS (B12) */
+  readonly resultsOneWay = computed(() => !this.showResults() && this.store.resultsShown() && this.cursorIsLive())
 
   /** the respondents of the cursor question, newest first, with "just now", "1 min ago" (B8), redone every 30 s */
   readonly respondentRows = computed<LiRespondentRow[]>(() => {
@@ -1054,7 +1087,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       const pushId = push.pushId
       if (!sendsReveal(question)) {
         this.deckRequest('SHOW_RESULTS', { pushId })
-      } else if (this.store.resultsShown()) {
+      } else if (this.showResults()) {
         // learners hold the counts of the moment Show results went on (often before anyone answered); answers are
         // closed now, so showing them again sends every learner the final counts just before the answer
         this.deckRequest('SHOW_RESULTS', { pushId }, () => {
@@ -1069,19 +1102,39 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
-  /** Show live results on learners' device: on → SHOW_RESULTS; off → HIDE_RESULTS (B12 only) */
+  /**
+   * Show live results on learners' device: on → SHOW_RESULTS; off → HIDE_RESULTS, so learners stop waiting for the
+   * reveal at once. A server without B12 refuses HIDE_RESULTS as unknown: the switch still goes off, for the next
+   * questions. The choice carries over to those; once the live question is revealed, only those change
+   */
   toggleResults(): void {
     const push = this.store.push()
     if (this.resultsToggleDisabled() || !push) {
       return
     }
-    if (!this.store.resultsShown()) {
-      this.telemetry.interact('question-deck', LI_TELEMETRY_ACTIONS.showResults)
-      this.deckRequest('SHOW_RESULTS', { pushId: push.pushId })
-    } else if (this.config.features.hideResults) {
-      this.telemetry.interact('question-deck', LI_TELEMETRY_ACTIONS.hideResults)
-      this.deckRequest('HIDE_RESULTS', { pushId: push.pushId })
+    const on = !this.showResults()
+    this.telemetry.interact('question-deck', on ? LI_TELEMETRY_ACTIONS.showResults : LI_TELEMETRY_ACTIONS.hideResults)
+    const shown = this.store.resultsShown()
+    const settled = this.resultsSettled()
+    if (on && !shown && !settled) {
+      // on only once the server took it: a failed request leaves the switch off
+      this.deckRequest('SHOW_RESULTS', { pushId: push.pushId }, () => this.chooseResults(true))
+    } else if (!on && shown && !settled) {
+      this.deckRequest('HIDE_RESULTS', { pushId: push.pushId }, () => this.chooseResults(false), error => {
+        const unknown = !!error && UNKNOWN_EVENT_CODES.indexOf(error.code) >= 0
+        if (unknown) {
+          this.chooseResults(false)
+        }
+        return unknown
+      })
+    } else {
+      this.chooseResults(on)
     }
+  }
+
+  private chooseResults(on: boolean): void {
+    this.resultsChoice.set(on)
+    this.rememberRun()
   }
 
   onTimerEnabled(enabled: boolean): void {
@@ -1221,6 +1274,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
       return
     }
     this.store.restorePushes(memory.roomId, memory.pushes)
+    this.resultsChoice.set(memory.showResults)
     if (memory.launched && this.store.connection() !== 'open' && !this.launching()) {
       this.rejoining.set(true)
       this.validateAndConnect()
@@ -1248,7 +1302,9 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
         }
         return kept
       })
-      this.runMemory.write(code, { roomId: this.store.state().roomId, launched: true, pushes })
+      this.runMemory.write(code, {
+        roomId: this.store.state().roomId, launched: true, pushes, showResults: this.resultsChoice(),
+      })
     }
   }
 
@@ -1366,6 +1422,7 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.liveRejoinTried = false
     this.cursor.set(0)
     this.pending.set(null)
+    this.resultsChoice.set(null)
     this.extendedEnd = null
     this.lastPushId = null
     this.leaveApproved = false
@@ -1487,6 +1544,11 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     const view = this.questions()[index]
     const timerSec = this.timerOn() ? this.timerSec() : null
     const body = liPushQuestionBody(question, index, timerSec, this.questions().length)
+    // the push clears the room's results state: keep what the switch says now
+    const showResults = this.showResults()
+    if (showResults) {
+      this.resultsChoice.set(true)
+    }
     this.deckRequest('PUSH_QUESTION', body, reply => {
       const pushId = reply && reply.data && reply.data.pushId
       this.extendedEnd = null
@@ -1505,6 +1567,9 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
         })
         this.lastPushId = String(pushId)
         this.cursor.set(index)
+        if (showResults) {
+          this.deckRequest('SHOW_RESULTS', { pushId: String(pushId) })
+        }
       }
     })
   }
@@ -1589,7 +1654,10 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
     this.connection.request('STOP_ANSWERS', { pushId: push.pushId, reason: 'TIMER' }).catch(() => undefined)
   }
 
-  private deckRequest(event: string, data: any, onOk?: (reply: RtsFrame) => void): void {
+  /** onError: true when it dealt with the failure, so no toast */
+  private deckRequest(
+    event: string, data: any, onOk?: (reply: RtsFrame) => void, onError?: (error: RtsRequestError) => boolean,
+  ): void {
     const run = this.run
     this.pending.set(event)
     this.connection.request(event, data).then(
@@ -1607,7 +1675,8 @@ export class LiCoordinatorComponent implements OnInit, OnChanges, OnDestroy {
           return
         }
         this.pending.set(null)
-        if (!this.destroyed) {
+        const handled = !!onError && onError(error)
+        if (!handled && !this.destroyed) {
           this.toast(error && error.code === RTS_ERROR_TIMEOUT ? this.labels.requestTimeout : this.labels.actionFailed)
         }
       },

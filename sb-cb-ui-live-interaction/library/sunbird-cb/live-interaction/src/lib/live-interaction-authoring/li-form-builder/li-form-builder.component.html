@@ -4,7 +4,7 @@
   <label class="li-label" for="li-form-title">Resource Title <span class="li-required">*</span></label>
   <input class="li-input" id="li-form-title" type="text" placeholder="Type Here" [attr.maxlength]="titleMaxLength"
     [value]="title" [disabled]="formDisabled" [class.invalid]="titleTouched && !titleValid"
-    (input)="title = $any($event.target).value" (blur)="titleTouched = true">
+    (input)="title = $any($event.target).value; titleTouched = true" (blur)="titleTouched = true">
   <div class="li-title-meta">
     <span class="li-error" *ngIf="titleTouched && !titleValid">{{ titleError }}</span>
     <span class="li-counter">{{ title.length }} / {{ titleMaxLength }}</span>

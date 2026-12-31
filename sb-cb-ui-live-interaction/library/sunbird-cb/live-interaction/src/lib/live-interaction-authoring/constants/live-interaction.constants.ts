@@ -24,7 +24,7 @@ export function liMaxCharsLimit(type: LiQuestionType): number {
 export const LI_DEFAULT_PAGE_SIZE = 10
 /** Resource Title, which is also the form name; same limit as the session's other resource titles */
 export const LI_TITLE_MAX_LENGTH = 70
-export const LI_TITLE_MIN_LENGTH = 1
+export const LI_TITLE_MIN_LENGTH = 5
 /** shown when the title fails the host's titlePattern and the host gives no message of its own */
 export const LI_TITLE_PATTERN_ERROR = 'The title has characters that are not allowed'
 

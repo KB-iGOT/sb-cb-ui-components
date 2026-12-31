@@ -14,7 +14,8 @@
   font-weight: 600;
   color: li('text');
 
-  &.li-timer--disabled {
+  // the info icon stays out of it, so its text is readable while the timer is disabled
+  &.li-timer--disabled > :not(.li-timer-info) {
     opacity: 0.6;
   }
 }
@@ -24,12 +25,49 @@ button.li-switch {
 }
 
 .li-timer-info {
-  width: 16px;
-  height: 16px;
-  font-size: 16px;
-  line-height: 16px;
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  border-radius: 50%;
   color: li('text-muted');
-  cursor: help;
+  cursor: default;
+
+  .mat-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+    line-height: 16px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid li('primary');
+    outline-offset: 2px;
+  }
+}
+
+// the info text, at once on hover, keyboard focus or tap; it opens to the left so it stays inside the deck
+.li-timer-tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 2;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(360px, 60vw);
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #1f1f1f;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  color: #fff;
+  pointer-events: none;
+  visibility: hidden;
+
+  .li-timer-info:hover > &,
+  .li-timer-info:focus > & {
+    visibility: visible;
+  }
 }
 
 .li-stepper {

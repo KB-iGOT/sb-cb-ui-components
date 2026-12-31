@@ -32,17 +32,32 @@
   @include li-fade-in;
 }
 
-// ---- the bar: the status chip and Minimize ----
+// ---- the bar: the name, the status chip, then Minimize and Full screen as icons ----
 
 .li-part-bar {
   display: flex;
   align-items: center;
   gap: 12px;
   min-height: 32px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid li('border');
+}
+
+.li-part-name {
+  min-width: 0;
+  overflow: hidden;
+  font-family: li('font-heading');
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: li('text');
 }
 
 .li-part-chip {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   height: 24px;
@@ -83,27 +98,55 @@
   background: currentColor;
 }
 
-// Full screen sits at the bar's end; Minimize follows it
-button.li-btn.li-part-fullscreen {
+// the icons sit at the bar's end
+.li-part-tools {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
   margin-left: auto;
+}
 
-  + button.li-btn.li-part-minimize {
-    margin-left: 0;
+button.li-btn.li-part-tool {
+  position: relative;
+  width: 32px;
+  min-width: 0;
+  height: 32px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 8px;
+
+  .mat-icon {
+    width: 20px;
+    height: 20px;
+    margin: 0;
+    font-size: 20px;
+    line-height: 20px;
   }
 }
 
-button.li-btn.li-part-minimize {
-  height: 32px;
-  margin-left: auto;
-  padding: 0 14px;
-  border-radius: 16px;
-  font-size: 13px;
+// an icon's text, on hover and on keyboard focus; it opens to the left so it stays inside the stage
+.li-part-tip {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 2;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: #1f1f1f;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  color: #fff;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 0.12s ease;
 
-  .mat-icon {
-    width: 18px;
-    height: 18px;
-    font-size: 18px;
-    line-height: 18px;
+  .li-part-tool:hover > &,
+  .li-part-tool:focus-visible > & {
+    visibility: visible;
+    opacity: 1;
   }
 }
 

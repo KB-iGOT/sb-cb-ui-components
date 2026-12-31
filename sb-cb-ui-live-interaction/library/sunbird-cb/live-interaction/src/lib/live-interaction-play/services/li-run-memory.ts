@@ -13,6 +13,8 @@ export interface LiRunMemoryEntry {
   launched: boolean
   /** the completed questions this tab saw */
   pushes: LiPushSummary[]
+  /** the coordinator's Show live results choice; null when they never set it */
+  showResults: boolean | null
 }
 
 export interface LiRunMemoryStorage {
@@ -57,6 +59,7 @@ export class LiRunMemory {
         roomId: typeof entry.roomId === 'string' ? entry.roomId : null,
         launched: entry.launched === true,
         pushes: Array.isArray(entry.pushes) ? entry.pushes.filter((push: any) => push && push.pushId) : [],
+        showResults: typeof entry.showResults === 'boolean' ? entry.showResults : null,
       }
     } catch {
       return null

@@ -59,6 +59,30 @@ describe('SessionResourcesComponent rendered', () => {
     expect([editor.titleMinLength, editor.titleMaxLength, editor.discardLabel]).toEqual([10, 100, 'Clear'])
   })
 
+  it.each(['attachment', 'url'] as const)('shows the short-title error while typing and keeps Add disabled (%s)', type => {
+    component.titleMinLength = 5
+    component.onType(type)
+    fixture.detectChanges()
+    if (type === 'attachment') {
+      child(FileResourceEditorComponent).file = new File(['x'], 'notes.pdf', { type: 'application/pdf' })
+    } else {
+      child(LinkResourceEditorComponent).url = 'https://a.example'
+    }
+    const input = fixture.nativeElement.querySelector('input[id^="sr-"][id*="title"]') as HTMLInputElement
+    const enter = (value: string) => {
+      input.value = value
+      input.dispatchEvent(new Event('input'))
+      fixture.detectChanges()
+    }
+    const add = () => fixture.nativeElement.querySelector('.li-btn-primary') as HTMLButtonElement
+    enter('Note')
+    expect(fixture.nativeElement.textContent).toContain('Use at least 5 characters')
+    expect(add().disabled).toBe(true)
+    enter('Notes')
+    expect(fixture.nativeElement.textContent).not.toContain('Use at least')
+    expect(add().disabled).toBe(false)
+  })
+
   it('hands them through the Live Interaction editor to the form builder', () => {
     component.onType('liveInteraction')
     fixture.detectChanges()

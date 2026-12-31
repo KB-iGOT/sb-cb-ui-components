@@ -40,18 +40,26 @@
   </ng-template>
 
   <ng-template #fullStage>
-    <!-- the Figma header's status (NOT STARTED, LIVE, RECONNECTING, OFFLINE), Full screen and Minimize -->
-    <div *ngIf="statusChip() || canMinimize() || canFullscreen" class="li-part-bar">
+    <!-- the header: the live interaction's name, its status (NOT STARTED, LIVE, RECONNECTING, OFFLINE), then Minimize and
+         Full screen as icons. Their tooltips are plain CSS: an overlay tooltip is not visible while the stage is full screen. -->
+    <div *ngIf="title || statusChip() || canMinimize() || canFullscreen" class="li-part-bar">
+      <span *ngIf="title" class="li-part-name" [attr.title]="title">{{ title }}</span>
       <span *ngIf="statusChip() as chip" class="li-part-chip" [ngClass]="'li-part-chip--' + chip.kind" role="status">
         <span class="li-part-chip-dot" aria-hidden="true"></span>{{ chip.label }}
       </span>
-      <button *ngIf="canFullscreen" type="button" class="li-btn li-part-minimize li-part-fullscreen"
-              [attr.aria-pressed]="fullscreen()" (click)="toggleFullscreen()">
-        <mat-icon aria-hidden="true">{{ fullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>{{ fullscreen() ? labels.learnerExitFullscreen : labels.learnerFullscreen }}
-      </button>
-      <button *ngIf="canMinimize()" type="button" class="li-btn li-part-minimize" (click)="minimize()">
-        <mat-icon aria-hidden="true">picture_in_picture_alt</mat-icon>{{ labels.learnerMinimize }}
-      </button>
+      <span class="li-part-tools">
+        <button *ngIf="canMinimize()" type="button" class="li-btn li-part-tool li-part-minimize"
+                [attr.aria-label]="labels.learnerMinimize" (click)="minimize()">
+          <mat-icon aria-hidden="true">picture_in_picture_alt</mat-icon>
+          <span class="li-part-tip" aria-hidden="true">{{ labels.learnerMinimize }}</span>
+        </button>
+        <button *ngIf="canFullscreen" type="button" class="li-btn li-part-tool li-part-fullscreen"
+                [attr.aria-label]="fullscreen() ? labels.learnerExitFullscreen : labels.learnerFullscreen"
+                (click)="toggleFullscreen()">
+          <mat-icon aria-hidden="true">{{ fullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>
+          <span class="li-part-tip" aria-hidden="true">{{ fullscreen() ? labels.learnerExitFullscreen : labels.learnerFullscreen }}</span>
+        </button>
+      </span>
     </div>
 
     <sb-uic-li-banner *ngIf="paused()" class="li-part-banner" tone="warn" [text]="labels.learnerPaused"></sb-uic-li-banner>

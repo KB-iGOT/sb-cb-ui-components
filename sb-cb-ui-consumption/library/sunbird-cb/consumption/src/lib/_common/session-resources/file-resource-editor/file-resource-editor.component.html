@@ -2,7 +2,7 @@
   <label class="li-label" [attr.for]="'sr-file-title-' + type.key">Resource Title <span class="li-required">*</span></label>
   <input class="li-input" type="text" placeholder="Type Here" [id]="'sr-file-title-' + type.key"
     [attr.maxlength]="titleMaxLength" [value]="title" [disabled]="disabled || saving"
-    [class.invalid]="titleTouched && !!titleError" (input)="title = $any($event.target).value" (blur)="titleTouched = true">
+    [class.invalid]="titleTouched && !!titleError" (input)="title = $any($event.target).value; titleTouched = true" (blur)="titleTouched = true">
   <div class="sr-title-meta">
     <span class="li-error" *ngIf="titleTouched && titleError">{{ titleError }}</span>
     <span class="li-counter">{{ title.length }} / {{ titleMaxLength }}</span>

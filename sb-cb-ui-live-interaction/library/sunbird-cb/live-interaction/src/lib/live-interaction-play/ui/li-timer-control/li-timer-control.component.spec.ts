@@ -53,6 +53,18 @@ describe('LiTimerControlComponent', () => {
     expect(enabled).toEqual([true])
   })
 
+  it('has its own info text, not the delayed title of the browser', () => {
+    const labels = { ...fixture.componentInstance.labels, timerInfo: 'Off: no time limit.' }
+    render({ labels })
+    const info = element.querySelector('.li-timer-info')!
+    expect(info.querySelector('.li-timer-tip')!.textContent).toBe('Off: no time limit.')
+    expect(info.getAttribute('aria-label')).toBe('Off: no time limit.')
+    expect(info.getAttribute('tabindex')).toBe('0')
+    expect(element.querySelector('[title]')).toBeNull()
+    render({ labels: { ...labels, timerInfo: '' } })
+    expect(element.querySelector('.li-timer-info')).toBeNull()
+  })
+
   it('does nothing while disabled', () => {
     render({ enabled: true, disabled: true })
     expect(button('.li-switch').disabled).toBe(true)
