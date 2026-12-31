@@ -20,14 +20,18 @@ export class AppTocIframePageComponent {
   readonly logoUrl = input<SafeUrl | string | null>(null)
   readonly redirectUrl = input<string>('')
 
-  /**
-   * <iframe [src]> is a resource-URL context, so Angular blocks plain strings.
-   * Only trust absolute http(s) URLs (e.g. the LTI launch URL from the API).
-   */
-  readonly safeIframeUrl = computed<SafeResourceUrl | null>(() => {
+  /** The course URL, or '' when it is missing or not an absolute http(s) URL. */
+  readonly courseUrl = computed(() => {
     const url = (this.iframeUrl() || '').trim()
-    return /^https?:\/\//i.test(url)
-      ? this.sanitizer.bypassSecurityTrustResourceUrl(url)
-      : null
+    return /^https?:\/\/[^/\s]/i.test(url) ? url : ''
+  })
+
+  /**
+   * <object [data]> is a resource-URL context, so Angular blocks plain strings.
+   * Only absolute http(s) URLs (e.g. the LTI launch URL from the API) are trusted.
+   */
+  readonly safeCourseUrl = computed<SafeResourceUrl | null>(() => {
+    const url = this.courseUrl()
+    return url ? this.sanitizer.bypassSecurityTrustResourceUrl(url) : null
   })
 }

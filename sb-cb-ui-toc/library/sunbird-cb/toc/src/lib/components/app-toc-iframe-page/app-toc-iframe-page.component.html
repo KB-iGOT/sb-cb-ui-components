@@ -14,8 +14,38 @@
     }
   </div>
   <div class="iframe-content">
-    @if (safeIframeUrl(); as src) {
-      <iframe [src]="src" title="External course" frameborder="0" allowfullscreen></iframe>
+    <!--
+      <object> instead of <iframe>: when a portal refuses to be embedded, an iframe shows the
+      browser's own "refused to connect" page, which we cannot change or detect. An <object>
+      shows its child content instead.
+      - @for/track recreates it per course: Chrome keeps showing the fallback if only [data] changes.
+      - The wrapper <div> must stay: adding a direct child after [data] is set makes Chrome load
+        the course twice, which can break single-use LTI links.
+    -->
+    @for (src of [safeCourseUrl()]; track src) {
+      @if (src) {
+        <object [data]="src" type="text/html" title="External course" aria-label="External course">
+          <div class="fallback">
+            <ng-container [ngTemplateOutlet]="notAbleToOpen"></ng-container>
+          </div>
+        </object>
+      } @else {
+        <ng-container [ngTemplateOutlet]="notAbleToOpen"></ng-container>
+      }
     }
   </div>
 </div>
+
+<ng-template #notAbleToOpen>
+  <div class="not-able-to-open">
+    <h2>{{ courseUrl() ? 'This course site refused to open here' : 'This course link is not valid' }}</h2>
+    <div class="actions">
+      @if (redirectUrl()) {
+        <a class="btn-common btn-secondary" [routerLink]="redirectUrl()">Back to course details</a>
+      }
+      @if (courseUrl()) {
+        <a class="btn-common btn-primary" [href]="courseUrl()" target="_blank" rel="noopener">Open in new tab</a>
+      }
+    </div>
+  </div>
+</ng-template>
